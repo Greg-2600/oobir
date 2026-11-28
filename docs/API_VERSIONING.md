@@ -54,7 +54,8 @@ routes that are not documented in the OpenAPI schema.
 
 A deprecated route responds with:
 
-- `Deprecation: true` as defined by RFC 8631;
+- `Deprecation` with a Structured Field Date as defined by RFC 9745, for
+  example `Deprecation: @1688169599`;
 - `Sunset` with an HTTP-date as defined by RFC 8594, at least 90 days after the
   announcement;
 - a `Link` header pointing to this policy;

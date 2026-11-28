@@ -83,9 +83,9 @@ class TestApiVersioningPolicy(unittest.TestCase):
     def test_deprecation_notices_define_headers_and_minimum_window(self):
         notices = _section("Deprecation notices")
         for snippet in (
-            "`Deprecation: true`",
+            "`Deprecation: @1688169599`",
             "`Sunset`",
-            "RFC 8631",
+            "RFC 9745",
             "RFC 8594",
             "`Link` header",
             "`deprecated` flag",
