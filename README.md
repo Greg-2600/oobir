@@ -1586,6 +1586,7 @@ The project includes comprehensive test coverage across multiple layers:
 - **Flow Helper Tests** (`tests/test_flow_helpers.py`): Tests for the `flow.py` data-fetch helpers, including the ownership and analyst endpoints
 - **Dashboard UI Tests** (`tests/test_dashboard_ui.py`): Static contract tests for the Market Briefing page — section ids, loading states, company-name wiring, tooltip system, the API routes it calls, and discoverability (nav link on every page, landing-page promo, search quick link)
 - **Static UI Contract Tests** (`tests/test_ui_static_files.py`): HTML/JS structure contracts for every page
+- **PostgreSQL/TimescaleDB Integration Tests** (`tests/test_postgres_integration.py`): Starts a throwaway local server when the PostgreSQL binaries are installed, applies the real `db/init` schema, and exercises `db_timescale.py` plus the daily sync helpers. Skips automatically when no server is available.
 - **UI Tests** (`tests/ui/test_ui.py`): Selenium-based browser automation tests for frontend interactions
 
 ### Running Tests
@@ -1617,6 +1618,18 @@ Run UI tests:
 # Requires Selenium and Chrome/Firefox WebDriver
 ./scripts/test_ui.sh
 ```
+
+Run PostgreSQL/TimescaleDB integration tests:
+
+```bash
+# Uses the PostgreSQL server binaries on PATH, or set OOBIR_TEST_PG_BINDIR
+pytest tests/test_postgres_integration.py -v
+```
+
+The integration tests start a temporary server on a Unix socket, apply the
+`db/init` schema, and never touch a configured production database. They skip
+automatically when the server binaries are unavailable, so the default offline
+test run still works without PostgreSQL.
 
 ### Testing the Cache Layer
 
