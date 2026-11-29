@@ -58,12 +58,28 @@ def api_key_header():
 @pytest.fixture(scope="function", autouse=True)
 def reset_test_db():
     """Reset the SQLite connection and clear cache before each test."""
+    if _db_module._conn is not None:
+        try:
+            _db_module._conn.close()
+        except Exception:
+            pass
     _db_module._conn = None
+    with _db_module._lru_lock:
+        _db_module._lru_cache.clear()
     try:
-        conn = _db_module.get_db_conn()
+        conn = _db_module._get_conn()
         conn.execute("DELETE FROM cache")
         conn.commit()
+        conn.close()
     except Exception:
         pass
-    yield
     _db_module._conn = None
+    yield
+    if _db_module._conn is not None:
+        try:
+            _db_module._conn.close()
+        except Exception:
+            pass
+    _db_module._conn = None
+    with _db_module._lru_lock:
+        _db_module._lru_cache.clear()
