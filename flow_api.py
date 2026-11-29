@@ -514,7 +514,18 @@ def with_cache(endpoint: str, symbol: str, flow_function, *args, **kwargs):
 
     # Cache miss - call the actual function
     logger.info(f"Cache miss for {endpoint}/{symbol}, fetching fresh data")
-    result = _call_flow(flow_function, symbol, *args, **kwargs)
+    try:
+        result = _call_flow(flow_function, symbol, *args, **kwargs)
+    except flow.MarketDataError:
+        stale = db.get_stale_cached_data(endpoint, symbol)
+        if stale is not None:
+            logger.warning(
+                "Serving stale cache for %s/%s after market data failure",
+                endpoint,
+                symbol,
+            )
+            return stale
+        raise
 
     # Parse JSON string if needed
     if isinstance(result, str):
@@ -577,7 +588,17 @@ def get_price_history_payload(symbol: str):
         db.set_cached_data("price-history", payload, symbol)
         return payload
 
-    result = _call_flow(flow.get_price_history, symbol)
+    try:
+        result = _call_flow(flow.get_price_history, symbol)
+    except flow.MarketDataError:
+        stale = db.get_stale_cached_data("price-history", symbol)
+        if stale is not None:
+            logger.warning(
+                "Serving stale price history for %s after market data failure",
+                symbol,
+            )
+            return normalize_price_history_payload(stale)
+        raise
     if isinstance(result, str):
         result = json.loads(result)
     result = normalize_price_history_payload(result)
@@ -1267,6 +1288,14 @@ def get_ml_price_history_payload(symbol: str):
         except Exception as exc:  # pylint: disable=broad-except
             mapped = flow.market_data_error_for(exc)
             if mapped is not None:
+                stale = db.get_stale_cached_data("ml-price-history", symbol)
+                if stale is not None:
+                    logger.warning(
+                        "Serving stale ML price history for %s after market data "
+                        "failure",
+                        symbol,
+                    )
+                    return stale
                 raise mapped from exc
             logger.warning("ML yfinance history failed for %s: %s", symbol, str(exc))
             return None

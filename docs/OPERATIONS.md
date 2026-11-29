@@ -233,6 +233,12 @@ Because the SQLite cache, ML artifacts, and historical data are not named
 volumes, they do not survive container removal unless you add a bind mount or
 named volume for them.
 
+When Yahoo Finance throttles or is unreachable, data endpoints fall back to the
+last cached payload even if it is past its normal expiry. The response is served
+with a warning in the application log, and the next successful provider call
+refreshes the cache. Stale rows remain until that refresh or until
+`clear_expired_cache()` removes them during normal maintenance.
+
 ## Daily sync container
 
 The `daily-sync` service uses the same image as `app`, runs
