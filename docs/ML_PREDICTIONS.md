@@ -241,6 +241,26 @@ python -m ml registry                             # list saved model versions
 python -m ml registry --json                      # machine-readable registry
 ```
 
+### Scheduled retraining
+
+`scripts/ml_retrain_scheduler.py` retrains the persisted model on weekdays by
+running `python -m ml train`, which saves the new artifact and refreshes
+`models/registry.json`. Training uses stored history only, so the scheduler
+makes no yfinance or LLM calls.
+
+```bash
+python scripts/ml_retrain_scheduler.py           # long-running weekday scheduler
+python scripts/ml_retrain_scheduler.py --once    # single run, e.g. from cron
+python -m ml registry                            # verify the refreshed entry
+```
+
+| Variable | Default | Purpose |
+| -------- | ------- | ------- |
+| `ML_RETRAIN_HOUR` | `19` | Local hour to retrain (0-23) |
+| `ML_RETRAIN_MINUTE` | `0` | Minute to retrain (0-59) |
+| `ML_RETRAIN_ON_STARTUP` | `0` | Set to `1` to retrain as soon as the scheduler starts |
+| `TZ` | system local | Timezone used by the scheduler |
+
 ---
 
 ## 9. Performance engineering
@@ -307,7 +327,8 @@ pytest tests/test_ml.py tests/test_ml_registry.py -v
 - Short-horizon direction is a hard, near-random problem; expect accuracy close
   to the majority baseline. Treat the signal as advisory.
 - The model is trained per-request in the lab; the persisted model is a single
-  global artifact. Saved artifacts are now versioned in `models/registry.json`,
-  but per-ticker models and periodic retraining are still natural next steps.
+  global artifact. Saved artifacts are versioned in `models/registry.json` and
+  can be refreshed on a weekday schedule with `ml_retrain_scheduler.py`;
+  per-ticker models are still a natural next step.
 - Candidate upgrades: gradient boosting (`XGBoost`/`LightGBM`), sequence models
   (LSTM/GRU), richer features (cross-asset, macro), and probability calibration.

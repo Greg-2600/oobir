@@ -1087,6 +1087,10 @@ python -m ml backtest --ticker AAPL
 # List the model versions recorded in the persisted registry
 python -m ml registry
 python -m ml registry --json
+
+# Retrain on weekdays (offline, from stored history) and refresh the registry
+python scripts/ml_retrain_scheduler.py
+python scripts/ml_retrain_scheduler.py --once  # single run for cron
 ```
 
 Artifacts are written to `models/` (gitignored). If `/api/predict/{symbol}` reports a 503, the model has not been trained yet — run `python -m ml train` and restart the API. The interactive **explore** endpoint trains on demand and does not require a saved artifact. Every save also updates `models/registry.json` so each artifact can be traced back to the metadata it was trained with.
@@ -1105,6 +1109,8 @@ Key knobs can be set via environment variables (defaults in `ml/config.py`):
 | `OOOBIR_ML_BT_FOLDS` | `3` | Default walk-forward folds |
 | `OOOBIR_ML_BT_MAX_TRAIN` | `200` | Cap on each fold's training window |
 | `OOOBIR_ML_ENABLE` | off | Master switch for surfacing ML output broadly |
+| `ML_RETRAIN_HOUR` / `ML_RETRAIN_MINUTE` | `19:00` | Weekday retraining time used by `ml_retrain_scheduler.py` |
+| `ML_RETRAIN_ON_STARTUP` | off | Retrain immediately when the scheduler starts |
 
 ### Interactive Model Lab
 
