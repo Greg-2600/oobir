@@ -15,7 +15,7 @@ import os
 import numpy as np
 import pandas as pd
 
-from . import config, dataset, features, model
+from . import config, dataset, features, model, registry
 from .backtest import run_backtest, summarize_metrics
 
 # Optional: pull live/yfinance data only when explicitly requested (train CLI)
@@ -170,6 +170,13 @@ def _cli(args=None):
     bt_p.add_argument("--horizon", type=int, default=None)
     bt_p.add_argument("--live", action="store_true")
 
+    registry_p = sub.add_parser(
+        "registry", help="List the models recorded in the persisted registry"
+    )
+    registry_p.add_argument(
+        "--json", action="store_true", help="emit the raw registry as JSON"
+    )
+
     args = parser.parse_args(args)
 
     if args.command == "train":
@@ -195,6 +202,18 @@ def _cli(args=None):
         df = dataset.labelled_frame_for_payload(payload, args.horizon)
         metrics = run_backtest(df, horizon=args.horizon)
         print(summarize_metrics(metrics))
+    elif args.command == "registry":
+        models = registry.list_models()
+        if args.json:
+            print(json.dumps(models, indent=2))
+        elif not models:
+            print("No models registered.")
+        else:
+            for entry in models:
+                print(
+                    f"{entry.get('version')}  {entry.get('model_name')}  "
+                    f"{entry.get('trained_on')}  {entry.get('artifact')}"
+                )
 
 
 if __name__ == "__main__":
