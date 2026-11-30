@@ -239,6 +239,11 @@ with a warning in the application log, and the next successful provider call
 refreshes the cache. Stale rows remain until that refresh or until
 `clear_expired_cache()` removes them during normal maintenance.
 
+If no cached payload exists, the `/api/price-history/{symbol}` route tries
+Stooq's free daily CSV endpoint as a secondary provider before returning 503.
+The fallback is best effort, applies only to plain US tickers, and logs a
+warning when it is used or fails.
+
 ## Daily sync container
 
 The `daily-sync` service uses the same image as `app`, runs
