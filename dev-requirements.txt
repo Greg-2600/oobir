@@ -18,7 +18,7 @@ webdriver-manager>=4.0.0
 # Type checking
 
 # CI quality gates
-ruff>=0.17.0
+ruff>=0.17.6
 bandit>=1.9.0
 pytest-cov>=7.0.0
 sqlfluff>=4.5.0
