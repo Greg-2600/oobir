@@ -49,7 +49,7 @@
 | **ML** | scikit-learn | Gradient-boosted price-direction model + backtesting |
 | **Frontend** | HTML5/CSS3/JavaScript | Interactive Web dashboard |
 | **Containers** | Docker & Docker Compose | Cloud-native deployment |
-| **Data Source** | yfinance | Real-time market data |
+| **Data Source** | yfinance (Stooq fallback for price history) | Real-time market data |
 | **Time-Series DB** | TimescaleDB | Price history & technical indicator storage |
 
 ### Analysis Capabilities

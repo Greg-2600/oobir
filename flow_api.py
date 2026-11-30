@@ -40,6 +40,7 @@ from starlette.routing import Match
 import db
 import db_timescale
 import flow
+import market_data_fallback
 import ml
 from request_metrics import PROMETHEUS_CONTENT_TYPE, REQUEST_METRICS
 
@@ -598,6 +599,17 @@ def get_price_history_payload(symbol: str):
                 symbol,
             )
             return normalize_price_history_payload(stale)
+        fallback_rows = market_data_fallback.fetch_price_history(
+            symbol, max_rows=PRICE_HISTORY_WINDOW
+        )
+        if fallback_rows:
+            logger.warning(
+                "Serving fallback price history for %s after market data failure",
+                symbol,
+            )
+            payload = normalize_price_history_payload({"data": fallback_rows})
+            db.set_cached_data("price-history", payload, symbol)
+            return payload
         raise
     if isinstance(result, str):
         result = json.loads(result)
