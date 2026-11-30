@@ -667,7 +667,7 @@ Run cache tests: `pytest tests/test_cache_layer.py -v`
 - **Walk-Forward Backtesting**: Honest out-of-sample metrics (accuracy, balanced accuracy, per-class F1, majority baseline)
 - **Explainability**: Permutation-importance feature drivers and training-set class balance per run
 - **Fast & Cached**: Date-bounded TimescaleDB history fetch plus in-process caching of identical configurations
-- **CLI Tooling**: `python -m ml train|predict|backtest` for reproducible offline experiments
+- **CLI Tooling**: `python -m ml train|predict|backtest|registry` for reproducible offline experiments
 
 ### 📊 Data Intelligence Layer
 
@@ -1083,9 +1083,13 @@ python -m ml train --size 20
 # Inspect a single ticker without an API call
 python -m ml predict --ticker AAPL
 python -m ml backtest --ticker AAPL
+
+# List the model versions recorded in the persisted registry
+python -m ml registry
+python -m ml registry --json
 ```
 
-Artifacts are written to `models/` (gitignored). If `/api/predict/{symbol}` reports a 503, the model has not been trained yet — run `python -m ml train` and restart the API. The interactive **explore** endpoint trains on demand and does not require a saved artifact.
+Artifacts are written to `models/` (gitignored). If `/api/predict/{symbol}` reports a 503, the model has not been trained yet — run `python -m ml train` and restart the API. The interactive **explore** endpoint trains on demand and does not require a saved artifact. Every save also updates `models/registry.json` so each artifact can be traced back to the metadata it was trained with.
 
 ### Configurability
 

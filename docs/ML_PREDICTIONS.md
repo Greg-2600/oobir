@@ -38,6 +38,7 @@ ml/
 ├── labels.py        # forward-return labeling
 ├── dataset.py       # price-payload parsing + dataset assembly
 ├── model.py         # estimator families, persistence, inference
+├── registry.py      # versioned index of saved model artifacts
 ├── backtest.py      # walk-forward validation and metrics
 ├── explore.py       # interactive-lab orchestration + knob clamping
 ├── train.py         # CLI (train / predict / backtest)
@@ -108,6 +109,15 @@ list, and metadata. `save()` writes a `.joblib` artifact plus `meta.json` under
 `models/` (gitignored). Metadata includes the model version, model name,
 horizon, margin, feature list, training timestamp, row count, and permutation
 importances.
+
+Each save also records the artifact in `models/registry.json`, a small versioned
+index maintained by `ml/registry.py`. An entry captures the artifact filename,
+model version, model name, training timestamp, horizon, margin, row count, and
+classes. Re-saving the same artifact filename refreshes its entry instead of
+leaving stale duplicates. The index is advisory: a missing or corrupt
+`registry.json` is treated as empty so it can never break training or
+inference. List it from the CLI with `python -m ml registry` (add `--json` for
+machine-readable output).
 
 ### Explainability
 
@@ -227,6 +237,8 @@ python -m ml train --universe sp500 --save       # train + persist + backtest
 python -m ml train --size 20 --live --save        # fetch missing tickers via yfinance
 python -m ml predict --ticker AAPL                # predict from stored history
 python -m ml backtest --ticker AAPL               # walk-forward metrics
+python -m ml registry                             # list saved model versions
+python -m ml registry --json                      # machine-readable registry
 ```
 
 ---
@@ -278,10 +290,14 @@ All settings are environment-overridable via the `OOOBIR_ML_*` prefix (see
 - REST endpoints (`/api/ml/options`, `/api/predict/.../explore`) via `TestClient`
 - Static UI contracts for the AI Predictions page
 
+`tests/test_ml_registry.py` covers the persisted registry: save registration,
+replacement of a retrained artifact, newest-first listing, version lookup,
+corrupt-index recovery, and the `python -m ml registry` CLI.
+
 Run them with:
 
 ```bash
-pytest tests/test_ml.py -v
+pytest tests/test_ml.py tests/test_ml_registry.py -v
 ```
 
 ---
@@ -291,7 +307,7 @@ pytest tests/test_ml.py -v
 - Short-horizon direction is a hard, near-random problem; expect accuracy close
   to the majority baseline. Treat the signal as advisory.
 - The model is trained per-request in the lab; the persisted model is a single
-  global artifact. Per-ticker models and periodic retraining are natural next
-  steps.
+  global artifact. Saved artifacts are now versioned in `models/registry.json`,
+  but per-ticker models and periodic retraining are still natural next steps.
 - Candidate upgrades: gradient boosting (`XGBoost`/`LightGBM`), sequence models
   (LSTM/GRU), richer features (cross-asset, macro), and probability calibration.
