@@ -35,6 +35,7 @@ from pydantic import BaseModel, field_validator
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.routing import Match
 
 import db
@@ -240,6 +241,25 @@ async def record_request_metrics(request: Request, call_next):
 
 
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore[arg-type]
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(_request: Request, exc: StarletteHTTPException):
+    """Return HTTP errors without leaking internal details for 500 responses.
+
+    Endpoints deliberately include safe, client-facing messages on 4xx and
+    selected 5xx (422/503) responses. A bare 500 is an unexpected failure, so
+    its exception text is logged server-side and replaced with a generic body.
+    """
+    detail = exc.detail
+    if exc.status_code == 500:
+        logger.error("Unhandled API error: %s", exc.detail)
+        detail = "Internal server error"
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": detail},
+        headers=getattr(exc, "headers", None),
+    )
 
 
 @app.exception_handler(flow.MarketDataError)
