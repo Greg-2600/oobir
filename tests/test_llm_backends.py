@@ -62,6 +62,15 @@ class TestBackendRegistry(unittest.TestCase):
         llm_backends.set_default_backend("first")
         self.assertIs(llm_backends.get_backend(), first)
 
+    def test_unregister_non_default_backend_keeps_default(self):
+        first = self._register(FakeBackend("keep-default"))
+        self._register(FakeBackend("remove-other"))
+        llm_backends.set_default_backend("keep-default")
+
+        self.assertTrue(llm_backends.unregister_backend("remove-other"))
+
+        self.assertIs(llm_backends.get_backend(), first)
+
     def test_chat_uses_named_or_default_backend(self):
         backend = self._register(FakeBackend("named"), default=True)
 
@@ -80,6 +89,47 @@ class TestBackendRegistry(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             llm_backends.set_default_backend("missing")
+
+    def test_unknown_backend_lookup_returns_none(self):
+        self.assertIsNone(llm_backends.get_backend("does-not-exist"))
+
+    def test_missing_backends_and_default_raise(self):
+        with (
+            patch.object(llm_backends, "_BACKENDS", {}),
+            patch.object(llm_backends, "_DEFAULT", None),
+        ):
+            self.assertIsNone(llm_backends.get_backend())
+            with self.assertRaisesRegex(RuntimeError, "no LLM backend"):
+                llm_backends.chat(model="m", messages=[])
+
+
+class TestCallableChatBackend(unittest.TestCase):
+    def test_base_backend_chat_is_abstract(self):
+        with self.assertRaises(NotImplementedError):
+            llm_backends.ChatBackend().chat(model="m", messages=[])
+
+    def test_callable_backend_forwards_kwargs(self):
+        calls = []
+
+        def fake_chat(**kwargs):
+            calls.append(kwargs)
+            return "reply"
+
+        backend = llm_backends.CallableChatBackend("callable", fake_chat)
+
+        self.assertEqual(backend.name, "callable")
+        self.assertEqual(backend.chat(model="m", messages=[]), "reply")
+        self.assertEqual(calls, [{"model": "m", "messages": []}])
+
+    def test_callable_backend_rejects_invalid_values(self):
+        with self.assertRaises(ValueError):
+            llm_backends.CallableChatBackend("", lambda **_: None)
+
+        with self.assertRaises(ValueError):
+            llm_backends.CallableChatBackend("   ", lambda **_: None)
+
+        with self.assertRaises(TypeError):
+            llm_backends.CallableChatBackend("not-callable", "nope")
 
 
 class TestFlowBackendIntegration(unittest.TestCase):
