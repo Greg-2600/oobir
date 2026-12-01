@@ -19,6 +19,8 @@ from datetime import date, datetime
 import pandas as pd
 import yfinance as yf
 
+import llm_backends
+
 # Point ollama client to the docker sidecar container by default.
 # Can be overridden with OLLAMA_HOST env var.
 _default_ollama = os.environ.get("OLLAMA_HOST", "http://ollama:11434")
@@ -31,6 +33,10 @@ os.environ.setdefault("OLLAMA_BASE_URL", _default_ollama)
 # cache the `chat` callable in `_CHAT`.
 _CHAT = None
 _CHAT_RESPONSE = None
+
+# Optional per-context override set by ``use_llm_backend``. When unset, the
+# analysis helpers keep using the historical ``_CHAT`` callable.
+_LLM_BACKEND = contextvars.ContextVar("oobir_llm_backend", default=None)
 
 
 class MarketDataError(Exception):
@@ -189,6 +195,42 @@ def ensure_ollama(host: str | None = None):
         except Exception:  # pylint: disable=broad-except
             _CHAT_RESPONSE = None
         _CHAT = _chat_fn
+        try:
+            llm_backends.register_backend(
+                llm_backends.CallableChatBackend("ollama", _chat_fn),
+                default=True,
+                replace=True,
+            )
+        except (TypeError, ValueError):  # pragma: no cover - defensive
+            pass
+
+
+@contextlib.contextmanager
+def use_llm_backend(name: str):
+    """Route AI analysis calls through a registered backend for this context.
+
+    Args:
+        name: Name of a backend registered with :mod:`llm_backends`.
+
+    Raises:
+        ValueError: If no backend with that name is registered.
+    """
+    backend = llm_backends.get_backend(name)
+    if backend is None:
+        raise ValueError(f"unknown LLM backend: {name}")
+    token = _LLM_BACKEND.set(backend)
+    try:
+        yield backend
+    finally:
+        _LLM_BACKEND.reset(token)
+
+
+def _chat_completion(**kwargs):
+    """Send a chat request through the active backend or ``_CHAT``."""
+    backend = _LLM_BACKEND.get()
+    if backend is not None:
+        return backend.chat(**kwargs)
+    return _CHAT(**kwargs)
 
 
 # Suppress specific warnings by redirecting stderr
@@ -1025,7 +1067,7 @@ def get_ai_balance_sheet_analysis(ticker):
         )
 
         ensure_ollama()
-        response = _CHAT(
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
                 {
@@ -1160,7 +1202,7 @@ def get_ai_fundamental_analysis(ticker):
                 ),
             },
         ]
-        response = _CHAT(
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=messages,
         )
@@ -1390,7 +1432,7 @@ def get_ai_quarterly_income_stm_analysis(ticker):
         )
 
         ensure_ollama()
-        response = _CHAT(
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
                 {
@@ -1666,7 +1708,7 @@ def get_ai_technical_analysis(ticker):
         technical_indicators = _calculate_technical_indicators(price_df)
 
         ensure_ollama()
-        response = _CHAT(
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
                 {
@@ -1713,7 +1755,7 @@ def get_ai_action_recommendation(ticker):
         analyst_price_targets = get_analyst_price_targets(ticker)
 
         ensure_ollama()
-        response = _CHAT(
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
                 {
@@ -1741,7 +1783,7 @@ def get_ai_action_recommendation_sentence(ticker):
     try:
         action_analysis = get_ai_action_recommendation(ticker)
         ensure_ollama()
-        response = _CHAT(
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
                 {
@@ -1772,7 +1814,7 @@ def get_ai_action_recommendation_single_word(ticker):
     try:
         action_analysis = get_ai_action_recommendation(ticker)
         ensure_ollama()
-        response = _CHAT(
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
                 {
@@ -1840,7 +1882,7 @@ def get_ai_news_sentiment(ticker):
         combined_news = "\n".join(summaries[:3])
 
         ensure_ollama()
-        response = _CHAT(
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
                 {
@@ -1873,7 +1915,7 @@ def get_ai_full_report(ticker):
         analyst_price_targets = get_analyst_price_targets(ticker)
 
         ensure_ollama()
-        response = _CHAT(
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
                 {

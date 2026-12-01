@@ -108,6 +108,50 @@ ML settings use the `OOOBIR_ML_*` prefix and are read in `ml/config.py`.
 | `OOOBIR_ML_BT_FOLDS` | `3` | Default walk-forward folds. |
 | `OOOBIR_ML_BT_MAX_TRAIN` | `200` | Cap on each fold's training window. |
 
+## Data and LLM providers
+
+Price-history fallbacks are pluggable. Stooq is registered by default, and the
+API tries the registered providers in order when yfinance fails and no stale
+cache entry exists. Register another source at startup, before serving
+requests:
+
+```python
+from market_data_fallback import PriceHistoryProvider, register_price_history_provider
+
+
+def fetch_from_example(symbol, max_rows):
+    # Return rows in the price-history API shape, or None/[] to try the next
+    # provider. Raise on transport errors; the registry logs and moves on.
+    return provider_client.daily_bars(symbol, limit=max_rows)
+
+
+register_price_history_provider(
+    PriceHistoryProvider("example", fetch_from_example),
+    prepend=True,
+)
+```
+
+Use `available_price_history_providers()` to inspect the chain and
+`unregister_price_history_provider(name)` to remove an entry. Provider calls
+are best effort and never receive API keys from the application.
+
+LLM chat backends are pluggable in the same way. Ollama is registered as the
+default backend by `flow.ensure_ollama()`. To route an analysis call through a
+different implementation, register an object with a `name` and a
+`chat(**kwargs)` method, then wrap the call in `flow.use_llm_backend(name)`.
+The helper restores the previous backend when the context exits:
+
+```python
+import llm_backends
+
+llm_backends.register_backend(my_backend, replace=True)
+```
+
+The backend receives the same keyword arguments as `ollama.chat` (`model` and
+`messages`). A backend that talks to a remote model is responsible for its own
+credentials; keep keys in the deployment secret store rather than this
+repository.
+
 ## Health checks
 
 `GET /health` is a lightweight application check and `GET /health/ollama`
