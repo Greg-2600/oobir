@@ -46,6 +46,12 @@ Browsers reject `Access-Control-Allow-Origin: *` together with credentials, so
 a wildcard in `OOBIR_CORS_ORIGINS` disables `allow_credentials`. Use explicit
 origins for clients that send cookies or `Authorization` headers.
 
+Unexpected server failures return HTTP 500 with the generic detail
+`Internal server error`. The original exception text is written to the server
+log (keyed by the request's `X-Correlation-ID`) rather than the response, so
+provider errors, paths and query fragments are not exposed to clients.
+Deliberate client-facing messages on 4xx and selected 5xx responses are kept.
+
 `flow.py` also derives `OLLAMA_URL` and `OLLAMA_BASE_URL` from the selected
 Ollama host so the Ollama client sees a consistent setting.
 

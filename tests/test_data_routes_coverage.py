@@ -63,7 +63,8 @@ class TestTradingStrategyRoute(unittest.TestCase):
         response = self.client.get("/api/trading-strategy/AAPL")
 
         self.assertEqual(response.status_code, 500)
-        self.assertIn("provider down", response.json()["detail"])
+        self.assertEqual(response.json()["detail"], "Internal server error")
+        self.assertNotIn("provider down", response.text)
 
 
 class TestDecisionEnginePortfolioBranches(unittest.TestCase):
