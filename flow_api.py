@@ -9,6 +9,7 @@ import json
 import logging
 import math
 import os
+import re
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -161,6 +162,8 @@ OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://ollama:11434")
 logger.info("Ollama host configured: %s", OLLAMA_HOST)
 
 PRICE_HISTORY_WINDOW = 121
+MAX_BATCH_SYMBOLS = 500
+_SYMBOL_PATTERN = re.compile(r"^[A-Z0-9^][A-Z0-9.\-=^]{0,14}$")
 
 API_KEYS = set(os.getenv("OOBIR_API_KEYS", "").split(",")) - {""}
 if not API_KEYS:
@@ -943,6 +946,35 @@ def _compute_rsi(closes: list[float], period: int = 14) -> float | None:
 
     rs = avg_gain / avg_loss
     return 100.0 - (100.0 / (1.0 + rs))
+
+
+def _normalize_batch_symbols(symbols: list[str]) -> list[str]:
+    """Validate and normalize ticker symbols from a batch request body."""
+    if not symbols:
+        raise HTTPException(
+            status_code=422, detail="At least one ticker symbol is required"
+        )
+    if len(symbols) > MAX_BATCH_SYMBOLS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"At most {MAX_BATCH_SYMBOLS} ticker symbols are allowed",
+        )
+
+    normalized = []
+    for index, symbol in enumerate(symbols):
+        if not isinstance(symbol, str):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Ticker symbol at index {index} must be a string",
+            )
+        candidate = symbol.strip().upper()
+        if not _SYMBOL_PATTERN.fullmatch(candidate):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Ticker symbol at index {index} is not valid",
+            )
+        normalized.append(candidate)
+    return normalized
 
 
 def _parse_portfolio_tickers(portfolio: str, symbol: str) -> list[str]:
@@ -2449,12 +2481,13 @@ def get_batch_fundamentals(request: Request, symbols: list[str]):
     """
     Get fundamentals for multiple tickers efficiently.
 
-    Request body: JSON array of ticker symbols, e.g. ["AAPL", "GOOGL", "MSFT"]
+    Request body: JSON array of ticker symbols, e.g. ["AAPL", "GOOGL", "MSFT"].
+    Up to 500 symbols per request; each must match a US ticker pattern.
 
     Returns:
         Dict mapping each symbol to its fundamentals payload
     """
-    symbols = [s.upper() for s in symbols]
+    symbols = _normalize_batch_symbols(symbols)
     results = {}
     for symbol in symbols:
         try:
@@ -2470,12 +2503,13 @@ def get_batch_price_history(request: Request, symbols: list[str]):
     """
     Get price history for multiple tickers efficiently.
 
-    Request body: JSON array of ticker symbols, e.g. ["AAPL", "GOOGL", "MSFT"]
+    Request body: JSON array of ticker symbols, e.g. ["AAPL", "GOOGL", "MSFT"].
+    Up to 500 symbols per request; each must match a US ticker pattern.
 
     Returns:
         Dict mapping each symbol to its price history payload
     """
-    symbols = [s.upper() for s in symbols]
+    symbols = _normalize_batch_symbols(symbols)
     results = {}
     for symbol in symbols:
         try:

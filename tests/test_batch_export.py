@@ -51,6 +51,65 @@ class TestBatchEndpoints(unittest.TestCase):
         self.assertIn("MSFT", data)
 
 
+class TestBatchSymbolValidation(unittest.TestCase):
+    """Batch routes should reject malformed or oversized symbol lists."""
+
+    def setUp(self):
+        self.client = TestClient(flow_api.app)
+        self.api_key = "test-api-key-12345"
+
+    @patch("flow_api.get_fundamentals_payload")
+    def test_batch_fundamentals_rejects_invalid_symbol(self, mock_payload):
+        response = self.client.post(
+            "/api/batch/fundamentals",
+            json=["AAPL", "../etc/passwd"],
+            headers={"X-API-Key": self.api_key},
+        )
+        self.assertEqual(response.status_code, 422)
+        mock_payload.assert_not_called()
+
+    @patch("flow_api.get_price_history_payload")
+    def test_batch_price_history_rejects_invalid_symbol(self, mock_payload):
+        response = self.client.post(
+            "/api/batch/price-history",
+            json=["AAPL;DROP", "MSFT"],
+            headers={"X-API-Key": self.api_key},
+        )
+        self.assertEqual(response.status_code, 422)
+        mock_payload.assert_not_called()
+
+    @patch("flow_api.get_fundamentals_payload")
+    def test_batch_fundamentals_normalizes_symbols(self, mock_payload):
+        mock_payload.return_value = {"ok": True}
+
+        response = self.client.post(
+            "/api/batch/fundamentals",
+            json=[" aapl ", "Msft"],
+            headers={"X-API-Key": self.api_key},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(mock_payload.call_args_list[0].args[0], "AAPL")
+        self.assertEqual(mock_payload.call_args_list[1].args[0], "MSFT")
+        self.assertEqual(set(response.json()), {"AAPL", "MSFT"})
+
+    def test_batch_rejects_empty_symbol_list(self):
+        for endpoint in ("/api/batch/fundamentals", "/api/batch/price-history"):
+            with self.subTest(endpoint=endpoint):
+                response = self.client.post(
+                    endpoint, json=[], headers={"X-API-Key": self.api_key}
+                )
+                self.assertEqual(response.status_code, 422)
+
+    def test_batch_rejects_too_many_symbols(self):
+        symbols = [f"T{i}" for i in range(flow_api.MAX_BATCH_SYMBOLS + 1)]
+        for endpoint in ("/api/batch/fundamentals", "/api/batch/price-history"):
+            with self.subTest(endpoint=endpoint):
+                response = self.client.post(
+                    endpoint, json=symbols, headers={"X-API-Key": self.api_key}
+                )
+                self.assertEqual(response.status_code, 422)
+
+
 class TestExportEndpoints(unittest.TestCase):
     """Test cases for data export endpoints."""
 
