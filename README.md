@@ -950,7 +950,8 @@ docker compose up -d
 - `GET /api/option-chain/{symbol}` - Options data
 - `GET /api/news/{symbol}` - Recent news articles
 - `GET /api/screen-undervalued` - Stock screener
-- `POST /api/batch/fundamentals` - Bulk fundamentals for multiple tickers (body: `{"tickers": ["AAPL","MSFT"]}`)
+- `POST /api/batch/fundamentals` - Bulk fundamentals for multiple tickers (body: JSON array, e.g. `["AAPL","MSFT"]`; up to 500 symbols per request)
+- `POST /api/batch/price-history` - Bulk price history for multiple tickers (body: JSON array, e.g. `["AAPL","MSFT"]`; up to 500 symbols per request)
 
 **Ownership & Analyst Data Endpoints (4):**
 
