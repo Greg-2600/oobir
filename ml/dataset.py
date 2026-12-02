@@ -47,7 +47,10 @@ def payload_to_frame(payload) -> pd.DataFrame | None:
     if "Close" not in df.columns:
         return None
 
-    df = df.sort_values("Date" if "Date" in df.columns else df.index)
+    if "Date" in df.columns:
+        df = df.sort_values("Date")
+    else:
+        df = df.sort_index()
     df = df.reset_index(drop=True)
     return df
 
