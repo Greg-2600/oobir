@@ -163,6 +163,8 @@ logger.info("Ollama host configured: %s", OLLAMA_HOST)
 
 PRICE_HISTORY_WINDOW = 121
 MAX_BATCH_SYMBOLS = 500
+MONEY_FLOW_PERIODS = ("day", "week", "month", "3month", "6month", "year")
+MONEY_FLOW_DIRECTIONS = ("in", "out")
 _SYMBOL_PATTERN = re.compile(r"^[A-Z0-9^][A-Z0-9.\-=^]{0,14}$")
 
 API_KEYS = set(os.getenv("OOBIR_API_KEYS", "").split(",")) - {""}
@@ -1904,6 +1906,16 @@ def get_money_flow_screener(
     - period: 'day' (today), 'week' (5d), 'month' (1m), '3month' (3m), '6month' (6m), 'year' (1y)
     - direction: 'in' = top gainers by dollar volume, 'out' = top losers by dollar volume
     """
+    period = period.strip().lower()
+    direction = direction.strip().lower()
+    if period not in MONEY_FLOW_PERIODS:
+        raise HTTPException(
+            status_code=400,
+            detail=("period must be one of: " + ", ".join(MONEY_FLOW_PERIODS)),
+        )
+    if direction not in MONEY_FLOW_DIRECTIONS:
+        raise HTTPException(status_code=400, detail="direction must be 'in' or 'out'")
+
     logger.info(
         "Money flow screener requested: period=%s, direction=%s, limit=%d",
         period,
