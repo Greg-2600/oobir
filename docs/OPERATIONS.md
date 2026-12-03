@@ -48,6 +48,11 @@ starts Uvicorn on `0.0.0.0:2009`.
 | `OOBIR_AUTH_ENABLED` | `flow_api.py` | Defaults to enabled. Set to `false` to disable key checks. When enabled, requests to `/api/*` require the `X-API-Key` header, except `/api/health*` and `/api/cache*`. |
 | `OOBIR_CORS_ORIGINS` | `flow_api.py` | Comma-separated list of origins allowed by CORS, for example `https://ui.example.com,https://admin.example.com`. Whitespace around entries is trimmed and empty entries are ignored. If unset or empty, the built-in local and LAN origin list is used unchanged. Setting `*` allows any origin and automatically turns off credentialed CORS requests. |
 | `OLLAMA_HOST` | `flow.py`, `flow_api.py` | Ollama base URL. Code default is `http://ollama:11434`; the `Dockerfile` and Compose set `http://oobir_ollama:11434` for the app. |
+| `OOBIR_AI_ENABLED` | `flow_api.py`, `flow.py` | AI analysis is off unless this is `1` or `true` (case insensitive). When off, the API starts without Ollama or a hosted key and AI routes return HTTP 503. |
+| `OOBIR_LLM_BACKEND` | `flow.py`, `llm_backends.py` | Backend selected when AI is enabled. Defaults to `ollama`; `openai_compatible` enables the hosted HTTP backend. |
+| `OOBIR_LLM_BASE_URL` | `llm_backends.py` | OpenAI-compatible base URL, for example `https://provider.example/v1`. Required for `openai_compatible`. |
+| `OOBIR_LLM_MODEL` | `llm_backends.py` | Model name sent to the OpenAI-compatible endpoint. Required for `openai_compatible`. |
+| `OOBIR_LLM_API_KEY` / `OPENAI_API_KEY` | `llm_backends.py` | API key for the hosted backend. `OOBIR_LLM_API_KEY` is preferred; `OPENAI_API_KEY` is accepted as a fallback. Never commit or log either value. |
 | `HOST` | `flow_api.py` (`__main__`) | Bind address for a direct `python flow_api.py` run. Default `127.0.0.1`. |
 | `PORT` | `flow_api.py` (`__main__`) | Bind port for a direct `python flow_api.py` run. Default `8000`. |
 
@@ -64,8 +69,18 @@ log (keyed by the request's `X-Correlation-ID`) rather than the response, so
 provider errors, paths and query fragments are not exposed to clients.
 Deliberate client-facing messages on 4xx and selected 5xx responses are kept.
 
-`flow.py` also derives `OLLAMA_URL` and `OLLAMA_BASE_URL` from the selected
+`flow.py` also derives `OLLAMA_URL` and `OOBIR_LLM_BASE_URL` from the selected
 Ollama host so the Ollama client sees a consistent setting.
+
+AI analysis is opt-in. With `OOBIR_AI_ENABLED` unset, `0`, or `false`, the API
+and web UI can start without Ollama or a hosted key. All `/api/ai/*` routes then
+return HTTP 503 with an explicit "AI analysis is disabled" detail and no model
+is called. Set `OOBIR_AI_ENABLED=true` to enable AI. The default local backend
+is Ollama; set `OOBIR_LLM_BACKEND=openai_compatible` plus the base URL, model,
+and key to use a hosted OpenAI-compatible endpoint instead. If AI is enabled but
+the selected backend is missing configuration, AI routes return HTTP 503 with a
+safe reason while the rest of the API keeps serving. Gemini is not built in;
+point `openai_compatible` at a Gemini OpenAI-compatible gateway if needed.
 
 ### Compose environment requirements
 
@@ -177,11 +192,14 @@ Use `available_price_history_providers()` to inspect the chain and
 `unregister_price_history_provider(name)` to remove an entry. Provider calls
 are best effort and never receive API keys from the application.
 
-LLM chat backends are pluggable in the same way. Ollama is registered as the
-default backend by `flow.ensure_ollama()`. To route an analysis call through a
-different implementation, register an object with a `name` and a
-`chat(**kwargs)` method, then wrap the call in `flow.use_llm_backend(name)`.
-The helper restores the previous backend when the context exits:
+LLM chat backends are pluggable in the same way. Ollama is the default local
+backend and is initialized lazily only when AI is enabled and
+`OOBIR_LLM_BACKEND` is `ollama`. The built-in `openai_compatible` backend sends
+chat completions over HTTP, reading its URL, model, and key from the
+`OOBIR_LLM_*` variables above. To route an analysis call through a different
+implementation, register an object with a `name` and a `chat(**kwargs)` method,
+then wrap the call in `flow.use_llm_backend(name)`. The helper restores the
+previous backend when the context exits:
 
 ```python
 import llm_backends
@@ -197,10 +215,14 @@ repository.
 ## Health checks
 
 `GET /health` is a lightweight application check and `GET /health/ollama`
-probes the Ollama service. `GET /health/deps` reports the state of each
-dependency:
+probes the Ollama service. `GET /api/health` adds `ai_enabled`, the configured
+`ai_backend` name (or `none`), and `ollama_status`. `GET /health/deps` reports
+the state of each dependency:
 
-- `ollama` probes the Ollama tags endpoint.
+- `ollama` probes the Ollama tags endpoint only when AI is enabled. When AI is
+  off it is reported as `disabled` and never fails the main health check. When
+  AI is on and Ollama is the selected backend, an unreachable Ollama degrades
+  the check; a hosted backend does not require Ollama.
 - `cache` opens the SQLite cache and runs a trivial `SELECT 1` query, then
   includes the usual cache statistics.
 - `timescale` probes PostgreSQL/TimescaleDB only when at least one of
@@ -209,10 +231,11 @@ dependency:
   `unconfigured`.
 - `yfinance` reports `healthy` or `degraded` for the Yahoo Finance client.
 
-The endpoint returns HTTP 503 when Ollama, the cache, or a configured database
-is degraded. An unconfigured database does not fail the check. Dependency
-errors are reduced to a status and a generic error label, so passwords, hosts,
-and connection strings are never included in the response.
+The endpoint returns HTTP 503 when the required AI backend, the cache, or a
+configured database is degraded. An unconfigured database and AI being off do
+not fail the check. Dependency errors are reduced to a status and a generic
+error label, so passwords, API keys, hosts, and connection strings are never
+included in the response.
 
 ## Request metrics
 

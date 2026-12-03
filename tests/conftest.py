@@ -56,6 +56,30 @@ def api_key_header():
 
 
 @pytest.fixture(scope="function", autouse=True)
+def enable_ai_for_legacy_modules(request, monkeypatch):
+    """Legacy AI route tests predate the opt-in default; keep them explicit."""
+    module = getattr(request, "module", None)
+    filename = Path(getattr(module, "__file__", "")).name
+    if filename == "test_web_ui_integration.py":
+        monkeypatch.setenv("OOBIR_AI_ENABLED", "true")
+        monkeypatch.delenv("OOBIR_LLM_BACKEND", raising=False)
+
+
+@pytest.fixture(scope="function", autouse=True)
+def reset_llm_backends():
+    """Keep the process-wide LLM backend registry isolated per test."""
+    import llm_backends
+
+    with llm_backends._LOCK:
+        llm_backends._BACKENDS.clear()
+        llm_backends._DEFAULT = None
+    yield
+    with llm_backends._LOCK:
+        llm_backends._BACKENDS.clear()
+        llm_backends._DEFAULT = None
+
+
+@pytest.fixture(scope="function", autouse=True)
 def reset_test_db():
     """Reset the SQLite connection and clear cache before each test."""
     if _db_module._conn is not None:

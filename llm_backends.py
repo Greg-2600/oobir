@@ -14,12 +14,40 @@ Example:
 
 from __future__ import annotations
 
+import os
 import threading
+from types import SimpleNamespace
 from typing import Any
+
+import requests
 
 _LOCK = threading.RLock()
 _BACKENDS: dict[str, Any] = {}
 _DEFAULT: str | None = None
+
+DEFAULT_BACKEND_NAME = "ollama"
+AI_DISABLED_DETAIL = "AI analysis is disabled. Set OOBIR_AI_ENABLED=true to enable it."
+
+
+def _env_flag(name: str) -> bool:
+    """Return True only when an environment flag is ``1`` or ``true``."""
+    raw = os.getenv(name)
+    if raw is None:
+        return False
+    return raw.strip().lower() in ("1", "true")
+
+
+def ai_enabled() -> bool:
+    """Return whether AI analysis is enabled for this process."""
+    return _env_flag("OOBIR_AI_ENABLED")
+
+
+def selected_backend_name() -> str:
+    """Return the configured backend name, defaulting to Ollama."""
+    name = os.getenv("OOBIR_LLM_BACKEND")
+    if name and name.strip():
+        return name.strip().lower()
+    return DEFAULT_BACKEND_NAME
 
 
 class ChatBackend:
@@ -30,6 +58,92 @@ class ChatBackend:
     def chat(self, **kwargs: Any) -> Any:
         """Send a chat request and return the provider response."""
         raise NotImplementedError
+
+
+class OpenAICompatibleBackend(ChatBackend):
+    """Chat backend for an OpenAI-compatible ``/chat/completions`` endpoint."""
+
+    name = "openai_compatible"
+
+    def __init__(
+        self,
+        base_url: str,
+        model: str,
+        api_key: str,
+        timeout: float = 60,
+    ):
+        if not base_url or not base_url.strip():
+            raise ValueError("base_url must not be empty")
+        if not model or not model.strip():
+            raise ValueError("model must not be empty")
+        if not api_key or not api_key.strip():
+            raise ValueError("api_key must not be empty")
+        self.base_url = base_url.strip()
+        self.model = model.strip()
+        self._api_key = api_key.strip()
+        self.timeout = timeout
+
+    def _chat_url(self) -> str:
+        url = self.base_url.rstrip("/")
+        if url.endswith("/chat/completions"):
+            return url
+        return f"{url}/chat/completions"
+
+    def chat(self, **kwargs: Any) -> Any:
+        """Call the hosted endpoint and return an Ollama-shaped response."""
+        payload = {
+            "model": self.model,
+            "messages": kwargs.get("messages", []),
+        }
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {self._api_key}",
+        }
+        try:
+            response = requests.post(
+                self._chat_url(),
+                json=payload,
+                headers=headers,
+                timeout=self.timeout,
+            )
+            response.raise_for_status()
+            data = response.json()
+            content = data["choices"][0]["message"]["content"]
+        except Exception as exc:  # pylint: disable=broad-except
+            # Never include request headers or response bodies here: they can
+            # contain credentials or provider-specific sensitive details.
+            raise RuntimeError("OpenAI-compatible backend request failed") from exc
+        return SimpleNamespace(message=SimpleNamespace(content=content))
+
+
+def openai_compatible_config_from_env() -> tuple[str, str, str, list[str]]:
+    """Read hosted backend settings and list any missing required variables."""
+    base_url = (os.getenv("OOBIR_LLM_BASE_URL") or "").strip()
+    model = (os.getenv("OOBIR_LLM_MODEL") or "").strip()
+    api_key = (
+        os.getenv("OOBIR_LLM_API_KEY") or os.getenv("OPENAI_API_KEY") or ""
+    ).strip()
+
+    missing = []
+    if not base_url:
+        missing.append("OOBIR_LLM_BASE_URL")
+    if not model:
+        missing.append("OOBIR_LLM_MODEL")
+    if not api_key:
+        missing.append("OOBIR_LLM_API_KEY or OPENAI_API_KEY")
+    return base_url, model, api_key, missing
+
+
+def register_openai_compatible_backend_from_env(
+    *, replace: bool = True
+) -> OpenAICompatibleBackend:
+    """Register the hosted backend from environment settings."""
+    base_url, model, api_key, missing = openai_compatible_config_from_env()
+    if missing:
+        raise ValueError("missing " + ", ".join(missing))
+    backend = OpenAICompatibleBackend(base_url, model, api_key)
+    register_backend(backend, default=True, replace=replace)
+    return backend
 
 
 class CallableChatBackend(ChatBackend):

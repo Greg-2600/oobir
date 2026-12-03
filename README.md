@@ -108,12 +108,20 @@
 #    Compose requires POSTGRES_PASSWORD and OOBIR_API_KEYS.
 cp .env.example .env
 
-# 2. Start the stack. Ollama is optional and is not started by default.
+# 2. Start the stack. AI analysis is off by default and Ollama is optional.
 docker compose up -d --build
 
-# 3. Optional: enable the local AI model server with the ollama profile
+# 3. Optional: enable AI. Use the local Ollama profile:
 docker compose --profile ollama up -d --build
 docker compose --profile ollama exec oobir_ollama ollama pull huihui_ai/llama3.2-abliterate:3b
+# Then set OOBIR_AI_ENABLED=true for the app.
+#
+# Or use a hosted OpenAI-compatible backend instead of Ollama:
+# OOBIR_AI_ENABLED=true
+# OOBIR_LLM_BACKEND=openai_compatible
+# OOBIR_LLM_BASE_URL=https://your-provider.example/v1
+# OOBIR_LLM_MODEL=your-model-name
+# OOBIR_LLM_API_KEY=replace-with-your-provider-api-key
 
 # 4. Access the platform
 # 🌐 Web UI: http://localhost:2009
@@ -894,14 +902,34 @@ python flow.py TSLA get_analyst_price_targets
 python flow.py --list
 ```
 
-### AI Analysis (Requires Ollama)
+### AI Analysis (Opt-In)
 
-**Using environment variable:**
+AI analysis is disabled by default. Set `OOBIR_AI_ENABLED=true` (or `1`) to
+enable it. Without that flag, AI routes return HTTP 503 and no model is called;
+the rest of the API starts normally even when Ollama is not running.
+
+**Local Ollama backend (default when AI is enabled):**
 
 ```bash
+export OOBIR_AI_ENABLED=true
 export OLLAMA_HOST=http://192.168.1.248:11436
 python flow.py AAPL get_ai_fundamental_analysis
 ```
+
+**Hosted OpenAI-compatible backend:**
+
+```bash
+export OOBIR_AI_ENABLED=true
+export OOBIR_LLM_BACKEND=openai_compatible
+export OOBIR_LLM_BASE_URL=https://your-provider.example/v1
+export OOBIR_LLM_MODEL=your-model-name
+export OOBIR_LLM_API_KEY=replace-with-your-provider-api-key
+python flow.py AAPL get_ai_fundamental_analysis
+```
+
+`OPENAI_API_KEY` is accepted as a fallback for `OOBIR_LLM_API_KEY`. Never commit
+or log keys. Gemini has no dedicated backend; point `openai_compatible` at a
+Gemini OpenAI-compatible gateway if needed.
 
 **Using --host flag:**
 
@@ -943,9 +971,9 @@ docker compose up -d
 
 **Health:**
 
-- `GET /health` - Application health check
+- `GET /api/health` - Application health check with `ai_enabled`, `ai_backend` (`none` when off), and `ollama_status`. AI being off or Ollama being unreachable does not fail this endpoint.
 - `GET /health/ollama` - Ollama service health check
-- `GET /health/deps` - Dependency health for Ollama, yfinance, the SQLite cache, and PostgreSQL/TimescaleDB. The cache check opens SQLite and runs a trivial query; the database check runs only when PostgreSQL is configured, uses a short timeout, and reports `ok`, `degraded`, or `unconfigured` without exposing connection details. Degraded required dependencies return HTTP 503; an unconfigured database does not.
+- `GET /health/deps` - Dependency health for the selected AI backend, yfinance, the SQLite cache, and PostgreSQL/TimescaleDB. When AI is off, Ollama is reported as `disabled` and is not required. The cache check opens SQLite and runs a trivial query; the database check runs only when PostgreSQL is configured, uses a short timeout, and reports `ok`, `degraded`, or `unconfigured` without exposing connection details. Degraded required dependencies return HTTP 503; an unconfigured database and disabled AI do not.
 
 **Observability:**
 
@@ -973,6 +1001,7 @@ docker compose up -d
 - `GET /api/analyst-upgrades/{symbol}` - Recent analyst upgrades, downgrades, and price target changes
 
 **AI Analysis Endpoints (10):**
+> AI is opt-in. When `OOBIR_AI_ENABLED` is unset or false, these routes return HTTP 503 with an "AI analysis is disabled" detail and no model is called. When AI is enabled but the selected backend cannot be used, they return HTTP 503 with a safe configuration error instead of a 500 or a hang.
 > Preferred fast path: the UI "AI Recommendation" uses fundamental analysis for quicker responses.
 
 - `GET /api/ai/fundamental-analysis/{symbol}` - AI fundamental analysis (preferred for speed)
@@ -1017,7 +1046,7 @@ docker compose up -d
 
 - `GET /api/stock-snapshot/{symbol}` — One payload for the stock analysis page: returns `symbol` plus `fundamentals`, `price_history`, `news`, `analyst_targets`, `calendar`, `option_chain`, `related_stocks` and `decision_engine`. Query parameters: `related_limit` (number of related stocks, default `3`, accepted range `1-10`), `exclude` (comma-separated tickers omitted from related stocks) and `portfolio` (comma-separated holdings passed to the decision engine; after removing the requested symbol and duplicates, at most 12 tickers are used). Sections are fetched independently: when a provider other than market data fails, that section is `null` and its message is recorded under the matching key in `section_errors` while the response stays 200. Market-data failures return 503 (with `Retry-After` when available); an out-of-range `related_limit` returns 422.
 
-Caching applies to both data endpoints and AI endpoints. AI caching includes an Ollama availability check before inference; plain-string AI responses are cached safely.
+Caching applies to both data endpoints and AI endpoints. AI routes first check that AI is enabled and the selected backend is usable; plain-string AI responses are cached safely.
 
 ### Endpoints Used by the Market Briefing
 
@@ -1182,11 +1211,12 @@ authenticated browsers.
 # Create .env and replace the placeholder credentials
 cp .env.example .env
 
-# Build and start (Ollama is not started by default)
+# Build and start (AI is off by default and Ollama is not started)
 docker compose up -d --build
 
-# Optional: include the local Ollama model server
+# Optional: enable AI with the local Ollama model server
 docker compose --profile ollama up -d --build
+# Set OOBIR_AI_ENABLED=true for the app (or configure a hosted backend).
 
 # Check logs
 docker compose logs -f app
@@ -1259,7 +1289,11 @@ Removes containers, volumes, and cleans up resources while preserving the Ollama
 
 ### AI Analysis Functions (10)
 
-Requires Ollama with `huihui_ai/llama3.2-abliterate:3b` model installed.
+Opt-in: set `OOBIR_AI_ENABLED=true`. The default local backend requires Ollama
+with the `huihui_ai/llama3.2-abliterate:3b` model installed; select
+`OOBIR_LLM_BACKEND=openai_compatible` to use a hosted OpenAI-compatible model
+instead. With AI off, the API returns 503 for these routes and starts without
+Ollama.
 
 | Function | Description |
 | ---------- | ------------- |

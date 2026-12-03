@@ -42,6 +42,7 @@ from starlette.routing import Match
 import db
 import db_timescale
 import flow
+import llm_backends
 import market_data_fallback
 import ml
 import runtime_env
@@ -90,6 +91,17 @@ async def lifespan(_app: FastAPI):
     """Initialize and cleanup services for app lifecycle."""
     logger.info("Starting OOBIR API...")
     logger.info("Database cache initialized")
+    if llm_backends.ai_enabled():
+        try:
+            flow.ensure_ai_backend()
+            logger.info(
+                "AI analysis enabled with backend: %s",
+                llm_backends.selected_backend_name(),
+            )
+        except Exception as exc:  # pylint: disable=broad-except
+            logger.warning("AI analysis enabled but backend is not ready: %s", str(exc))
+    else:
+        logger.info("AI analysis disabled")
     yield
     logger.info("Shutting down OOBIR API...")
 
@@ -161,6 +173,37 @@ app.add_middleware(GZipMiddleware, minimum_size=1024)
 # Set Ollama host from environment or use default
 OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://ollama:11434")
 logger.info("Ollama host configured: %s", OLLAMA_HOST)
+
+
+def _ai_backend_label() -> str:
+    """Return the configured AI backend name, or 'none' when AI is off."""
+    if not llm_backends.ai_enabled():
+        return "none"
+    return llm_backends.selected_backend_name()
+
+
+def _ollama_probe_status(timeout: float = 2.0) -> str:
+    """Probe Ollama without exposing host or credential details."""
+    try:
+        import requests  # pylint: disable=import-outside-toplevel
+
+        response = requests.get(f"{OLLAMA_HOST}/api/tags", timeout=timeout)
+        if response.status_code == 200:
+            return "healthy"
+        return f"unhealthy ({response.status_code})"
+    except Exception:  # pylint: disable=broad-except
+        return "unavailable"
+
+
+def _ai_health_payload() -> dict[str, Any]:
+    """Return non-fatal AI health details for the main health routes."""
+    ai_enabled = llm_backends.ai_enabled()
+    return {
+        "ai_enabled": ai_enabled,
+        "ai_backend": _ai_backend_label(),
+        "ollama_status": _ollama_probe_status() if ai_enabled else "disabled",
+    }
+
 
 PRICE_HISTORY_WINDOW = 121
 MAX_BATCH_SYMBOLS = 500
@@ -338,7 +381,11 @@ class ExploreParams(BaseModel):
 @app.get("/api/health")
 def health_endpoint():
     """Health check endpoint."""
-    return {"status": "ok", "service": "OOBIR Stock Analysis API"}
+    return {
+        "status": "ok",
+        "service": "OOBIR Stock Analysis API",
+        **_ai_health_payload(),
+    }
 
 
 @app.get("/api/cache-info")
@@ -381,6 +428,7 @@ def health_check():
         "status": "healthy",
         "service": "oobir-api",
         "ollama_configured": OLLAMA_HOST,
+        **_ai_health_payload(),
     }
 
 
@@ -456,20 +504,19 @@ def health_check_deps(request: Request):
     - Ollama (LLM service)
     - SQLite cache
     """
-    import requests
-
     deps: dict[str, Any] = {}
     all_healthy = True
 
-    ollama_status = "unhealthy"
-    try:
-        response = requests.get(f"{OLLAMA_HOST}/api/tags", timeout=5)
-        if response.status_code == 200:
-            ollama_status = "healthy"
-        else:
+    ai_enabled = llm_backends.ai_enabled()
+    ai_backend = _ai_backend_label()
+    if not ai_enabled:
+        ollama_status = "disabled"
+        ollama_required = False
+    else:
+        ollama_status = _ollama_probe_status(timeout=5)
+        ollama_required = ai_backend == "ollama"
+        if ollama_required and ollama_status != "healthy":
             all_healthy = False
-    except Exception:
-        all_healthy = False
     deps["ollama"] = {"status": ollama_status, "host": OLLAMA_HOST}
 
     cache_health = db.check_cache_health()
@@ -499,6 +546,8 @@ def health_check_deps(request: Request):
         status_code=status_code,
         content={
             "status": "healthy" if all_healthy else "degraded",
+            "ai_enabled": ai_enabled,
+            "ai_backend": ai_backend,
             "dependencies": deps,
         },
     )
@@ -644,7 +693,16 @@ def get_price_history_payload(symbol: str):
 
 
 def with_ai_cache(endpoint: str, symbol: str, flow_function, *args, **kwargs):
-    """Wrapper to cache AI responses while ensuring Ollama is available."""
+    """Wrapper to cache AI responses while ensuring a backend is available."""
+    if not llm_backends.ai_enabled():
+        raise HTTPException(status_code=503, detail=llm_backends.AI_DISABLED_DETAIL)
+
+    if llm_backends.selected_backend_name() != "ollama":
+        try:
+            flow.ensure_ai_backend()
+        except flow.AIUnavailableError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
     cached_data = db.get_cached_data(endpoint, symbol)
     if cached_data is not None:
         logger.info("Returning cached AI data for %s/%s", endpoint, symbol)
@@ -652,16 +710,13 @@ def with_ai_cache(endpoint: str, symbol: str, flow_function, *args, **kwargs):
 
     logger.info("Cache miss for %s/%s, calling AI model", endpoint, symbol)
 
-    # Ensure Ollama is reachable before invoking
-    flow.ensure_ollama(OLLAMA_HOST)
-
     result = _call_flow(flow_function, symbol, *args, **kwargs)
     if result is None:
         logger.error("AI endpoint %s returned None for %s", endpoint, symbol)
-        raise HTTPException(
-            status_code=503,
-            detail="AI service unavailable - Ollama connection failed or returned no response",
-        ) from None
+        detail = flow.ai_backend_error() or (
+            "AI analysis is unavailable: no usable backend returned a response."
+        )
+        raise HTTPException(status_code=503, detail=detail) from None
 
     # AI functions return plain strings, not JSON strings
     # Only attempt JSON parsing if it looks like JSON (starts with { or [)
@@ -1929,7 +1984,6 @@ def get_money_flow_screener(
             logger.info("Returning cached money-flow data")
             return JSONResponse(content=cached_data)
 
-        flow.ensure_ollama(OLLAMA_HOST)
         result = _call_flow(flow.get_money_flow_stocks, period, direction, limit)
 
         db.set_cached_data("money-flow", result, cached_key)
