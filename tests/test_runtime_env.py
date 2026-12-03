@@ -1,0 +1,171 @@
+"""Tests for fail-closed production credential handling."""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+import db_timescale
+import runtime_env
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class TestEnvironmentSwitch:
+    def test_defaults_to_development(self):
+        assert runtime_env.environment_name({}) == "development"
+        assert runtime_env.is_production({}) is False
+
+    @pytest.mark.parametrize("value", ["production", "prod", "PRODUCTION", " prod "])
+    def test_production_names(self, value):
+        assert runtime_env.is_production({"OOBIR_ENV": value}) is True
+
+    @pytest.mark.parametrize("value", ["development", "dev", "test", "staging", ""])
+    def test_non_production_names(self, value):
+        assert runtime_env.is_production({"OOBIR_ENV": value}) is False
+
+
+class TestApiKeys:
+    def test_development_fallback(self):
+        assert runtime_env.resolve_api_keys("", {}) == {
+            runtime_env.DEV_API_KEY_FALLBACK
+        }
+
+    def test_development_keys_are_trimmed(self):
+        assert runtime_env.resolve_api_keys(" one, two ,, three ", {}) == {
+            "one",
+            "two",
+            "three",
+        }
+
+    def test_production_missing_keys_fail(self):
+        with pytest.raises(RuntimeError, match="OOBIR_API_KEYS"):
+            runtime_env.resolve_api_keys("", {"OOBIR_ENV": "production"})
+
+    def test_production_blank_keys_fail(self):
+        with pytest.raises(RuntimeError, match="OOBIR_API_KEYS"):
+            runtime_env.resolve_api_keys(" , , ", {"OOBIR_ENV": "prod"})
+
+    def test_production_keys_succeed(self):
+        assert runtime_env.resolve_api_keys(
+            "key-one,key-two", {"OOBIR_ENV": "production"}
+        ) == {"key-one", "key-two"}
+
+
+class TestPgPassword:
+    def test_development_fallback(self):
+        assert (
+            runtime_env.resolve_pg_password({}) == runtime_env.DEV_PGPASSWORD_FALLBACK
+        )
+
+    def test_production_missing_password_fails(self):
+        with pytest.raises(RuntimeError, match="PGPASSWORD"):
+            runtime_env.resolve_pg_password({"OOBIR_ENV": "production"})
+
+    def test_production_blank_password_fails(self):
+        with pytest.raises(RuntimeError, match="PGPASSWORD"):
+            runtime_env.resolve_pg_password({"OOBIR_ENV": "prod", "PGPASSWORD": "   "})
+
+    def test_production_password_succeeds(self):
+        assert (
+            runtime_env.resolve_pg_password(
+                {"OOBIR_ENV": "production", "PGPASSWORD": "s3cret"}
+            )
+            == "s3cret"
+        )
+
+
+class TestConnectionSettings:
+    def test_production_missing_password_does_not_connect(self):
+        env = {"OOBIR_ENV": "production", "PGHOST": "db.internal"}
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch("db_timescale.psycopg2.connect") as mock_connect,
+            pytest.raises(RuntimeError, match="PGPASSWORD"),
+        ):
+            db_timescale.get_conn()
+        mock_connect.assert_not_called()
+
+    def test_production_password_is_used(self):
+        env = {
+            "OOBIR_ENV": "production",
+            "PGHOST": "db.internal",
+            "PGPASSWORD": "s3cret",
+        }
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch("db_timescale.psycopg2.connect") as mock_connect,
+        ):
+            db_timescale.get_conn()
+        assert mock_connect.call_args.kwargs["password"] == "s3cret"
+
+    def test_development_password_fallback_is_used(self):
+        env = {"PGHOST": "localhost", "PGPASSWORD": ""}
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch("db_timescale.psycopg2.connect") as mock_connect,
+        ):
+            db_timescale.get_conn()
+        assert (
+            mock_connect.call_args.kwargs["password"]
+            == runtime_env.DEV_PGPASSWORD_FALLBACK
+        )
+
+
+_STARTUP_SCRIPT = """
+import os
+import sys
+
+_real_stderr = sys.stderr
+
+try:
+    import flow_api  # noqa: F401
+except RuntimeError as exc:
+    _real_stderr.write(f"{exc}\\n")
+    _real_stderr.flush()
+    os._exit(2)
+except BaseException:
+    import traceback
+
+    traceback.print_exc(file=_real_stderr)
+    _real_stderr.flush()
+    os._exit(1)
+os._exit(0)
+"""
+
+
+def _import_flow_api(env):
+    child_env = {
+        "PATH": os.environ.get("PATH", ""),
+        "HOME": os.environ.get("HOME", str(ROOT)),
+        **env,
+    }
+    return subprocess.run(
+        [sys.executable, "-c", _STARTUP_SCRIPT],
+        cwd=ROOT,
+        env=child_env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+
+
+class TestStartup:
+    def test_production_startup_refuses_missing_api_keys(self):
+        result = _import_flow_api({"OOBIR_ENV": "production"})
+        assert result.returncode != 0
+        assert "OOBIR_API_KEYS" in result.stderr
+
+    def test_production_startup_succeeds_with_keys(self):
+        result = _import_flow_api(
+            {"OOBIR_ENV": "production", "OOBIR_API_KEYS": "prod-key"}
+        )
+        assert result.returncode == 0, result.stderr
+
+    def test_development_startup_succeeds_without_keys(self):
+        result = _import_flow_api({"OOBIR_ENV": "development"})
+        assert result.returncode == 0, result.stderr

@@ -104,19 +104,31 @@
 ### Using Docker (Recommended)
 
 ```bash
-# 1. Start all services
+# 1. Create .env and replace the placeholder credentials
+#    Compose requires POSTGRES_PASSWORD and OOBIR_API_KEYS.
+cp .env.example .env
+
+# 2. Start the stack. Ollama is optional and is not started by default.
 docker compose up -d --build
 
-# 2. Download AI model
-docker compose exec ollama ollama pull huihui_ai/llama3.2-abliterate:3b
+# 3. Optional: enable the local AI model server with the ollama profile
+docker compose --profile ollama up -d --build
+docker compose --profile ollama exec oobir_ollama ollama pull huihui_ai/llama3.2-abliterate:3b
 
-# 3. Access the platform
+# 4. Access the platform
 # 🌐 Web UI: http://localhost:2009
 # 📚 API Docs: http://localhost:2010/docs
 # ✅ Health Check: curl http://localhost:2010/health
 
 # Note: UI port 2009 is intentional, chosen to reflect Bitcoin's first year (2009).
 ```
+
+PostgreSQL is not published on the host; it is reachable only from other
+Compose services at `postgres:5432`. Compose has no default database password
+or API key. Copy `.env.example` to `.env`, change both values, and keep the
+result out of git. Set `OOBIR_ENV=production` (or `prod`) to make the app refuse
+to start when `OOBIR_API_KEYS` or `PGPASSWORD` is missing instead of using the
+development fallbacks.
 
 ### Local Development
 
@@ -467,7 +479,7 @@ The dashboard needs no API key configuration of its own: it calls the same-origi
 │  │  (oobir_   │  │  (oobir_   │  │  (oobir_   │  │  (oobir_   │ │
 │  │   web)     │  │   app)     │  │  ollama)   │  │  postgres) │ │
 │  │            │  │            │  │            │  │            │ │
-│  │ Port: 2009 │  │ Port: 2010 │  │ Port:11436 │  │ Port: 5432 │ │
+│  │ Port: 2009 │  │ Port: 2010 │  │ 11436 opt. │  │ internal   │ │
 │  │            │  │            │  │            │  │            │ │
 │  │ Serves:    │  │ Provides:  │  │ Runs:      │  │ Stores:    │ │
 │  │ • Web UI   │  │ • REST API │  │ • LLM      │  │ • Prices   │ │
@@ -900,7 +912,7 @@ python flow.py --host http://192.168.1.248:11436 AAPL get_ai_fundamental_analysi
 **Inside Docker container:**
 
 ```bash
-docker compose exec app python flow.py --host http://ollama:11434 AAPL get_ai_fundamental_analysis
+docker compose exec app python flow.py --host http://oobir_ollama:11434 AAPL get_ai_fundamental_analysis
 ```
 
 ## REST API
@@ -1167,8 +1179,14 @@ authenticated browsers.
 ### Local Deployment
 
 ```bash
-# Build and start
+# Create .env and replace the placeholder credentials
+cp .env.example .env
+
+# Build and start (Ollama is not started by default)
 docker compose up -d --build
+
+# Optional: include the local Ollama model server
+docker compose --profile ollama up -d --build
 
 # Check logs
 docker compose logs -f app
@@ -1176,6 +1194,12 @@ docker compose logs -f app
 # Stop services
 docker compose down
 ```
+
+Compose requires `POSTGRES_PASSWORD` and `OOBIR_API_KEYS` from the environment
+and fails if either is unset. PostgreSQL is not published on host port 5432.
+`OOBIR_ENV` defaults to `development`; use `production` (or `prod`) to enable
+fail-closed credential checks. Compose no longer pins Yahoo Finance IPs through
+`extra_hosts`; containers use DNS for those hostnames.
 
 ### Remote Deployment
 
@@ -1192,9 +1216,10 @@ Automated deployment script for remote servers:
 
 1. SSH to remote server
 2. Clone repository
-3. Run `docker compose up -d --build`
-4. Pull model: `docker compose exec ollama ollama pull huihui_ai/llama3.2-abliterate:3b`
-5. Verify: `curl http://localhost:2010/health`
+3. Copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` and `OOBIR_API_KEYS`
+4. Run `docker compose up -d --build` (add `--profile ollama` to include Ollama)
+5. Pull model: `docker compose --profile ollama exec oobir_ollama ollama pull huihui_ai/llama3.2-abliterate:3b`
+6. Verify: `curl http://localhost:2010/health`
 
 Notes:
 
@@ -1677,14 +1702,17 @@ pytest tests/test_cache_layer.py::TestMarketAwareCaching -v
 ### Ollama Connection Issues
 
 ```bash
+# Start the optional Ollama profile first if it is not running
+docker compose --profile ollama up -d
+
 # Check if Ollama is running (mapped to host port 11436 in compose)
 curl http://localhost:11436/api/tags
 
 # Verify model is downloaded
-docker compose exec ollama ollama list
+docker compose --profile ollama exec oobir_ollama ollama list
 
 # Pull model if missing
-docker compose exec ollama ollama pull huihui_ai/llama3.2-abliterate:3b
+docker compose --profile ollama exec oobir_ollama ollama pull huihui_ai/llama3.2-abliterate:3b
 ```
 
 ### API Port Already in Use

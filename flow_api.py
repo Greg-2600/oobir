@@ -44,6 +44,7 @@ import db_timescale
 import flow
 import market_data_fallback
 import ml
+import runtime_env
 from request_metrics import PROMETHEUS_CONTENT_TYPE, REQUEST_METRICS
 
 limiter = Limiter(key_func=get_remote_address)
@@ -167,9 +168,7 @@ MONEY_FLOW_PERIODS = ("day", "week", "month", "3month", "6month", "year")
 MONEY_FLOW_DIRECTIONS = ("in", "out")
 _SYMBOL_PATTERN = re.compile(r"^[A-Z0-9^][A-Z0-9.\-=^]{0,14}$")
 
-API_KEYS = set(os.getenv("OOBIR_API_KEYS", "").split(",")) - {""}
-if not API_KEYS:
-    API_KEYS = {"dev-api-key-change-in-production"}
+API_KEYS = runtime_env.resolve_api_keys()
 
 
 @app.middleware("http")

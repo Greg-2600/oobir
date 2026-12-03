@@ -10,6 +10,8 @@ from datetime import UTC, datetime, timedelta
 import psycopg2
 from psycopg2.extras import RealDictCursor, execute_values
 
+import runtime_env
+
 logger = logging.getLogger(__name__)
 
 PG_ENV_VARS = ("PGHOST", "PGPORT", "PGDATABASE", "PGUSER", "PGPASSWORD")
@@ -27,7 +29,7 @@ def get_conn(connect_timeout: int | None = None):
         "port": int(os.environ.get("PGPORT", "5432")),
         "dbname": os.environ.get("PGDATABASE", "oobir"),
         "user": os.environ.get("PGUSER", "oobir"),
-        "password": os.environ.get("PGPASSWORD", "oobir"),
+        "password": runtime_env.resolve_pg_password(),
     }
     if connect_timeout is not None:
         params["connect_timeout"] = connect_timeout
