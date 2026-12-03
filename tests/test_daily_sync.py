@@ -6,6 +6,7 @@ can be exercised deterministically without a live TimescaleDB or network.
 
 import os
 import sys
+import tempfile
 import unittest
 from contextlib import ExitStack
 from datetime import UTC, datetime, timedelta
@@ -374,6 +375,112 @@ class TestMain(unittest.TestCase):
                     self.assertEqual(sync.main(), 1)
                 conn.rollback.assert_called_once()
                 conn.close.assert_called_once()
+
+
+class TestResourceLimits(unittest.TestCase):
+    def _env(self, **overrides):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("OOBIR_")}
+        env.update(overrides)
+        return patch.dict(os.environ, env, clear=True)
+
+    def test_env_defaults_and_overrides(self):
+        with self._env():
+            self.assertEqual(sync.sync_batch_size(), 50)
+            self.assertEqual(sync.sync_max_tickers(), 0)
+            self.assertEqual(sync.sync_batch_pause(), 1.0)
+
+        with self._env(
+            OOBIR_SYNC_BATCH_SIZE="3",
+            OOBIR_SYNC_MAX_TICKERS="7",
+            OOBIR_SYNC_BATCH_PAUSE="0.25",
+        ):
+            self.assertEqual(sync.sync_batch_size(), 3)
+            self.assertEqual(sync.sync_max_tickers(), 7)
+            self.assertEqual(sync.sync_batch_pause(), 0.25)
+
+        with self._env(OOBIR_SYNC_BATCH_SIZE="bad", OOBIR_SYNC_MAX_TICKERS="-2"):
+            self.assertEqual(sync.sync_batch_size(), 50)
+            self.assertEqual(sync.sync_max_tickers(), 0)
+
+    def test_batches_apply_size_and_pause(self):
+        with patch.object(sync.time, "sleep") as sleep:
+            batches = list(sync._batches(["A", "B", "C", "D", "E"], 2, 0.5))
+        self.assertEqual(batches, [["A", "B"], ["C", "D"], ["E"]])
+        self.assertEqual(sleep.call_count, 2)
+        sleep.assert_called_with(0.5)
+
+    def test_max_tickers_caps_run(self):
+        conn = MagicMock()
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            self._env(
+                OOBIR_SYNC_MAX_TICKERS="2",
+                OOBIR_SYNC_LOCK=os.path.join(tmp, "sync.lock"),
+            ),
+            patch.object(sync, "get_conn", return_value=conn),
+            patch("sys.argv", ["daily_sync.py", "--prices-only"]),
+            patch.object(sync, "get_tracked_tickers", return_value=["A", "B", "C"]),
+            patch.object(sync, "sync_prices", return_value=0) as prices,
+            patch.object(sync, "recompute_indicators", return_value=0),
+        ):
+            self.assertEqual(sync.main(), 0)
+        self.assertEqual([call.args[1] for call in prices.call_args_list], ["A", "B"])
+
+    def test_lock_prevents_second_sync(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            self._env(OOBIR_SYNC_LOCK=os.path.join(tmp, "sync.lock")),
+            sync.job_lock.file_lock(os.path.join(tmp, "sync.lock")),
+            patch.object(sync, "get_conn") as get_conn,
+            patch.object(sync, "sync_prices") as prices,
+            patch("sys.argv", ["daily_sync.py", "AAPL"]),
+        ):
+            self.assertNotEqual(sync.main(), 0)
+        get_conn.assert_not_called()
+        prices.assert_not_called()
+
+    def test_heavy_lock_prevents_sync(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            self._env(
+                OOBIR_SYNC_LOCK=os.path.join(tmp, "sync.lock"),
+                OOBIR_HEAVY_JOB_LOCK=os.path.join(tmp, "heavy.lock"),
+            ),
+            sync.job_lock.file_lock(os.path.join(tmp, "heavy.lock")),
+            patch.object(sync, "get_conn") as get_conn,
+            patch.object(sync, "sync_prices") as prices,
+            patch("sys.argv", ["daily_sync.py", "AAPL"]),
+        ):
+            self.assertNotEqual(sync.main(), 0)
+        get_conn.assert_not_called()
+        prices.assert_not_called()
+
+    def test_sync_lock_released_on_success(self):
+        conn = MagicMock()
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            self._env(OOBIR_SYNC_LOCK=os.path.join(tmp, "sync.lock")),
+            patch.object(sync, "get_conn", return_value=conn),
+            patch("sys.argv", ["daily_sync.py", "--prices-only"]),
+            patch.object(sync, "get_tracked_tickers", return_value=["AAPL"]),
+            patch.object(sync, "sync_prices", return_value=0),
+            patch.object(sync, "recompute_indicators", return_value=0),
+        ):
+            self.assertEqual(sync.main(), 0)
+        with sync.job_lock.file_lock(os.path.join(tmp, "sync.lock")):
+            pass
+
+    def test_sync_lock_released_on_failure(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            self._env(OOBIR_SYNC_LOCK=os.path.join(tmp, "sync.lock")),
+            patch.object(sync, "get_conn", side_effect=RuntimeError("db down")),
+            patch("sys.argv", ["daily_sync.py", "AAPL"]),
+            self.assertRaises(RuntimeError),
+        ):
+            sync.main()
+        with sync.job_lock.file_lock(os.path.join(tmp, "sync.lock")):
+            pass
 
 
 if __name__ == "__main__":

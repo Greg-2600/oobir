@@ -25,6 +25,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from . import config, features, registry
+from .limits import guarded
 
 _LOCK = threading.Lock()
 
@@ -244,6 +245,7 @@ class Predictor:
         )
 
 
+@guarded("train")
 def train_on_frame(
     frame,
     horizon: int | None = None,

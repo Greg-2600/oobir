@@ -5,7 +5,17 @@ REST API via flow_api.py and consumed by the interactive AI Predictions lab
 (web/predictions.html).
 """
 
-from . import backtest, config, dataset, explore, features, labels, model, registry
+from . import (
+    backtest,
+    config,
+    dataset,
+    explore,
+    features,
+    labels,
+    limits,
+    model,
+    registry,
+)
 
 __all__ = [
     "backtest",
@@ -14,6 +24,7 @@ __all__ = [
     "explore",
     "features",
     "labels",
+    "limits",
     "model",
     "registry",
 ]

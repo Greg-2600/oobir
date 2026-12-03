@@ -1,0 +1,80 @@
+"""Advisory file locks shared by memory-heavy OOBIR jobs.
+
+The daily sync and ML training/backtests use this module so one host does not
+run two heavy jobs at once on a small (for example 4 GB) server. Locks are
+advisory ``flock`` locks: the OS releases them automatically when the process
+exits, so a crashed job cannot leave a permanently held lock behind.
+
+Environment variables:
+    OOBIR_SYNC_LOCK       Path for the daily sync lock
+                          (default: ``/tmp/oobir-daily-sync.lock``).
+    OOBIR_HEAVY_JOB_LOCK  Optional cross-guard. Set to a path, or to ``1`` /
+                          ``true`` for the default
+                          ``/tmp/oobir-heavy-job.lock``. When enabled, the
+                          daily sync and ML jobs share this lock.
+"""
+
+from __future__ import annotations
+
+import errno
+import fcntl
+import os
+from contextlib import contextmanager
+
+DEFAULT_SYNC_LOCK = "/tmp/oobir-daily-sync.lock"
+DEFAULT_HEAVY_LOCK = "/tmp/oobir-heavy-job.lock"
+
+_TRUTHY = {"1", "true", "yes", "on"}
+_FALSY = {"", "0", "false", "no", "off"}
+
+
+class LockBusy(RuntimeError):
+    """Raised when a non-blocking lock is already held by another process."""
+
+    def __init__(self, path: str):
+        self.path = path
+        super().__init__(f"lock already held: {path}")
+
+
+def sync_lock_path() -> str:
+    """Return the daily sync lock path from the environment."""
+    return os.environ.get("OOBIR_SYNC_LOCK") or DEFAULT_SYNC_LOCK
+
+
+def heavy_lock_path() -> str | None:
+    """Return the optional shared heavy-job lock path, or None when disabled."""
+    raw = os.environ.get("OOBIR_HEAVY_JOB_LOCK")
+    if raw is None:
+        return None
+    value = raw.strip()
+    lowered = value.lower()
+    if lowered in _FALSY:
+        return None
+    if lowered in _TRUTHY:
+        return DEFAULT_HEAVY_LOCK
+    return value
+
+
+@contextmanager
+def file_lock(path: str):
+    """Hold an exclusive advisory lock on ``path`` or raise :class:`LockBusy`."""
+    directory = os.path.dirname(os.path.abspath(path))
+    if directory:
+        os.makedirs(directory, exist_ok=True)
+    fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o644)
+    locked = False
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            locked = True
+        except OSError as exc:
+            if exc.errno in (errno.EACCES, errno.EAGAIN):
+                raise LockBusy(path) from exc
+            raise
+        yield
+    finally:
+        try:
+            if locked:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)

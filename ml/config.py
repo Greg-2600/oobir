@@ -54,6 +54,10 @@ BACKTEST_FOLDS = _env_int("OOOBIR_ML_BT_FOLDS", 3)
 # Empirically keeps a single-symbol backtest well under a second.
 BACKTEST_MAX_TRAIN = _env_int("OOOBIR_ML_BT_MAX_TRAIN", 200)
 
+# Only one heavy train/backtest may run at a time in this process by default.
+# Raise this only on a host with enough RAM for several concurrent fits.
+MAX_CONCURRENT = max(1, _env_int("OOOBIR_ML_MAX_CONCURRENT", 1))
+
 # Model identity. Bump when the feature set or label scheme changes.
 MODEL_VERSION = "1.0.0"
 

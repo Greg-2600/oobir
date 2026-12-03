@@ -172,6 +172,9 @@ scripts/bootstrap_db_data.sh sp500_tickers.txt
 
 # Increase fetch batch size (default: 50)
 BATCH_SIZE=75 scripts/bootstrap_db_data.sh
+
+# The sync tooling accepts the same cap under its shared variable
+OOBIR_SYNC_BATCH_SIZE=75 scripts/bootstrap_db_data.sh
 ```
 
 The script handles everything in one shot: fetches price history and fundamentals from Yahoo Finance, loads both into Postgres, computes technical indicators, and prints a summary of loaded ticker counts.
@@ -201,6 +204,22 @@ docker compose exec daily-sync python scripts/daily_sync.py AAPL MSFT TSLA
 docker compose exec daily-sync python scripts/daily_sync.py --prices-only
 docker compose exec daily-sync python scripts/daily_sync.py --fundamentals-only
 ```
+
+Resource limits and locking keep one sync from consuming all RAM on a 4 GB
+server:
+
+| Variable | Default | Purpose |
+| -------- | ------- | ------- |
+| `OOBIR_SYNC_BATCH_SIZE` | `50` | Tickers fetched per batch. A short pause between batches lets memory be released. |
+| `OOBIR_SYNC_MAX_TICKERS` | `0` | Optional per-run cap; `0` or unset means all tracked tickers. |
+| `OOBIR_SYNC_BATCH_PAUSE` | `1.0` | Seconds to sleep between batches. |
+| `OOBIR_SYNC_LOCK` | `/tmp/oobir-daily-sync.lock` | Process lock. A second sync exits non-zero without fetching. |
+| `OOBIR_HEAVY_JOB_LOCK` | off | Optional shared lock path (or `1` for `/tmp/oobir-heavy-job.lock`) used by both sync and ML jobs. |
+
+Do not run a full daily sync and an ML train/backtest at the same time on a small
+host. For an explicit cross-guard, set `OOBIR_HEAVY_JOB_LOCK` to the same path
+for the sync and the API/ML process; a running sync then rejects a new ML job
+(and vice versa). The sync always holds its own `OOBIR_SYNC_LOCK`.
 
 ## 🎯 Key Features
 
@@ -1158,6 +1177,7 @@ Key knobs can be set via environment variables (defaults in `ml/config.py`):
 | `OOOBIR_ML_MODEL_DIR` | `models/` | Where model artifacts live |
 | `OOOBIR_ML_BT_FOLDS` | `3` | Default walk-forward folds |
 | `OOOBIR_ML_BT_MAX_TRAIN` | `200` | Cap on each fold's training window |
+| `OOOBIR_ML_MAX_CONCURRENT` | `1` | Heavy train/backtest jobs allowed at once in-process |
 | `OOOBIR_ML_ENABLE` | off | Master switch for surfacing ML output broadly |
 | `ML_RETRAIN_HOUR` / `ML_RETRAIN_MINUTE` | `19:00` | Weekday retraining time used by `ml_retrain_scheduler.py` |
 | `ML_RETRAIN_ON_STARTUP` | off | Retrain immediately when the scheduler starts |
@@ -1191,6 +1211,7 @@ One-click presets (**Baseline**, **Trend**, **Long-horizon**) are included. Iden
 - ML price history is fetched with a **date-bounded** TimescaleDB query so chunk pruning keeps the planner fast (avoids multi-second planning on hypertables with thousands of chunks).
 - Backtest folds cap the training window (`max_train`) to stay responsive on long series.
 - Explore results are cached by `(symbol, model, horizon, margin, feature_groups, folds, max_train)`.
+- Only one heavy train/backtest runs at a time by default (`OOOBIR_ML_MAX_CONCURRENT=1`). Concurrent requests fail fast with HTTP 429 instead of starting another memory-heavy fit. Set `OOBIR_HEAVY_JOB_LOCK` to also reject ML work while a daily sync is running.
 
 > Predictions are advisory and not investment advice. Market regimes change — the ML signal is intended to complement (not replace) the LLM analysis and your own judgment. Short-horizon directional accuracy is typically close to the majority-class baseline; the backtest endpoint reports `balanced_accuracy` and `beats_baseline` so you can judge the model honestly rather than relying on headline accuracy.
 

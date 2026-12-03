@@ -11,18 +11,82 @@ Usage:
     python scripts/daily_sync.py AAPL MSFT           # sync specific tickers only
     python scripts/daily_sync.py --prices-only       # skip fundamentals refresh
     python scripts/daily_sync.py --fundamentals-only # skip price/indicator sync
+
+Resource limits (environment):
+    OOBIR_SYNC_BATCH_SIZE   Tickers fetched per batch (default: 50).
+    OOBIR_SYNC_MAX_TICKERS  Optional per-run cap; 0/unset means all.
+    OOBIR_SYNC_BATCH_PAUSE  Seconds to pause between batches (default: 1.0).
+    OOBIR_SYNC_LOCK         Sync lock path
+                            (default: /tmp/oobir-daily-sync.lock).
+    OOBIR_HEAVY_JOB_LOCK    Optional shared lock with ML jobs (path, or 1 for
+                            /tmp/oobir-heavy-job.lock).
+
+If another sync (or a heavy ML job sharing the lock) is running, this exits
+with status 75 without starting a fetch.
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+import sys
+import time
 from datetime import UTC, datetime, timedelta
 
 import psycopg2
 import yfinance as yf
 from psycopg2 import sql
 from psycopg2.extras import RealDictCursor, execute_values
+
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+import job_lock
+
+DEFAULT_SYNC_BATCH_SIZE = 50
+DEFAULT_SYNC_MAX_TICKERS = 0
+DEFAULT_SYNC_BATCH_PAUSE = 1.0
+
+
+def _env_int(name: str, default: int, minimum: int = 0) -> int:
+    try:
+        value = int(os.environ.get(name, ""))
+    except (TypeError, ValueError):
+        return default
+    return max(minimum, value)
+
+
+def _env_float(name: str, default: float, minimum: float = 0.0) -> float:
+    try:
+        value = float(os.environ.get(name, ""))
+    except (TypeError, ValueError):
+        return default
+    return max(minimum, value)
+
+
+def sync_batch_size() -> int:
+    """Number of tickers fetched per batch (OOBIR_SYNC_BATCH_SIZE)."""
+    return _env_int("OOBIR_SYNC_BATCH_SIZE", DEFAULT_SYNC_BATCH_SIZE, 1)
+
+
+def sync_max_tickers() -> int:
+    """Optional per-run ticker cap; 0 means all (OOBIR_SYNC_MAX_TICKERS)."""
+    return _env_int("OOBIR_SYNC_MAX_TICKERS", DEFAULT_SYNC_MAX_TICKERS, 0)
+
+
+def sync_batch_pause() -> float:
+    """Seconds to pause between batches (OOBIR_SYNC_BATCH_PAUSE)."""
+    return _env_float("OOBIR_SYNC_BATCH_PAUSE", DEFAULT_SYNC_BATCH_PAUSE, 0.0)
+
+
+def _batches(tickers: list[str], batch_size: int, pause: float):
+    """Yield ticker batches, sleeping between batches to release memory."""
+    for start in range(0, len(tickers), batch_size):
+        if start and pause > 0:
+            time.sleep(pause)
+        yield tickers[start : start + batch_size]
+
 
 # ── DB connection ───────────────────────────────────────────────────────────
 
@@ -362,21 +426,7 @@ def recompute_indicators(conn, ticker: str) -> int:
 # ── Main ────────────────────────────────────────────────────────────────────
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(
-        description="Daily market data sync — prices, fundamentals, and indicators."
-    )
-    parser.add_argument(
-        "tickers", nargs="*", help="Specific tickers (default: all tracked)"
-    )
-    parser.add_argument(
-        "--prices-only", action="store_true", help="Only sync price data"
-    )
-    parser.add_argument(
-        "--fundamentals-only", action="store_true", help="Only refresh fundamentals"
-    )
-    args = parser.parse_args()
-
+def _run_sync(args) -> int:
     conn = get_conn()
     try:
         tickers = (
@@ -388,6 +438,22 @@ def main() -> int:
             print("No tracked tickers found in the database.")
             return 0
 
+        max_tickers = sync_max_tickers()
+        if max_tickers and len(tickers) > max_tickers:
+            print(
+                f"Limiting this run to {max_tickers} of {len(tickers)} tickers "
+                "(OOBIR_SYNC_MAX_TICKERS)."
+            )
+            tickers = tickers[:max_tickers]
+
+        batch_size = sync_batch_size()
+        pause = sync_batch_pause()
+        if len(tickers) > batch_size:
+            print(
+                f"Processing {len(tickers)} tickers in batches of {batch_size} "
+                f"with a {pause:g}s pause between batches."
+            )
+
         print(
             f"Daily sync starting for {len(tickers)} tickers at {datetime.now(UTC).isoformat()}"
         )
@@ -398,16 +464,17 @@ def main() -> int:
         price_stats = {"synced": 0, "new_rows": 0, "errors": 0}
         if not args.fundamentals_only:
             print("=== Phase 1: Price History Sync ===")
-            for ticker in tickers:
-                try:
-                    rows = sync_prices(conn, ticker)
-                    if rows > 0:
-                        price_stats["synced"] += 1
-                        price_stats["new_rows"] += rows
-                except Exception as exc:
-                    price_stats["errors"] += 1
-                    print(f"  {ticker}: ERROR — {exc}")
-                    conn.rollback()
+            for batch in _batches(tickers, batch_size, pause):
+                for ticker in batch:
+                    try:
+                        rows = sync_prices(conn, ticker)
+                        if rows > 0:
+                            price_stats["synced"] += 1
+                            price_stats["new_rows"] += rows
+                    except Exception as exc:
+                        price_stats["errors"] += 1
+                        print(f"  {ticker}: ERROR — {exc}")
+                        conn.rollback()
             print(
                 f"\nPrices: {price_stats['synced']} tickers updated, "
                 f"{price_stats['new_rows']} new rows, "
@@ -418,14 +485,15 @@ def main() -> int:
         fund_stats = {"refreshed": 0, "errors": 0}
         if not args.prices_only:
             print("=== Phase 2: Fundamentals Refresh ===")
-            for ticker in tickers:
-                try:
-                    if sync_fundamentals(conn, ticker):
-                        fund_stats["refreshed"] += 1
-                except Exception as exc:
-                    fund_stats["errors"] += 1
-                    print(f"  {ticker}: ERROR — {exc}")
-                    conn.rollback()
+            for batch in _batches(tickers, batch_size, pause):
+                for ticker in batch:
+                    try:
+                        if sync_fundamentals(conn, ticker):
+                            fund_stats["refreshed"] += 1
+                    except Exception as exc:
+                        fund_stats["errors"] += 1
+                        print(f"  {ticker}: ERROR — {exc}")
+                        conn.rollback()
             print(
                 f"\nFundamentals: {fund_stats['refreshed']} refreshed, "
                 f"{fund_stats['errors']} errors\n"
@@ -435,16 +503,17 @@ def main() -> int:
         ind_stats = {"computed": 0, "total_rows": 0, "errors": 0}
         if not args.fundamentals_only:
             print("=== Phase 3: Technical Indicators ===")
-            for ticker in tickers:
-                try:
-                    n = recompute_indicators(conn, ticker)
-                    if n > 0:
-                        ind_stats["computed"] += 1
-                        ind_stats["total_rows"] += n
-                except Exception as exc:
-                    ind_stats["errors"] += 1
-                    print(f"  {ticker}: ERROR — {exc}")
-                    conn.rollback()
+            for batch in _batches(tickers, batch_size, pause):
+                for ticker in batch:
+                    try:
+                        n = recompute_indicators(conn, ticker)
+                        if n > 0:
+                            ind_stats["computed"] += 1
+                            ind_stats["total_rows"] += n
+                    except Exception as exc:
+                        ind_stats["errors"] += 1
+                        print(f"  {ticker}: ERROR — {exc}")
+                        conn.rollback()
             print(
                 f"\nIndicators: {ind_stats['computed']} tickers computed, "
                 f"{ind_stats['total_rows']} rows, "
@@ -472,6 +541,37 @@ def main() -> int:
 
     finally:
         conn.close()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Daily market data sync — prices, fundamentals, and indicators."
+    )
+    parser.add_argument(
+        "tickers", nargs="*", help="Specific tickers (default: all tracked)"
+    )
+    parser.add_argument(
+        "--prices-only", action="store_true", help="Only sync price data"
+    )
+    parser.add_argument(
+        "--fundamentals-only", action="store_true", help="Only refresh fundamentals"
+    )
+    args = parser.parse_args()
+
+    try:
+        with job_lock.file_lock(job_lock.sync_lock_path()):
+            heavy_lock = job_lock.heavy_lock_path()
+            if heavy_lock:
+                with job_lock.file_lock(heavy_lock):
+                    return _run_sync(args)
+            return _run_sync(args)
+    except job_lock.LockBusy as exc:
+        print(
+            "Daily sync skipped: another sync or heavy job is already running "
+            f"(lock: {exc.path}).",
+            flush=True,
+        )
+        return 75
 
 
 if __name__ == "__main__":
