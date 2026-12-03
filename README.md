@@ -1020,6 +1020,10 @@ docker compose up -d
 - `GET /api/insider-transactions/{symbol}` - Recent insider buy/sell transactions
 - `GET /api/analyst-upgrades/{symbol}` - Recent analyst upgrades, downgrades, and price target changes
 
+**Related Stocks Endpoint:**
+
+- `GET /api/related-stocks/{symbol}` — Similarity-ranked stocks for exploring from a ticker, based on price level, recent % move, volume profile and dividend profile. Query parameters: `limit` (number of matches, default `3`, accepted range `1-10`) and `exclude` (comma-separated tickers omitted from the result; entries are trimmed, matched case-insensitively, and the requested symbol is always excluded). Returns `symbol` plus `related`, a list of objects with `ticker`, `name`, `score`, `reason`, `price`, `change_pct`, `dividend_yield`, `has_dividend` and `link`. Market-data failures return 503; other failures return a generic 500 response. No LLM is called.
+
 **AI Analysis Endpoints (10):**
 > AI is opt-in. When `OOBIR_AI_ENABLED` is unset or false, these routes return HTTP 503 with an "AI analysis is disabled" detail and no model is called. When AI is enabled but the selected backend cannot be used, they return HTTP 503 with a safe configuration error instead of a 500 or a hang.
 > Preferred fast path: the UI "AI Recommendation" uses fundamental analysis for quicker responses.
