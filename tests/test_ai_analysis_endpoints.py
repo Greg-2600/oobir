@@ -5,6 +5,7 @@ import sys
 import unittest
 from unittest.mock import MagicMock, patch
 
+import pytest
 from fastapi.testclient import TestClient
 
 # Add parent directory to path
@@ -12,6 +13,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import flow
 import flow_api
+
+
+@pytest.fixture(autouse=True)
+def _enable_ai_for_legacy_route_tests(monkeypatch):
+    """These route tests predate the opt-in AI default; keep them explicit."""
+    monkeypatch.setenv("OOBIR_AI_ENABLED", "true")
+    monkeypatch.delenv("OOBIR_LLM_BACKEND", raising=False)
 
 
 class TestAIAnalysisEndpoints(unittest.TestCase):
@@ -587,14 +595,20 @@ class TestNewsSentimentAPI(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertIn("unavailable", response.json()["detail"].lower())
 
+    @patch("flow.get_news")
     @patch("flow.ensure_ollama")
-    def test_news_sentiment_endpoint_ollama_error(self, mock_ensure_ollama):
+    def test_news_sentiment_endpoint_ollama_error(
+        self, mock_ensure_ollama, mock_get_news
+    ):
         """Test news sentiment endpoint when Ollama connection fails."""
+        mock_get_news.return_value = [
+            {"content": {"summary": "Company reports quarterly results"}}
+        ]
         mock_ensure_ollama.side_effect = Exception("Connection failed")
 
         response = self.client.get("/api/ai/news-sentiment/TEST")
 
-        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.status_code, 503)
 
     @patch("db.get_cached_data", return_value=None)
     @patch("db.set_cached_data")

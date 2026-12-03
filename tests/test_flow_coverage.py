@@ -127,7 +127,7 @@ class TestEnsureOllama(unittest.TestCase):
             patch.object(flow, "_CHAT", None),
             patch.object(flow, "_CHAT_RESPONSE", None),
             patch.dict(sys.modules, {"ollama": fake_ollama}),
-            patch.dict(os.environ, {}, clear=True),
+            patch.dict(os.environ, {"OOBIR_AI_ENABLED": "true"}, clear=True),
         ):
             flow.ensure_ollama("http://example.test:11434")
 
@@ -145,7 +145,7 @@ class TestEnsureOllama(unittest.TestCase):
             patch.object(flow, "_CHAT", None),
             patch.object(flow, "_CHAT_RESPONSE", "sentinel"),
             patch.dict(sys.modules, {"ollama": fake_ollama}),
-            patch.dict(os.environ, {}, clear=True),
+            patch.dict(os.environ, {"OOBIR_AI_ENABLED": "true"}, clear=True),
         ):
             flow.ensure_ollama()
 

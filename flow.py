@@ -39,6 +39,10 @@ _CHAT_RESPONSE = None
 _LLM_BACKEND = contextvars.ContextVar("oobir_llm_backend", default=None)
 
 
+class AIUnavailableError(RuntimeError):
+    """Raised when AI analysis is disabled or no usable backend is ready."""
+
+
 class MarketDataError(Exception):
     """Raised when the market data provider is rate limiting or unreachable."""
 
@@ -170,6 +174,10 @@ def ensure_ollama(host: str | None = None):
     - The default host is defined by _default_ollama module variable
     """
     global _CHAT, _CHAT_RESPONSE  # pylint: disable=global-statement,import-outside-toplevel
+    if not llm_backends.ai_enabled():
+        return
+    if llm_backends.selected_backend_name() != "ollama":
+        return
     if host:
         os.environ["OLLAMA_HOST"] = host
         os.environ["OLLAMA_URL"] = host
@@ -205,6 +213,101 @@ def ensure_ollama(host: str | None = None):
             pass
 
 
+def ensure_ai_backend():
+    """Return a usable AI backend or raise :class:`AIUnavailableError`."""
+    if not llm_backends.ai_enabled():
+        raise AIUnavailableError(llm_backends.AI_DISABLED_DETAIL)
+
+    name = llm_backends.selected_backend_name()
+    backend = llm_backends.get_backend(name)
+    if backend is not None:
+        try:
+            llm_backends.set_default_backend(name)
+        except ValueError:  # pragma: no cover - defensive
+            pass
+        return backend
+
+    if name == "ollama":
+        try:
+            ensure_ollama()
+        except Exception as exc:  # pylint: disable=broad-except
+            raise AIUnavailableError(
+                "AI analysis is unavailable: backend 'ollama' could not be "
+                "initialized. Check that Ollama is running."
+            ) from exc
+        backend = llm_backends.get_backend("ollama")
+        if backend is not None:
+            llm_backends.set_default_backend("ollama")
+            return backend
+        # Tests and embedders may inject the legacy callable without importing
+        # the ollama package.
+        if _CHAT is not None:
+            return llm_backends.CallableChatBackend("ollama", _CHAT)
+        raise AIUnavailableError(
+            "AI analysis is unavailable: backend 'ollama' is not available. "
+            "Check that Ollama is running."
+        )
+
+    if name == "openai_compatible":
+        try:
+            backend = llm_backends.register_openai_compatible_backend_from_env(
+                replace=True
+            )
+        except (TypeError, ValueError) as exc:
+            raise AIUnavailableError(
+                "AI analysis is unavailable: backend 'openai_compatible' is not "
+                f"configured ({exc})."
+            ) from exc
+        llm_backends.set_default_backend(backend.name)
+        return backend
+
+    if name == "gemini":
+        raise AIUnavailableError(
+            "AI analysis is unavailable: backend 'gemini' is not built in. Use "
+            "OOBIR_LLM_BACKEND=openai_compatible with a Gemini OpenAI-compatible "
+            "gateway instead."
+        )
+
+    raise AIUnavailableError(
+        f"AI analysis is unavailable: backend '{name}' is not registered."
+    )
+
+
+def ai_backend_error() -> str | None:
+    """Return a safe reason AI is unavailable, or None when it looks ready."""
+    if not llm_backends.ai_enabled():
+        return llm_backends.AI_DISABLED_DETAIL
+
+    name = llm_backends.selected_backend_name()
+    if llm_backends.get_backend(name) is not None:
+        return None
+    if name == "ollama":
+        return (
+            "AI analysis is unavailable: backend 'ollama' is not available. "
+            "Check that Ollama is running."
+        )
+    if name == "openai_compatible":
+        _, _, _, missing = llm_backends.openai_compatible_config_from_env()
+        if missing:
+            return (
+                "AI analysis is unavailable: backend 'openai_compatible' is not "
+                f"configured (missing {', '.join(missing)})."
+            )
+        return None
+    return f"AI analysis is unavailable: backend '{name}' is not registered."
+
+
+def _ensure_chat_backend():
+    """Prepare whichever backend the analysis helpers should call."""
+    selected = llm_backends.selected_backend_name()
+    if llm_backends.get_backend(selected) is not None:
+        return
+    if selected == "ollama":
+        ensure_ollama()
+    else:
+        ensure_ai_backend()
+
+
 @contextlib.contextmanager
 def use_llm_backend(name: str):
     """Route AI analysis calls through a registered backend for this context.
@@ -226,11 +329,23 @@ def use_llm_backend(name: str):
 
 
 def _chat_completion(**kwargs):
-    """Send a chat request through the active backend or ``_CHAT``."""
+    """Send a chat request through the active, selected, or legacy backend."""
     backend = _LLM_BACKEND.get()
     if backend is not None:
         return backend.chat(**kwargs)
-    return _CHAT(**kwargs)
+
+    if llm_backends.ai_enabled():
+        backend = llm_backends.get_backend(llm_backends.selected_backend_name())
+        if backend is not None:
+            return backend.chat(**kwargs)
+
+    if _CHAT is not None:
+        return _CHAT(**kwargs)
+
+    backend = llm_backends.get_backend()
+    if backend is not None:
+        return backend.chat(**kwargs)
+    raise RuntimeError("no AI chat backend is available")
 
 
 # Suppress specific warnings by redirecting stderr
@@ -1066,7 +1181,7 @@ def get_ai_balance_sheet_analysis(ticker):
             separators=(",", ":"),
         )
 
-        ensure_ollama()
+        _ensure_chat_backend()
         response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
@@ -1185,7 +1300,7 @@ def get_ai_fundamental_analysis(ticker):
             ensure_ascii=False,
         )
 
-        ensure_ollama()
+        _ensure_chat_backend()
         messages = [
             {
                 "role": "system",
@@ -1431,7 +1546,7 @@ def get_ai_quarterly_income_stm_analysis(ticker):
             separators=(",", ":"),
         )
 
-        ensure_ollama()
+        _ensure_chat_backend()
         response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
@@ -1707,7 +1822,7 @@ def get_ai_technical_analysis(ticker):
         # Calculate technical indicators
         technical_indicators = _calculate_technical_indicators(price_df)
 
-        ensure_ollama()
+        _ensure_chat_backend()
         response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
@@ -1754,7 +1869,7 @@ def get_ai_action_recommendation(ticker):
         fundamental_analysis = get_ai_fundamental_analysis(ticker)
         analyst_price_targets = get_analyst_price_targets(ticker)
 
-        ensure_ollama()
+        _ensure_chat_backend()
         response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
@@ -1782,7 +1897,7 @@ def get_ai_action_recommendation_sentence(ticker):
     """Generate AI recommendation as a single sentence."""
     try:
         action_analysis = get_ai_action_recommendation(ticker)
-        ensure_ollama()
+        _ensure_chat_backend()
         response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
@@ -1813,7 +1928,7 @@ def get_ai_action_recommendation_single_word(ticker):
     """Generate AI recommendation as a single word (BUY, SELL, or HOLD)."""
     try:
         action_analysis = get_ai_action_recommendation(ticker)
-        ensure_ollama()
+        _ensure_chat_backend()
         response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
@@ -1881,7 +1996,7 @@ def get_ai_news_sentiment(ticker):
         # Combine summaries for AI analysis (use top 3 for speed)
         combined_news = "\n".join(summaries[:3])
 
-        ensure_ollama()
+        _ensure_chat_backend()
         response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
@@ -1914,7 +2029,7 @@ def get_ai_full_report(ticker):
         action_analysis = get_ai_action_recommendation(ticker)
         analyst_price_targets = get_analyst_price_targets(ticker)
 
-        ensure_ollama()
+        _ensure_chat_backend()
         response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
