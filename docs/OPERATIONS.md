@@ -11,8 +11,8 @@ and data paths, and the `daily-sync` container. Every value below comes from
 | --------------- | --------- | --------- | -------------- | ---- |
 | `web` | `oobir_web` | `2009` | `80` | Nginx static UI and reverse proxy |
 | `app` | `oobir_app` | `2010` | `2009` | FastAPI application |
-| `oobir_ollama` | `oobir_ollama` | `11436` | `11434` | Local Ollama model server |
-| `postgres` | `oobir_postgres` | `5432` | `5432` | TimescaleDB/PostgreSQL |
+| `oobir_ollama` | `oobir_ollama` | `11436` | `11434` | Optional local Ollama model server (`ollama` profile) |
+| `postgres` | `oobir_postgres` | none | `5432` | TimescaleDB/PostgreSQL |
 | `daily-sync` | `oobir_daily_sync` | none | none | Weekday data sync scheduler |
 
 The API container listens on `2009` because the `Dockerfile` runs Uvicorn with
@@ -20,6 +20,17 @@ The API container listens on `2009` because the `Dockerfile` runs Uvicorn with
 The web container serves the UI on host port `2009`; its Nginx configuration
 proxies `/api/`, `/docs`, `/openapi.json`, and `/redoc` to the API at
 `172.24.0.2:2009`.
+
+PostgreSQL publishes no host port. The `postgres` service is reachable only on
+the Compose network as `postgres:5432`; do not add a `5432:5432` mapping. The
+`oobir_ollama` service is optional and belongs to the `ollama` profile, so a
+default `docker compose up` starts without it. Enable it with
+`docker compose --profile ollama up -d --build`; when enabled the app reaches it
+at `http://oobir_ollama:11434`.
+
+Compose does not define `extra_hosts` entries. The previous hard-coded Yahoo
+Finance IP pins are gone; name resolution uses the container DNS settings
+instead of fixed addresses.
 
 When running the API directly instead of through Compose, `python flow_api.py`
 uses `HOST` and `PORT` from the environment. The code defaults are
@@ -32,10 +43,11 @@ starts Uvicorn on `0.0.0.0:2009`.
 
 | Variable | Used by | Behaviour |
 | -------- | ------- | --------- |
-| `OOBIR_API_KEYS` | `flow_api.py` | Comma-separated list of accepted keys. If unset or empty, the API uses a built-in development key. Compose supplies a development default when the variable is unset. |
+| `OOBIR_ENV` | `runtime_env.py` | Selects runtime mode. Unset or empty means `development`; `development` and `dev` are development mode. `production` and `prod` are production mode, which fails closed when required credentials are missing. |
+| `OOBIR_API_KEYS` | `flow_api.py` | Comma-separated list of accepted keys; whitespace is trimmed and empty entries ignored. In development mode an unset or empty value falls back to the built-in development key. In production mode an unset or empty value makes startup fail. Compose requires the variable and does not provide a default. |
 | `OOBIR_AUTH_ENABLED` | `flow_api.py` | Defaults to enabled. Set to `false` to disable key checks. When enabled, requests to `/api/*` require the `X-API-Key` header, except `/api/health*` and `/api/cache*`. |
 | `OOBIR_CORS_ORIGINS` | `flow_api.py` | Comma-separated list of origins allowed by CORS, for example `https://ui.example.com,https://admin.example.com`. Whitespace around entries is trimmed and empty entries are ignored. If unset or empty, the built-in local and LAN origin list is used unchanged. Setting `*` allows any origin and automatically turns off credentialed CORS requests. |
-| `OLLAMA_HOST` | `flow.py`, `flow_api.py` | Ollama base URL. Code default is `http://ollama:11434`; the `Dockerfile` sets `http://oobir_ollama:11434`; Compose overrides it for the app with `http://ollama:11434`. |
+| `OLLAMA_HOST` | `flow.py`, `flow_api.py` | Ollama base URL. Code default is `http://ollama:11434`; the `Dockerfile` and Compose set `http://oobir_ollama:11434` for the app. |
 | `HOST` | `flow_api.py` (`__main__`) | Bind address for a direct `python flow_api.py` run. Default `127.0.0.1`. |
 | `PORT` | `flow_api.py` (`__main__`) | Bind port for a direct `python flow_api.py` run. Default `8000`. |
 
@@ -55,14 +67,36 @@ Deliberate client-facing messages on 4xx and selected 5xx responses are kept.
 `flow.py` also derives `OLLAMA_URL` and `OLLAMA_BASE_URL` from the selected
 Ollama host so the Ollama client sees a consistent setting.
 
+### Compose environment requirements
+
+Compose requires `POSTGRES_PASSWORD` and `OOBIR_API_KEYS` and fails immediately
+when either is unset. `POSTGRES_PASSWORD` configures the `postgres` container
+and is passed to the `app` and `daily-sync` services as `PGPASSWORD`; there is
+no built-in Compose password default. `OOBIR_ENV` defaults to `development` for
+Compose.
+
+Copy the committed example and replace the placeholder values before starting:
+
+```bash
+cp .env.example .env
+# edit .env and set strong, unique values for POSTGRES_PASSWORD and OOBIR_API_KEYS
+docker compose up -d --build
+```
+
+`.env` is gitignored. Never commit a real `.env` or real credentials.
+
 ### Ollama container
 
 | Variable | Set in | Purpose |
 | -------- | ------ | ------- |
 | `OLLAMA_ALLOW_HTTP` | `docker-compose.yml` | Allows plain HTTP for the Ollama server. |
 | `OLLAMA_CONTEXT_SIZE` | `docker-compose.yml` | Sets the model context window. |
-| `OLLAMA_HOST` | `docker-compose.yml`, `Dockerfile` | Address the app uses to reach Ollama. |
+| `OLLAMA_HOST` | `docker-compose.yml`, `Dockerfile` | Address the app uses to reach Ollama, `http://oobir_ollama:11434`. |
 | `OLLAMA_MODEL` | `docker-compose.yml` | Declared for the app service. The Python code currently uses a hard-coded model identifier in `flow.py`, so changing this variable alone does not change inference. |
+
+The Ollama container only starts when the `ollama` profile is enabled. The app
+service does not depend on it, so the rest of the stack runs without a local
+model server.
 
 ### PostgreSQL and TimescaleDB
 
@@ -74,10 +108,12 @@ These variables are read by `db_timescale.py` and the scripts under `scripts/`.
 | `PGPORT` | `5432` | Database port. |
 | `PGDATABASE` | `oobir` | Database name. |
 | `PGUSER` | `oobir` | Database user. |
-| `PGPASSWORD` | development value | Database password. Compose supplies a development value. |
+| `PGPASSWORD` | development value | Database password. Development mode falls back to `oobir`; production mode requires a non-empty value and fails while building connection settings if it is missing. Compose passes `POSTGRES_PASSWORD` here and has no default. |
 
 The `postgres` container itself is configured with `POSTGRES_DB`,
-`POSTGRES_USER`, and `POSTGRES_PASSWORD` in `docker-compose.yml`.
+`POSTGRES_USER`, and the required `POSTGRES_PASSWORD` from the environment.
+The service has no host port mapping, so clients outside the Compose network
+cannot connect to `5432` directly.
 
 ### Daily sync scheduler
 
@@ -273,7 +309,7 @@ can be matched to a server-side log line.
 | SQLite response cache | `cache.db` beside `db.py`; in the app container `/home/app/oobir/cache.db` | Auto-created by `db.py`, gitignored, with a 500-entry in-memory LRU in front of it. Compose does not mount it as a volume. |
 | ML model artifacts | `OOOBIR_ML_MODEL_DIR`, default `models/` under the working directory | `model.joblib` and `meta.json`; gitignored and not mounted by Compose. |
 | Historical data staging | `historical_data/` at the repository root | Used by the fetch/load scripts; gitignored and excluded from the Docker build context. |
-| Ollama models | Named volume `ollama_data` mounted at `/var/lib/ollama` | Persists downloaded models. |
+| Ollama models | Named volume `ollama_data` mounted at `/var/lib/ollama` | Persists downloaded models when the optional `ollama` profile is enabled. |
 | PostgreSQL data | Named volume `postgres_data` mounted at `/var/lib/postgresql/data` | Persists database contents. |
 | Database init scripts | Bind mount `./db/init` at `/docker-entrypoint-initdb.d` | Run by the Postgres image on first initialization. |
 | Web assets | Bind mount `./web` at `/usr/share/nginx/html` | Served by Nginx. |
