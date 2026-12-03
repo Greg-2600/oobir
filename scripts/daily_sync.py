@@ -16,10 +16,13 @@ Resource limits (environment):
     OOBIR_SYNC_BATCH_SIZE   Tickers fetched per batch (default: 50).
     OOBIR_SYNC_MAX_TICKERS  Optional per-run cap; 0/unset means all.
     OOBIR_SYNC_BATCH_PAUSE  Seconds to pause between batches (default: 1.0).
-    OOBIR_SYNC_LOCK         Sync lock path
-                            (default: /tmp/oobir-daily-sync.lock).
+    OOBIR_SYNC_LOCK         Sync lock path (default: a file named
+                            oobir-daily-sync.lock in the process temporary
+                            directory, tempfile.gettempdir(), often /tmp and
+                            overridable with TMPDIR).
     OOBIR_HEAVY_JOB_LOCK    Optional shared lock with ML jobs (path, or 1 for
-                            /tmp/oobir-heavy-job.lock).
+                            oobir-heavy-job.lock in the process temporary
+                            directory).
 
 If another sync (or a heavy ML job sharing the lock) is running, this exits
 with status 75 without starting a fetch.

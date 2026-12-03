@@ -141,8 +141,8 @@ cannot connect to `5432` directly.
 | `OOBIR_SYNC_BATCH_SIZE` | `50` | Tickers fetched per batch. A short pause between batches lets memory be released. |
 | `OOBIR_SYNC_MAX_TICKERS` | `0` | Optional per-run ticker cap; `0` or unset means all tracked tickers. |
 | `OOBIR_SYNC_BATCH_PAUSE` | `1.0` | Seconds to sleep between batches. |
-| `OOBIR_SYNC_LOCK` | `/tmp/oobir-daily-sync.lock` | Process lock. A second sync exits with status `75` without starting a fetch. |
-| `OOBIR_HEAVY_JOB_LOCK` | unset (off) | Optional shared cross-guard. Set to a lock path, or to `1`/`true` for `/tmp/oobir-heavy-job.lock`, on both the sync and API/ML process so sync and ML jobs reject each other. |
+| `OOBIR_SYNC_LOCK` | `oobir-daily-sync.lock` in the process temporary directory (`tempfile.gettempdir()`, often `/tmp`, overridable with `TMPDIR`) | Process lock. A second sync exits with status `75` without starting a fetch. |
+| `OOBIR_HEAVY_JOB_LOCK` | unset (off) | Optional shared cross-guard. Set to a lock path, or to `1`/`true` for `oobir-heavy-job.lock` in the process temporary directory, on both the sync and API/ML process so sync and ML jobs reject each other. |
 
 ### Historical data bootstrap
 
@@ -377,8 +377,9 @@ Runs are capped so they fit on a small server. Prices and fundamentals are
 processed in batches of `OOBIR_SYNC_BATCH_SIZE` (default `50`) with an
 `OOBIR_SYNC_BATCH_PAUSE` (default `1.0` second) between batches, and
 `OOBIR_SYNC_MAX_TICKERS` can cap a single run. The run holds
-`OOBIR_SYNC_LOCK` (default `/tmp/oobir-daily-sync.lock`) for its whole
-duration; a second sync logs the lock path and exits with status `75` before
+`OOBIR_SYNC_LOCK` (default `oobir-daily-sync.lock` in the process temporary
+directory, `tempfile.gettempdir()`, often `/tmp` and overridable with `TMPDIR`)
+for its whole duration; a second sync logs the lock path and exits with status `75` before
 connecting to the database or fetching anything. The OS releases the lock when
 the process exits, including after an error.
 

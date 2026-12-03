@@ -6,11 +6,13 @@ advisory ``flock`` locks: the OS releases them automatically when the process
 exits, so a crashed job cannot leave a permanently held lock behind.
 
 Environment variables:
-    OOBIR_SYNC_LOCK       Path for the daily sync lock
-                          (default: ``/tmp/oobir-daily-sync.lock``).
+    OOBIR_SYNC_LOCK       Path for the daily sync lock (default: a file named
+                          ``oobir-daily-sync.lock`` in the process temporary
+                          directory, ``tempfile.gettempdir()``, often ``/tmp``
+                          and overridable with ``TMPDIR``).
     OOBIR_HEAVY_JOB_LOCK  Optional cross-guard. Set to a path, or to ``1`` /
-                          ``true`` for the default
-                          ``/tmp/oobir-heavy-job.lock``. When enabled, the
+                          ``true`` for the default ``oobir-heavy-job.lock`` in
+                          the process temporary directory. When enabled, the
                           daily sync and ML jobs share this lock.
 """
 
@@ -19,10 +21,11 @@ from __future__ import annotations
 import errno
 import fcntl
 import os
+import tempfile
 from contextlib import contextmanager
 
-DEFAULT_SYNC_LOCK = "/tmp/oobir-daily-sync.lock"
-DEFAULT_HEAVY_LOCK = "/tmp/oobir-heavy-job.lock"
+DEFAULT_SYNC_LOCK = os.path.join(tempfile.gettempdir(), "oobir-daily-sync.lock")
+DEFAULT_HEAVY_LOCK = os.path.join(tempfile.gettempdir(), "oobir-heavy-job.lock")
 
 _TRUTHY = {"1", "true", "yes", "on"}
 _FALSY = {"", "0", "false", "no", "off"}

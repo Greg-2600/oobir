@@ -213,8 +213,8 @@ server:
 | `OOBIR_SYNC_BATCH_SIZE` | `50` | Tickers fetched per batch. A short pause between batches lets memory be released. |
 | `OOBIR_SYNC_MAX_TICKERS` | `0` | Optional per-run cap; `0` or unset means all tracked tickers. |
 | `OOBIR_SYNC_BATCH_PAUSE` | `1.0` | Seconds to sleep between batches. |
-| `OOBIR_SYNC_LOCK` | `/tmp/oobir-daily-sync.lock` | Process lock. A second sync exits non-zero without fetching. |
-| `OOBIR_HEAVY_JOB_LOCK` | off | Optional shared lock path (or `1` for `/tmp/oobir-heavy-job.lock`) used by both sync and ML jobs. |
+| `OOBIR_SYNC_LOCK` | `oobir-daily-sync.lock` in the process temporary directory (`tempfile.gettempdir()`, often `/tmp`, overridable with `TMPDIR`) | Process lock. A second sync exits non-zero without fetching. |
+| `OOBIR_HEAVY_JOB_LOCK` | off | Optional shared lock path (or `1` for `oobir-heavy-job.lock` in the process temporary directory) used by both sync and ML jobs. |
 
 Do not run a full daily sync and an ML train/backtest at the same time on a small
 host. For an explicit cross-guard, set `OOBIR_HEAVY_JOB_LOCK` to the same path
