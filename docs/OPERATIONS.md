@@ -138,6 +138,11 @@ cannot connect to `5432` directly.
 | `SYNC_MINUTE` | `0` | Minute (0-59) for the weekday run. |
 | `TZ` | system default | Timezone for the schedule. Compose sets `America/New_York`. |
 | `SYNC_ON_STARTUP` | `0` | Set to `1` to run a sync immediately when the container starts. |
+| `OOBIR_SYNC_BATCH_SIZE` | `50` | Tickers fetched per batch. A short pause between batches lets memory be released. |
+| `OOBIR_SYNC_MAX_TICKERS` | `0` | Optional per-run ticker cap; `0` or unset means all tracked tickers. |
+| `OOBIR_SYNC_BATCH_PAUSE` | `1.0` | Seconds to sleep between batches. |
+| `OOBIR_SYNC_LOCK` | `oobir-daily-sync.lock` in the process temporary directory (`tempfile.gettempdir()`, often `/tmp`, overridable with `TMPDIR`) | Process lock. A second sync exits with status `75` without starting a fetch. |
+| `OOBIR_HEAVY_JOB_LOCK` | unset (off) | Optional shared cross-guard. Set to a lock path, or to `1`/`true` for `oobir-heavy-job.lock` in the process temporary directory, on both the sync and API/ML process so sync and ML jobs reject each other. |
 
 ### Historical data bootstrap
 
@@ -145,7 +150,8 @@ cannot connect to `5432` directly.
 
 | Variable | Default | Purpose |
 | -------- | ------- | ------- |
-| `BATCH_SIZE` | `50` | Number of tickers per fetch invocation. |
+| `BATCH_SIZE` | `50` | Number of tickers per fetch invocation. Falls back to `OOBIR_SYNC_BATCH_SIZE` when unset. |
+| `OOBIR_SYNC_BATCH_SIZE` | `50` | Shared batch-size default for sync tooling when `BATCH_SIZE` is unset. |
 | `APP_SERVICE` | `app` | Compose service used for the fetch/load steps. |
 | `POSTGRES_SERVICE` | `postgres` | Compose service used for verification queries. |
 
@@ -164,6 +170,7 @@ ML settings use the `OOOBIR_ML_*` prefix and are read in `ml/config.py`.
 | `OOOBIR_ML_BT_MIN_TRAIN` | `60` | Minimum walk-forward training rows. |
 | `OOOBIR_ML_BT_FOLDS` | `3` | Default walk-forward folds. |
 | `OOOBIR_ML_BT_MAX_TRAIN` | `200` | Cap on each fold's training window. |
+| `OOOBIR_ML_MAX_CONCURRENT` | `1` | Heavy train/backtest jobs allowed at once in-process. A second job fails fast with HTTP 429 or a raised `HeavyJobBusy` error. |
 
 ## Data and LLM providers
 
@@ -365,6 +372,22 @@ Each run calls `scripts/daily_sync.py`, which:
 - Fetches end-of-day prices and back-fills gaps.
 - Refreshes fundamentals.
 - Recomputes technical indicators.
+
+Runs are capped so they fit on a small server. Prices and fundamentals are
+processed in batches of `OOBIR_SYNC_BATCH_SIZE` (default `50`) with an
+`OOBIR_SYNC_BATCH_PAUSE` (default `1.0` second) between batches, and
+`OOBIR_SYNC_MAX_TICKERS` can cap a single run. The run holds
+`OOBIR_SYNC_LOCK` (default `oobir-daily-sync.lock` in the process temporary
+directory, `tempfile.gettempdir()`, often `/tmp` and overridable with `TMPDIR`)
+for its whole duration; a second sync logs the lock path and exits with status `75` before
+connecting to the database or fetching anything. The OS releases the lock when
+the process exits, including after an error.
+
+Do not run a full daily sync and an ML train/backtest at the same time on a
+4 GB host. For an explicit cross-guard, set `OOBIR_HEAVY_JOB_LOCK` to the same
+path on the sync and API/ML processes (or `1` for the default path). While one
+holds the shared lock, the other refuses to start: the sync exits non-zero and
+the ML API returns HTTP 429.
 
 Manual runs from the host:
 

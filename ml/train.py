@@ -17,6 +17,7 @@ import pandas as pd
 
 from . import config, dataset, features, model, registry
 from .backtest import run_backtest, summarize_metrics
+from .limits import guarded
 
 # Optional: pull live/yfinance data only when explicitly requested (train CLI)
 # so that import-time stays dependency-light and network-free.
@@ -83,6 +84,7 @@ def _fetch_live_payload(ticker: str):
         return None
 
 
+@guarded("train")
 def train_from_data(dataset_frame: pd.DataFrame, horizon: int | None = None):
     """Fit, print a backtest summary, and persist the model."""
     if dataset_frame.empty:

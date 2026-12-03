@@ -10,6 +10,12 @@ Environment variables:
     TZ          — Timezone for scheduling (default: America/New_York)
     SYNC_ON_STARTUP — If "1", run sync immediately on container start (default: 0)
 
+The scheduler delegates all resource limits to ``daily_sync.py``:
+``OOBIR_SYNC_BATCH_SIZE``, ``OOBIR_SYNC_MAX_TICKERS``,
+``OOBIR_SYNC_BATCH_PAUSE``, ``OOBIR_SYNC_LOCK``, and the optional shared
+``OOBIR_HEAVY_JOB_LOCK``. If another sync (or an ML job using the shared lock)
+is already running, the child exits non-zero without starting a fetch.
+
 Usage:
     python scripts/daily_sync_scheduler.py
 """

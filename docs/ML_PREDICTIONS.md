@@ -225,6 +225,7 @@ Example response (abridged):
 | ------ | --------- |
 | `200` | Success |
 | `422` | Insufficient history (< `OOOBIR_ML_MIN_HISTORY` rows) or no labelled rows |
+| `429` | Another heavy ML job (or a daily sync sharing `OOBIR_HEAVY_JOB_LOCK`) is already running |
 | `503` | Cached model not trained (only for `/predict`, `/backtest`, `/features`) |
 | `500` | Unexpected error |
 
@@ -272,6 +273,12 @@ python -m ml registry                            # verify the refreshed entry
 - **Long-window ML history.** ML endpoints fetch a multi-year window instead of
   the 121-day UI trim, so backtests have enough samples.
 - **Training-window caps.** `max_train` keeps each backtest fold cheap.
+- **One heavy job at a time.** `OOOBIR_ML_MAX_CONCURRENT` defaults to `1`, so a
+  second train/backtest fails fast with HTTP 429 (or `HeavyJobBusy` for library
+  callers) instead of starting another memory-heavy fit. Set
+  `OOBIR_HEAVY_JOB_LOCK` to the same path used by the daily sync to make the two
+  reject each other; never run a full sync and a backtest together on a 4 GB
+  host.
 - **In-process explore cache.** Identical `(symbol, model, horizon, margin,
   feature_groups, folds, max_train)` configurations are cached in a bounded
   FIFO, making repeated runs and preset toggles near-instant.
@@ -292,6 +299,7 @@ All settings are environment-overridable via the `OOOBIR_ML_*` prefix (see
 | `OOOBIR_ML_MODEL_DIR` | `models/` | Artifact directory |
 | `OOOBIR_ML_BT_FOLDS` | `3` | Default walk-forward folds |
 | `OOOBIR_ML_BT_MAX_TRAIN` | `200` | Fold training-window cap |
+| `OOOBIR_ML_MAX_CONCURRENT` | `1` | Heavy train/backtest jobs allowed at once in-process |
 | `OOOBIR_ML_ENABLE` | off | Master switch for broader ML surfacing |
 
 ---

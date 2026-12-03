@@ -3,6 +3,7 @@
 import os
 import sys
 import tempfile
+import threading
 import unittest
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -17,7 +18,16 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fastapi.testclient import TestClient
 
 import flow_api
-from ml import backtest, config, dataset, explore, features, labels, model
+from ml import (
+    backtest,
+    config,
+    dataset,
+    explore,
+    features,
+    labels,
+    limits,
+    model,
+)
 
 
 def _sample_price_df(days: int = 200, uptrend: bool = True) -> pd.DataFrame:
@@ -204,6 +214,27 @@ class TestPredictEndpoints(unittest.TestCase):
         data = resp.json()
         self.assertIn("accuracy", data)
         self.assertEqual(data["symbol"].upper(), self.symbol)
+
+    @patch("flow_api.get_ml_price_history_payload")
+    def test_backtest_endpoint_returns_429_when_busy(self, mock_history):
+        mock_history.return_value = self._history_payload()
+        started = threading.Event()
+        release = threading.Event()
+
+        def hold():
+            with limits.heavy_job("test"):
+                started.set()
+                release.wait(10)
+
+        worker = threading.Thread(target=hold, daemon=True)
+        worker.start()
+        self.assertTrue(started.wait(10))
+        try:
+            resp = self.client.get(f"/api/predict/{self.symbol}/backtest?horizon=5")
+            self.assertEqual(resp.status_code, 429)
+        finally:
+            release.set()
+            worker.join(10)
 
     @patch("flow_api.get_ml_price_history_payload")
     @patch("ml.model.Predictor.load")
@@ -852,6 +883,102 @@ class TestConfigValidation(unittest.TestCase):
             del os.environ["OOOBIR_ML_MARGIN"]
         else:
             os.environ["OOOBIR_ML_MARGIN"] = orig
+
+
+class TestMlConcurrencyLimits(unittest.TestCase):
+    """Offline tests for the model-lab / trainer concurrency guard."""
+
+    def _hold_slot(self):
+        started = threading.Event()
+        release = threading.Event()
+
+        def hold():
+            with limits.heavy_job("test"):
+                started.set()
+                release.wait(10)
+
+        worker = threading.Thread(target=hold, daemon=True)
+        worker.start()
+        self.assertTrue(started.wait(10))
+        return worker, release
+
+    def test_config_max_concurrent_is_positive(self):
+        self.assertIsInstance(config.MAX_CONCURRENT, int)
+        self.assertGreaterEqual(config.MAX_CONCURRENT, 1)
+
+    def test_second_concurrent_backtest_rejected(self):
+        worker, release = self._hold_slot()
+        try:
+            with self.assertRaises(limits.HeavyJobBusy):
+                backtest.run_backtest(pd.DataFrame())
+        finally:
+            release.set()
+            worker.join(10)
+
+    def test_second_concurrent_train_rejected(self):
+        worker, release = self._hold_slot()
+        try:
+            with self.assertRaises(limits.HeavyJobBusy):
+                model.train_on_frame(pd.DataFrame())
+        finally:
+            release.set()
+            worker.join(10)
+
+    def test_lock_released_after_backtest_success(self):
+        backtest.run_backtest(pd.DataFrame())
+        backtest.run_backtest(pd.DataFrame())
+
+    def test_lock_released_after_failure(self):
+        @limits.guarded("test")
+        def explode():
+            raise RuntimeError("boom")
+
+        with self.assertRaises(RuntimeError):
+            explode()
+        with limits.heavy_job("test"):
+            pass
+
+    def test_shared_heavy_lock_rejects_ml_job(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lock_path = os.path.join(tmp, "heavy.lock")
+            import job_lock
+
+            with (
+                patch.dict(os.environ, {"OOBIR_HEAVY_JOB_LOCK": lock_path}),
+                job_lock.file_lock(lock_path),
+                self.assertRaises(limits.HeavyJobBusy),
+            ):
+                backtest.run_backtest(pd.DataFrame())
+            with limits.heavy_job("test"):
+                pass
+
+    def test_heavy_lock_released_after_ml_success_and_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lock_path = os.path.join(tmp, "heavy.lock")
+            import job_lock
+
+            with patch.dict(os.environ, {"OOBIR_HEAVY_JOB_LOCK": lock_path}):
+                backtest.run_backtest(pd.DataFrame())
+            with (
+                patch.dict(os.environ, {"OOBIR_HEAVY_JOB_LOCK": lock_path}),
+                job_lock.file_lock(lock_path),
+            ):
+                pass
+
+            @limits.guarded("test")
+            def explode():
+                raise RuntimeError("boom")
+
+            with (
+                patch.dict(os.environ, {"OOBIR_HEAVY_JOB_LOCK": lock_path}),
+                self.assertRaises(RuntimeError),
+            ):
+                explode()
+            with (
+                patch.dict(os.environ, {"OOBIR_HEAVY_JOB_LOCK": lock_path}),
+                job_lock.file_lock(lock_path),
+            ):
+                pass
 
 
 class TestTrainCLI(unittest.TestCase):

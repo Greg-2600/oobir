@@ -1533,6 +1533,8 @@ def predict_backtest(symbol: str, horizon: int | None = None):
         raise
     except flow.MarketDataError:
         raise
+    except ml.limits.HeavyJobBusy as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("ML backtest error for %s: %s", symbol, str(exc))
         raise HTTPException(status_code=500, detail=str(exc)) from exc
@@ -1601,6 +1603,8 @@ def predict_explore(symbol: str, params: Annotated[ExploreParams, Depends()]):
         raise
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ml.limits.HeavyJobBusy as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("ML explore error for %s: %s", symbol, str(exc))
         raise HTTPException(status_code=500, detail=str(exc)) from exc
