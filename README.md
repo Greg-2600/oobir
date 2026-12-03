@@ -32,6 +32,7 @@
 - [Quick Start](#-quick-start-2-minutes)
 - [Bootstrapping Historical Data](#bootstrapping-historical-data)
 - [Operations Guide](docs/OPERATIONS.md)
+- [Azure k3s Deployment](docs/AZURE_K3S.md)
 - [API Versioning and Deprecation Policy](docs/API_VERSIONING.md)
 - [Key Features](#-key-features)
 - [Machine Learning Predictions](#machine-learning-predictions)
@@ -1218,6 +1219,15 @@ One-click presets (**Baseline**, **Trend**, **Long-horizon**) are included. Iden
 ## Docker Deployment
 
 See the [Operations Guide](docs/OPERATIONS.md) for ports, environment variables, health checks, metrics dashboards and alerts, cache and data paths, and the `daily-sync` container.
+
+### Kubernetes (Azure k3s)
+
+Unapplied manifests for the existing Azure k3s cluster live under `deploy/k8s/`
+and are documented in [docs/AZURE_K3S.md](docs/AZURE_K3S.md). They pin every pod
+to the amd64 `netweather` node, use `ClusterIP` Services, omit Ollama, and expect
+the existing Traefik `letsencrypt` resolver for `oobir.westcountytech.com`. DNS,
+image publishing, and `kubectl apply` remain separate operator-approved steps;
+this change does not make the stack live.
 
 The API's CORS origins can be overridden with `OOBIR_CORS_ORIGINS`, a
 comma-separated list such as `https://ui.example.com,https://admin.example.com`

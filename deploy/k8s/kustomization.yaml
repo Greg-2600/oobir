@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Apply with: kubectl apply -k deploy/k8s
+# The oobir-secrets Secret is created separately and is intentionally not
+# listed here. See docs/AZURE_K3S.md and secret.yaml.example.
+resources:
+  - namespace.yaml
+  - db-init-configmap.yaml
+  - storage.yaml
+  - postgres.yaml
+  - app.yaml
+  - daily-sync.yaml
+  - web.yaml
+  - ingress.yaml
+  - backup-cronjob.yaml
