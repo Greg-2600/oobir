@@ -977,6 +977,10 @@ docker compose up -d
 
 - `GET /api/trading-strategy/{symbol}` - AI-driven trading strategy with entry/exit targets, stop loss, risk/reward ratio, and timeframe
 
+**Decision Engine Endpoint:**
+
+- `GET /api/decision-engine/{symbol}` — Deterministic, non-LLM decision payload built from price momentum, valuation, quality, income and risk signals. Returns `action`/`action_label`, `score`, `base_score`, `confidence`, `risk_gates`, `reason_codes`, `metrics`, `component_scores` and `portfolio_adjustments`. The optional `portfolio` query parameter is a comma-separated list of existing holdings; duplicate entries and the requested symbol itself are removed, and at most 12 tickers are used for the sector-overlap and correlation penalties. Market-data failures return 503; other failures return a generic 500 response.
+
 **Machine Learning Prediction Endpoints** (scikit-learn, no LLM in the request path):
 
 - `GET /api/predict/{symbol}?horizon=5` - Trained ML directional forecast (direction + up/flat/down probabilities)
