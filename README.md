@@ -1229,6 +1229,13 @@ the existing Traefik `letsencrypt` resolver for `oobir.westcountytech.com`. DNS,
 image publishing, and `kubectl apply` remain separate operator-approved steps;
 this change does not make the stack live.
 
+Images for the Azure k3s host are published to `ghcr.io/greg-2600/oobir` for
+`linux/amd64` only. Publishing is handled by the
+`.github/workflows/publish-image.yml` workflow and waits for operator approval of
+that workflow; feature-branch pushes do not publish. Once approved, the workflow
+can be started manually or by pushing a `v*` tag, and it tags the image with the
+Git SHA and with the version tag when one is present.
+
 The API's CORS origins can be overridden with `OOBIR_CORS_ORIGINS`, a
 comma-separated list such as `https://ui.example.com,https://admin.example.com`
 (whitespace is trimmed and empty entries ignored). When unset or empty, the
