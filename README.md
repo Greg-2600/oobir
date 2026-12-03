@@ -997,6 +997,10 @@ docker compose up -d
 - `GET /api/fundamentals-db/sectors` — Distinct sectors available in the database
 - `GET /api/fundamentals-db/{symbol}` — Stored fundamentals for one symbol
 
+**Single-page snapshot:**
+
+- `GET /api/stock-snapshot/{symbol}` — One payload for the stock analysis page: returns `symbol` plus `fundamentals`, `price_history`, `news`, `analyst_targets`, `calendar`, `option_chain`, `related_stocks` and `decision_engine`. Query parameters: `related_limit` (number of related stocks, default `3`, accepted range `1-10`), `exclude` (comma-separated tickers omitted from related stocks) and `portfolio` (comma-separated holdings passed to the decision engine; after removing the requested symbol and duplicates, at most 12 tickers are used). Sections are fetched independently: when a provider other than market data fails, that section is `null` and its message is recorded under the matching key in `section_errors` while the response stays 200. Market-data failures return 503 (with `Retry-After` when available); an out-of-range `related_limit` returns 422.
+
 Caching applies to both data endpoints and AI endpoints. AI caching includes an Ollama availability check before inference; plain-string AI responses are cached safely.
 
 ### Endpoints Used by the Market Briefing
