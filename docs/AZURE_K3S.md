@@ -51,7 +51,7 @@ Required keys:
 | Key | Used by |
 | --- | ------- |
 | `POSTGRES_PASSWORD` | Postgres, app, daily-sync, backup CronJob |
-| `OOBIR_API_KEYS` | App API authentication |
+| `OOBIR_API_KEYS` | App API authentication, web nginx proxy |
 
 Optional key:
 
@@ -73,6 +73,12 @@ kubectl create secret generic oobir-secrets \
 
 Add `OOBIR_LLM_API_KEY` only if a hosted AI backend will be used. Keep the value
 out of git and out of command output.
+
+The web container reads only `OOBIR_API_KEYS` from the Secret. A small entrypoint
+script takes the first key from the comma separated list, trims it, and exports
+that single value for the nginx template. The script never prints the value, and
+the key stays inside nginx. No HTML or JavaScript file receives the key, and no
+response header sends it back to the browser.
 
 ## Storage
 
@@ -115,6 +121,34 @@ annotations:
 Path `/` goes to the `oobir-web` Service. That nginx instance serves the static
 UI and proxies `/api/`, `/docs`, `/openapi.json`, and `/redoc` to
 `oobir-app:2009`, so the UI and API share the hostname.
+
+## Web proxy authentication and rate limits
+
+The app runs with `OOBIR_AUTH_ENABLED=true`. The browser has no login and no API
+key, so nginx adds `X-API-Key` to proxied API requests. Only `GET` and `HEAD`
+requests receive the header. Every other method on `/api/` returns HTTP 405
+before it reaches the app. Public visitors can therefore use `GET` and `HEAD`
+reads through this proxy, but they cannot inject or clear data. The write routes
+`POST /api/cache-flush`, `DELETE /api/cache/{symbol}`, and
+`DELETE /api/cache/expired` are blocked by the method rule even though the app
+middleware exempts `/api/cache*` from key checks. `POST /api/batch/fundamentals`
+and `POST /api/batch/price-history` are also blocked by the same rule. No write
+route can be reached with `GET`; the app also rejects those methods.
+
+The key never reaches the browser. It is added only inside nginx, after the
+template is rendered at container start. The template under
+`/etc/nginx/templates` contains the `${OOBIR_API_KEY}` variable rather than a
+literal key, and `NGINX_ENVSUBST_FILTER` is limited to that variable so nginx
+runtime variables such as `$host` are left alone.
+
+Rate limits are keyed on the client IP. Because Traefik sits in front, nginx
+trusts `X-Forwarded-For` from the private ranges and uses the forwarded client
+address. General `/api/` traffic allows about 5 requests per second with a burst
+of 10. Heavy routes allow about 1 request per second with a burst of 3. The
+heavy routes are `/api/ml/`, `/api/predict/`, `/api/price-history/`,
+`/api/option-chain/`, and `/api/export/price-history/`. Over limit requests
+return HTTP 429. `GET /api/health` is exempt from the shared limit so probes are
+not easily rejected.
 
 DNS for `oobir.westcountytech.com` is not changed by this work. The operator
 must point the hostname at the cluster and approve the rollout before Traefik

@@ -21,6 +21,18 @@ The web container serves the UI on host port `2009`; its Nginx configuration
 proxies `/api/`, `/docs`, `/openapi.json`, and `/redoc` to the API at
 `172.24.0.2:2009`.
 
+The web container also receives `OOBIR_API_KEYS` and adds `X-API-Key` to proxied
+API requests. Only `GET` and `HEAD` requests receive the key. Every other method
+on `/api/` returns HTTP 405, so public visitors can read data but cannot inject
+or clear it. The key stays inside nginx and never reaches the browser. The
+entrypoint script uses the first key from the comma separated list and the
+template is rendered at container start. General `/api/` traffic is limited to
+about 5 requests per second per client IP with a burst of 10, and heavy routes
+are limited to about 1 request per second with a burst of 3. Over limit requests
+return HTTP 429. The heavy routes are `/api/ml/`, `/api/predict/`,
+`/api/price-history/`, `/api/option-chain/`, and
+`/api/export/price-history/`. `GET /api/health` is exempt from the shared limit.
+
 PostgreSQL publishes no host port. The `postgres` service is reachable only on
 the Compose network as `postgres:5432`; do not add a `5432:5432` mapping. The
 `oobir_ollama` service is optional and belongs to the `ollama` profile, so a
@@ -44,7 +56,7 @@ starts Uvicorn on `0.0.0.0:2009`.
 | Variable | Used by | Behaviour |
 | -------- | ------- | --------- |
 | `OOBIR_ENV` | `runtime_env.py` | Selects runtime mode. Unset or empty means `development`; `development` and `dev` are development mode. `production` and `prod` are production mode, which fails closed when required credentials are missing. |
-| `OOBIR_API_KEYS` | `flow_api.py` | Comma-separated list of accepted keys; whitespace is trimmed and empty entries ignored. In development mode an unset or empty value falls back to the built-in development key. In production mode an unset or empty value makes startup fail. Compose requires the variable and does not provide a default. |
+| `OOBIR_API_KEYS` | `flow_api.py`, web nginx | Comma separated list of accepted keys; whitespace is trimmed and empty entries ignored. The web entrypoint uses the first key for the nginx proxy. In development mode an unset or empty value falls back to the built in development key. In production mode an unset or empty value makes startup fail. Compose requires the variable and does not provide a default. |
 | `OOBIR_AUTH_ENABLED` | `flow_api.py` | Defaults to enabled. Set to `false` to disable key checks. When enabled, requests to `/api/*` require the `X-API-Key` header, except `/api/health*` and `/api/cache*`. |
 | `OOBIR_CORS_ORIGINS` | `flow_api.py` | Comma-separated list of origins allowed by CORS, for example `https://ui.example.com,https://admin.example.com`. Whitespace around entries is trimmed and empty entries are ignored. If unset or empty, the built-in local and LAN origin list is used unchanged. Setting `*` allows any origin and automatically turns off credentialed CORS requests. |
 | `OLLAMA_HOST` | `flow.py`, `flow_api.py` | Ollama base URL. Code default is `http://ollama:11434`; the `Dockerfile` and Compose set `http://oobir_ollama:11434` for the app. |
@@ -343,7 +355,7 @@ can be matched to a server-side log line.
 | PostgreSQL data | Named volume `postgres_data` mounted at `/var/lib/postgresql/data` | Persists database contents. |
 | Database init scripts | Bind mount `./db/init` at `/docker-entrypoint-initdb.d` | Run by the Postgres image on first initialization. |
 | Web assets | Bind mount `./web` at `/usr/share/nginx/html` | Served by Nginx. |
-| Nginx configuration | Bind mount `./web/nginx.conf` at `/etc/nginx/conf.d/default.conf` (read-only) | Reverse-proxy and cache-header rules. |
+| Nginx configuration | Bind mount `./web/nginx.conf` at `/etc/nginx/templates/default.conf.template`, `./web/00-ratelimit.conf` at `/etc/nginx/conf.d/00-ratelimit.conf`, and `./web/05-api-key.envsh` at `/docker-entrypoint.d/05-api-key.envsh` (read only) | Template rendering, API key injection, rate limits, proxy and cache header rules. |
 
 Because the SQLite cache, ML artifacts, and historical data are not named
 volumes, they do not survive container removal unless you add a bind mount or
