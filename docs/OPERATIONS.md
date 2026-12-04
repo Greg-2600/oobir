@@ -169,20 +169,20 @@ cannot connect to `5432` directly.
 
 ### Machine learning
 
-ML settings use the `OOOBIR_ML_*` prefix and are read in `ml/config.py`.
+ML settings use the `OOBIR_ML_*` prefix and are read in `ml/config.py`.
 
 | Variable | Default | Purpose |
 | -------- | ------- | ------- |
-| `OOOBIR_ML_HORIZON` | `5` | Forward-return horizon in trading days. |
-| `OOOBIR_ML_MARGIN` | `0.0` | Symmetric dead-band treated as `FLAT`. |
-| `OOOBIR_ML_WINDOW` | `250` | Trailing feature window. |
-| `OOOBIR_ML_MIN_HISTORY` | `120` | Minimum history rows for a prediction. |
-| `OOOBIR_ML_MODEL_DIR` | `models/` under the current working directory | Model artifact directory. |
-| `OOOBIR_ML_ENABLE` | `0` | Master switch for broader ML surfacing. |
-| `OOOBIR_ML_BT_MIN_TRAIN` | `60` | Minimum walk-forward training rows. |
-| `OOOBIR_ML_BT_FOLDS` | `3` | Default walk-forward folds. |
-| `OOOBIR_ML_BT_MAX_TRAIN` | `200` | Cap on each fold's training window. |
-| `OOOBIR_ML_MAX_CONCURRENT` | `1` | Heavy train/backtest jobs allowed at once in-process. A second job fails fast with HTTP 429 or a raised `HeavyJobBusy` error. |
+| `OOBIR_ML_HORIZON` | `5` | Forward-return horizon in trading days. |
+| `OOBIR_ML_MARGIN` | `0.0` | Symmetric dead-band treated as `FLAT`. |
+| `OOBIR_ML_WINDOW` | `250` | Trailing feature window. |
+| `OOBIR_ML_MIN_HISTORY` | `120` | Minimum history rows for a prediction. |
+| `OOBIR_ML_MODEL_DIR` | `models/` under the current working directory | Model artifact directory. |
+| `OOBIR_ML_ENABLE` | `0` | Master switch for broader ML surfacing. |
+| `OOBIR_ML_BT_MIN_TRAIN` | `60` | Minimum walk-forward training rows. |
+| `OOBIR_ML_BT_FOLDS` | `3` | Default walk-forward folds. |
+| `OOBIR_ML_BT_MAX_TRAIN` | `200` | Cap on each fold's training window. |
+| `OOBIR_ML_MAX_CONCURRENT` | `1` | Heavy train/backtest jobs allowed at once in-process. A second job fails fast with HTTP 429 or a raised `HeavyJobBusy` error. |
 
 ## Data and LLM providers
 
@@ -349,7 +349,7 @@ can be matched to a server-side log line.
 | Path | Location | Notes |
 | ---- | -------- | ----- |
 | SQLite response cache | `cache.db` beside `db.py`; in the app container `/home/app/oobir/cache.db` | Auto-created by `db.py`, gitignored, with a 500-entry in-memory LRU in front of it. Compose does not mount it as a volume. |
-| ML model artifacts | `OOOBIR_ML_MODEL_DIR`, default `models/` under the working directory | `model.joblib` and `meta.json`; gitignored and not mounted by Compose. |
+| ML model artifacts | `OOBIR_ML_MODEL_DIR`, default `models/` under the working directory | `model.joblib` and `meta.json`; gitignored and not mounted by Compose. |
 | Historical data staging | `historical_data/` at the repository root | Used by the fetch/load scripts; gitignored and excluded from the Docker build context. |
 | Ollama models | Named volume `ollama_data` mounted at `/var/lib/ollama` | Persists downloaded models when the optional `ollama` profile is enabled. |
 | PostgreSQL data | Named volume `postgres_data` mounted at `/var/lib/postgresql/data` | Persists database contents. |

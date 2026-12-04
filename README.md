@@ -1175,15 +1175,16 @@ Key knobs can be set via environment variables (defaults in `ml/config.py`):
 
 | Variable | Default | Purpose |
 | ---------- | --------- | --------- |
-| `OOOBIR_ML_HORIZON` | `5` | Forward-return horizon in trading days |
-| `OOOBIR_ML_MARGIN` | `0.0` | Symmetric band around zero treated as "FLAT" |
-| `OOOBIR_ML_WINDOW` | `250` | Trailing window used per feature vector |
-| `OOOBIR_ML_MIN_HISTORY` | `120` | Minimum history rows for a usable prediction |
-| `OOOBIR_ML_MODEL_DIR` | `models/` | Where model artifacts live |
-| `OOOBIR_ML_BT_FOLDS` | `3` | Default walk-forward folds |
-| `OOOBIR_ML_BT_MAX_TRAIN` | `200` | Cap on each fold's training window |
-| `OOOBIR_ML_MAX_CONCURRENT` | `1` | Heavy train/backtest jobs allowed at once in-process |
-| `OOOBIR_ML_ENABLE` | off | Master switch for surfacing ML output broadly |
+| `OOBIR_ML_HORIZON` | `5` | Forward-return horizon in trading days |
+| `OOBIR_ML_MARGIN` | `0.0` | Symmetric band around zero treated as "FLAT" |
+| `OOBIR_ML_WINDOW` | `250` | Trailing window used per feature vector |
+| `OOBIR_ML_MIN_HISTORY` | `120` | Minimum history rows for a usable prediction |
+| `OOBIR_ML_MODEL_DIR` | `models/` | Where model artifacts live |
+| `OOBIR_ML_BT_MIN_TRAIN` | `60` | Minimum walk-forward training rows |
+| `OOBIR_ML_BT_FOLDS` | `3` | Default walk-forward folds |
+| `OOBIR_ML_BT_MAX_TRAIN` | `200` | Cap on each fold's training window |
+| `OOBIR_ML_MAX_CONCURRENT` | `1` | Heavy train/backtest jobs allowed at once in-process |
+| `OOBIR_ML_ENABLE` | off | Master switch for surfacing ML output broadly |
 | `ML_RETRAIN_HOUR` / `ML_RETRAIN_MINUTE` | `19:00` | Weekday retraining time used by `ml_retrain_scheduler.py` |
 | `ML_RETRAIN_ON_STARTUP` | off | Retrain immediately when the scheduler starts |
 
@@ -1216,7 +1217,7 @@ One-click presets (**Baseline**, **Trend**, **Long-horizon**) are included. Iden
 - ML price history is fetched with a **date-bounded** TimescaleDB query so chunk pruning keeps the planner fast (avoids multi-second planning on hypertables with thousands of chunks).
 - Backtest folds cap the training window (`max_train`) to stay responsive on long series.
 - Explore results are cached by `(symbol, model, horizon, margin, feature_groups, folds, max_train)`.
-- Only one heavy train/backtest runs at a time by default (`OOOBIR_ML_MAX_CONCURRENT=1`). Concurrent requests fail fast with HTTP 429 instead of starting another memory-heavy fit. Set `OOBIR_HEAVY_JOB_LOCK` to also reject ML work while a daily sync is running.
+- Only one heavy train/backtest runs at a time by default (`OOBIR_ML_MAX_CONCURRENT=1`). Concurrent requests fail fast with HTTP 429 instead of starting another memory-heavy fit. Set `OOBIR_HEAVY_JOB_LOCK` to also reject ML work while a daily sync is running.
 
 > Predictions are advisory and not investment advice. Market regimes change — the ML signal is intended to complement (not replace) the LLM analysis and your own judgment. Short-horizon directional accuracy is typically close to the majority-class baseline; the backtest endpoint reports `balanced_accuracy` and `beats_baseline` so you can judge the model honestly rather than relying on headline accuracy.
 

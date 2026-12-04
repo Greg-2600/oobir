@@ -33,7 +33,7 @@ Raising `margin` introduces a FLAT dead-band around zero.
 ```text
 ml/
 ├── __init__.py      # package exports
-├── config.py        # env-overridable defaults (OOOBIR_ML_*)
+├── config.py        # env-overridable defaults (OOBIR_ML_*)
 ├── features.py      # feature engineering + feature groups
 ├── labels.py        # forward-return labeling
 ├── dataset.py       # price-payload parsing + dataset assembly
@@ -224,7 +224,7 @@ Example response (abridged):
 | Code | Meaning |
 | ------ | --------- |
 | `200` | Success |
-| `422` | Insufficient history (< `OOOBIR_ML_MIN_HISTORY` rows) or no labelled rows |
+| `422` | Insufficient history (< `OOBIR_ML_MIN_HISTORY` rows) or no labelled rows |
 | `429` | Another heavy ML job (or a daily sync sharing `OOBIR_HEAVY_JOB_LOCK`) is already running |
 | `503` | Cached model not trained (only for `/predict`, `/backtest`, `/features`) |
 | `500` | Unexpected error |
@@ -273,7 +273,7 @@ python -m ml registry                            # verify the refreshed entry
 - **Long-window ML history.** ML endpoints fetch a multi-year window instead of
   the 121-day UI trim, so backtests have enough samples.
 - **Training-window caps.** `max_train` keeps each backtest fold cheap.
-- **One heavy job at a time.** `OOOBIR_ML_MAX_CONCURRENT` defaults to `1`, so a
+- **One heavy job at a time.** `OOBIR_ML_MAX_CONCURRENT` defaults to `1`, so a
   second train/backtest fails fast with HTTP 429 (or `HeavyJobBusy` for library
   callers) instead of starting another memory-heavy fit. Set
   `OOBIR_HEAVY_JOB_LOCK` to the same path used by the daily sync to make the two
@@ -287,20 +287,21 @@ python -m ml registry                            # verify the refreshed entry
 
 ## 10. Configuration
 
-All settings are environment-overridable via the `OOOBIR_ML_*` prefix (see
+All settings are environment-overridable via the `OOBIR_ML_*` prefix (see
 `ml/config.py`):
 
 | Variable | Default | Purpose |
 | ---------- | --------- | --------- |
-| `OOOBIR_ML_HORIZON` | `5` | Default forecast horizon (days) |
-| `OOOBIR_ML_MARGIN` | `0.0` | FLAT dead-band |
-| `OOOBIR_ML_WINDOW` | `250` | Trailing feature window |
-| `OOOBIR_ML_MIN_HISTORY` | `120` | Minimum rows for a prediction |
-| `OOOBIR_ML_MODEL_DIR` | `models/` | Artifact directory |
-| `OOOBIR_ML_BT_FOLDS` | `3` | Default walk-forward folds |
-| `OOOBIR_ML_BT_MAX_TRAIN` | `200` | Fold training-window cap |
-| `OOOBIR_ML_MAX_CONCURRENT` | `1` | Heavy train/backtest jobs allowed at once in-process |
-| `OOOBIR_ML_ENABLE` | off | Master switch for broader ML surfacing |
+| `OOBIR_ML_HORIZON` | `5` | Default forecast horizon (days) |
+| `OOBIR_ML_MARGIN` | `0.0` | FLAT dead-band |
+| `OOBIR_ML_WINDOW` | `250` | Trailing feature window |
+| `OOBIR_ML_MIN_HISTORY` | `120` | Minimum rows for a prediction |
+| `OOBIR_ML_MODEL_DIR` | `models/` | Artifact directory |
+| `OOBIR_ML_BT_MIN_TRAIN` | `60` | Minimum walk-forward training rows |
+| `OOBIR_ML_BT_FOLDS` | `3` | Default walk-forward folds |
+| `OOBIR_ML_BT_MAX_TRAIN` | `200` | Fold training-window cap |
+| `OOBIR_ML_MAX_CONCURRENT` | `1` | Heavy train/backtest jobs allowed at once in-process |
+| `OOBIR_ML_ENABLE` | off | Master switch for broader ML surfacing |
 
 ---
 
