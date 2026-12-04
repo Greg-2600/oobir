@@ -62,3 +62,30 @@ def test_database_routes_are_served_from_the_database_router():
     assert {route.endpoint.__module__ for route in database_routes} == {
         "routers.database"
     }
+
+
+def test_system_routes_are_served_from_the_system_router():
+    system_paths = {
+        "/api/health",
+        "/api/cache-info",
+        "/api/cache-flush",
+        "/",
+        "/health",
+        "/health/ollama",
+        "/health/deps",
+    }
+    system_routes = [
+        route
+        for route in _iter_registered_routes(flow_api.app.routes)
+        if getattr(route, "path", None) in system_paths
+    ]
+    assert [route.path for route in system_routes] == [
+        "/api/health",
+        "/api/cache-info",
+        "/api/cache-flush",
+        "/",
+        "/health",
+        "/health/ollama",
+        "/health/deps",
+    ]
+    assert {route.endpoint.__module__ for route in system_routes} == {"routers.system"}
