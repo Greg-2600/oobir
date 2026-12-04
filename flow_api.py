@@ -46,6 +46,7 @@ import llm_backends
 import market_data_fallback
 import ml
 import runtime_env
+from fastapi_app import build_fastapi
 from request_metrics import PROMETHEUS_CONTENT_TYPE, REQUEST_METRICS
 from routers.cache import router as cache_router
 from routers.database import router as database_router
@@ -108,8 +109,9 @@ async def lifespan(_app: FastAPI):
     logger.info("Shutting down OOBIR API...")
 
 
-# Initialize FastAPI app
-app = FastAPI(
+# Initialize FastAPI app. build_fastapi turns native telemetry off when this
+# FastAPI/OpenTelemetry pair would raise TypeError from get_logger on request.
+app = build_fastapi(
     title="OOBIR Stock Analysis API",
     description="REST API for stock analysis and AI recommendations",
     version="1.0.0",
