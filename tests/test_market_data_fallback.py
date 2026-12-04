@@ -61,6 +61,14 @@ class TestStooqParsing(unittest.TestCase):
         )
         self.assertEqual(rows, [])
 
+    def test_missing_and_non_numeric_closes_are_not_numbers(self):
+        self.assertIsNone(market_data_fallback._number(None))
+        self.assertIsNone(market_data_fallback._number("N/A"))
+        rows = market_data_fallback._parse_stooq_csv(
+            "Date,Open,High,Low,Close,Volume\n2024-01-02,1,2,0.5,N/A,10\n"
+        )
+        self.assertEqual(rows, [])
+
 
 class TestFetchPriceHistory(unittest.TestCase):
     @patch("market_data_fallback.requests.get")

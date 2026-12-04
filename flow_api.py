@@ -9,7 +9,6 @@ import json
 import logging
 import math
 import os
-import re
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -38,6 +37,7 @@ from slowapi.util import get_remote_address
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.routing import Match
 
+import api_errors
 import db
 import db_timescale
 import flow
@@ -213,7 +213,7 @@ PRICE_HISTORY_WINDOW = 121
 MAX_BATCH_SYMBOLS = 500
 MONEY_FLOW_PERIODS = ("day", "week", "month", "3month", "6month", "year")
 MONEY_FLOW_DIRECTIONS = ("in", "out")
-_SYMBOL_PATTERN = re.compile(r"^[A-Z0-9^][A-Z0-9.\-=^]{0,14}$")
+_SYMBOL_PATTERN = api_errors.SYMBOL_PATTERN
 
 API_KEYS = runtime_env.resolve_api_keys()
 
@@ -235,6 +235,32 @@ async def add_correlation_id(request: Request, call_next):
         },
     )
     return response
+
+
+def _matched_path_symbol(request: Request) -> str | None:
+    """Return the symbol path parameter from the first fully matched route."""
+    for candidate in request.app.routes:
+        match, child_scope = candidate.matches(request.scope)
+        if match != Match.FULL:
+            continue
+        params = child_scope.get("path_params") or {}
+        symbol = params.get("symbol")
+        if isinstance(symbol, str):
+            return symbol
+        return None
+    return None
+
+
+@app.middleware("http")
+async def reject_invalid_symbol(request: Request, call_next):
+    """Reject malformed ticker path parameters before the handler runs."""
+    symbol = _matched_path_symbol(request)
+    if symbol is not None and not api_errors.is_valid_symbol(symbol):
+        return JSONResponse(
+            status_code=400,
+            content={"detail": api_errors.INVALID_SYMBOL_DETAIL},
+        )
+    return await call_next(request)
 
 
 @app.middleware("http")
@@ -323,6 +349,26 @@ async def market_data_error_handler(_request: Request, exc: flow.MarketDataError
         status_code=503,
         content={"detail": str(exc)},
         headers=headers,
+    )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(_request: Request, exc: Exception):
+    """Return a JSON body for failures that escaped a route handler."""
+    logger.exception("Unhandled API error")
+    if isinstance(exc, json.JSONDecodeError):
+        return JSONResponse(
+            status_code=503,
+            content={"detail": api_errors.MARKET_DATA_UNREADABLE},
+        )
+    if api_errors.is_unavailable(exc):
+        return JSONResponse(
+            status_code=503,
+            content={"detail": api_errors.SERVICE_UNAVAILABLE},
+        )
+    return JSONResponse(
+        status_code=500,
+        content={"detail": api_errors.INTERNAL_ERROR},
     )
 
 
@@ -853,13 +899,13 @@ def _normalize_batch_symbols(symbols: list[str]) -> list[str]:
     for index, symbol in enumerate(symbols):
         if not isinstance(symbol, str):
             raise HTTPException(
-                status_code=422,
+                status_code=400,
                 detail=f"Ticker symbol at index {index} must be a string",
             )
         candidate = symbol.strip().upper()
         if not _SYMBOL_PATTERN.fullmatch(candidate):
             raise HTTPException(
-                status_code=422,
+                status_code=400,
                 detail=f"Ticker symbol at index {index} is not valid",
             )
         normalized.append(candidate)
@@ -868,6 +914,7 @@ def _normalize_batch_symbols(symbols: list[str]) -> list[str]:
 
 def _parse_portfolio_tickers(portfolio: str, symbol: str) -> list[str]:
     """Parse comma-separated portfolio tickers and exclude current symbol."""
+    api_errors.require_symbol_list(portfolio)
     values = [
         item.strip().upper() for item in (portfolio or "").split(",") if item.strip()
     ]
@@ -1176,7 +1223,7 @@ def get_fundamentals(symbol: str):
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching fundamentals for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 # ── ML Prediction Endpoints ─────────────────────────────────────────────────
@@ -1334,7 +1381,7 @@ def predict_symbol(symbol: str, horizon: int | None = None):
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("ML predict error for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/predict/{symbol}/backtest")
@@ -1370,7 +1417,7 @@ def predict_backtest(symbol: str, horizon: int | None = None):
         raise HTTPException(status_code=429, detail=str(exc)) from exc
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("ML backtest error for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/predict/{symbol}/explore")
@@ -1440,7 +1487,7 @@ def predict_explore(symbol: str, params: Annotated[ExploreParams, Depends()]):
         raise HTTPException(status_code=429, detail=str(exc)) from exc
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("ML explore error for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/predict/{symbol}/features")
@@ -1464,7 +1511,41 @@ def predict_features(symbol: str, top_n: int = 5):
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("ML features error for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
+
+
+def _price_row_date(row: dict) -> str:
+    """Return the YYYY-MM-DD prefix of a price-history row."""
+    raw_date = row.get("Date", "")
+    if raw_date is None:
+        return ""
+    return str(raw_date)[:10]
+
+
+def _filter_price_rows(rows: list, start: str | None, end: str | None) -> list:
+    """Keep dict rows whose date falls inside the optional window."""
+    filtered = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        row_date = _price_row_date(row)
+        if start and row_date < start:
+            continue
+        if end and row_date > end:
+            continue
+        filtered.append(row)
+    return filtered
+
+
+def _apply_price_history_window(result, start: str | None, end: str | None):
+    """Filter price history without assuming every payload is a dict."""
+    if not start and not end:
+        return result
+    if isinstance(result, dict) and isinstance(result.get("data"), list):
+        return {"data": _filter_price_rows(result["data"], start, end)}
+    if isinstance(result, list):
+        return _filter_price_rows(result, start, end)
+    return result
 
 
 @app.get("/api/price-history/{symbol}")
@@ -1474,20 +1555,13 @@ def get_price_history(symbol: str, start: str | None = None, end: str | None = N
     logger.info("Fetching price history for %s (start=%s, end=%s)", symbol, start, end)
     try:
         result = get_price_history_payload(symbol)
-        if start or end:
-            data = result.get("data") or result
-            if isinstance(data, list):
-                if start:
-                    data = [r for r in data if r.get("Date", "")[:10] >= start]
-                if end:
-                    data = [r for r in data if r.get("Date", "")[:10] <= end]
-            result = {"data": data} if "data" in result else data
+        result = _apply_price_history_window(result, start, end)
         return JSONResponse(content=result)
     except flow.MarketDataError:
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching price history for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/analyst-targets/{symbol}")
@@ -1501,7 +1575,7 @@ def get_analyst_targets(symbol: str):
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching analyst targets for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/calendar/{symbol}")
@@ -1515,7 +1589,7 @@ def get_calendar(symbol: str):
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching calendar for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/balance-sheet/{symbol}")
@@ -1529,7 +1603,7 @@ def get_balance_sheet(symbol: str):
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching balance sheet for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/income-stmt/{symbol}")
@@ -1543,7 +1617,7 @@ def get_income_stmt(symbol: str):
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching income statement for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/news/{symbol}")
@@ -1557,7 +1631,7 @@ def get_news(symbol: str):
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching news for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/option-chain/{symbol}")
@@ -1572,7 +1646,7 @@ def get_option_chain(symbol: str):
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching option chain for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/recommendations/{symbol}")
@@ -1591,7 +1665,7 @@ def get_recommendations(symbol: str):
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching recommendations for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/institutional-holders/{symbol}")
@@ -1616,7 +1690,7 @@ def get_institutional_holders(symbol: str):
         logger.error(
             "Error fetching institutional holders for %s: %s", symbol, str(exc)
         )
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/insider-transactions/{symbol}")
@@ -1639,7 +1713,7 @@ def get_insider_transactions(symbol: str):
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching insider transactions for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/analyst-upgrades/{symbol}")
@@ -1660,7 +1734,7 @@ def get_analyst_upgrades(symbol: str):
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching analyst upgrades for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/related-stocks/{symbol}")
@@ -1675,6 +1749,7 @@ def get_related_stocks(
     and dividend profile similarity.
     """
     symbol = symbol.upper()
+    api_errors.require_symbol_list(exclude)
     logger.info("Fetching related stocks for %s", symbol)
     try:
         result = get_related_stocks_payload(symbol, limit, exclude)
@@ -1683,7 +1758,7 @@ def get_related_stocks(
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching related stocks for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/stock-snapshot/{symbol}")
@@ -1695,6 +1770,7 @@ def get_stock_snapshot(
 ):
     """Return a single payload for initial stock page rendering."""
     symbol = symbol.upper()
+    api_errors.require_symbol_list(exclude)
     logger.info("Fetching stock snapshot for %s", symbol)
     portfolio_tickers = _parse_portfolio_tickers(portfolio, symbol)
 
@@ -1744,7 +1820,7 @@ def get_stock_snapshot(
                 section,
                 str(exc),
             )
-            snapshot["section_errors"][section] = str(exc)  # type: ignore[index]
+            snapshot["section_errors"][section] = api_errors.client_message(exc)  # type: ignore[index]
 
     return JSONResponse(content=snapshot)
 
@@ -1772,7 +1848,7 @@ def get_screen_undervalued_large_caps():
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching undervalued screen: %s", str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/screener/money-flow")
@@ -1829,7 +1905,7 @@ def get_money_flow_screener(
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error in money-flow screener: %s", str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 # ============================================================================
@@ -1860,7 +1936,7 @@ def get_ai_fundamental_analysis(symbol: str):
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error in AI fundamental analysis for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/ai/balance-sheet-analysis/{symbol}")
@@ -1879,7 +1955,7 @@ def get_ai_balance_sheet_analysis(symbol: str):
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error in AI balance sheet analysis for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/ai/income-stmt-analysis/{symbol}")
@@ -1902,7 +1978,7 @@ def get_ai_quarterly_income_stm_analysis(symbol: str):
         logger.error(
             "Error in AI income statement analysis for %s: %s", symbol, str(exc)
         )
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/ai/technical-analysis/{symbol}")
@@ -1921,7 +1997,7 @@ def get_ai_technical_analysis(symbol: str):
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error in AI technical analysis for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/ai/action-recommendation/{symbol}")
@@ -1940,7 +2016,7 @@ def get_ai_action_recommendation(symbol: str):
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error in AI action recommendation for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/ai/action-recommendation-sentence/{symbol}")
@@ -1965,7 +2041,7 @@ def get_ai_action_recommendation_sentence(symbol: str):
         logger.error(
             "Error in AI action recommendation sentence for %s: %s", symbol, str(exc)
         )
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/ai/action-recommendation-word/{symbol}")
@@ -1990,7 +2066,7 @@ def get_ai_action_recommendation_single_word(symbol: str):
         logger.error(
             "Error in AI action recommendation word for %s: %s", symbol, str(exc)
         )
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/ai/news-sentiment/{symbol}")
@@ -2023,7 +2099,7 @@ def get_ai_news_sentiment(symbol: str):
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error in AI news sentiment for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/ai/full-report/{symbol}")
@@ -2040,7 +2116,7 @@ def get_ai_full_report(symbol: str):
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error in AI full report for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/trading-strategy/{symbol}")
@@ -2055,7 +2131,7 @@ def get_trading_strategy(symbol: str):
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error generating trading strategy for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/decision-engine/{symbol}")
@@ -2073,7 +2149,7 @@ def get_decision_engine(symbol: str, portfolio: str = ""):
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Decision engine error for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 # ── Fundamental Screener and Database Endpoints ─────────────────────────────
@@ -2099,7 +2175,9 @@ def get_batch_fundamentals(request: Request, symbols: list[str]):
         try:
             results[symbol] = get_fundamentals_payload(symbol)
         except Exception as exc:
-            results[symbol] = {"error": str(exc)}
+            logger.error("Batch fundamentals failed for %s: %s", symbol, exc)
+            message = api_errors.client_message(exc)
+            results[symbol] = {"error": message, "detail": message}
     return JSONResponse(content=results)
 
 
@@ -2121,7 +2199,9 @@ def get_batch_price_history(request: Request, symbols: list[str]):
         try:
             results[symbol] = get_price_history_payload(symbol)
         except Exception as exc:
-            results[symbol] = {"error": str(exc)}
+            logger.error("Batch price history failed for %s: %s", symbol, exc)
+            message = api_errors.client_message(exc)
+            results[symbol] = {"error": message, "detail": message}
     return JSONResponse(content=results)
 
 
@@ -2139,7 +2219,11 @@ def export_fundamentals(request: Request, symbol: str, format: str = "csv"):
     if format not in ("csv", "json"):
         raise HTTPException(status_code=400, detail="Format must be 'csv' or 'json'")
 
-    data = get_fundamentals_payload(symbol)
+    try:
+        data = get_fundamentals_payload(symbol)
+    except Exception as exc:  # pylint: disable=broad-except
+        logger.error("Error exporting fundamentals for %s: %s", symbol, exc)
+        api_errors.raise_for_unexpected(exc)
 
     if format == "json":
         return JSONResponse(content=data)
@@ -2181,7 +2265,11 @@ def export_price_history(request: Request, symbol: str, format: str = "csv"):
     if format not in ("csv", "json"):
         raise HTTPException(status_code=400, detail="Format must be 'csv' or 'json'")
 
-    data = get_price_history_payload(symbol)
+    try:
+        data = get_price_history_payload(symbol)
+    except Exception as exc:  # pylint: disable=broad-except
+        logger.error("Error exporting price history for %s: %s", symbol, exc)
+        api_errors.raise_for_unexpected(exc)
 
     if format == "json":
         return JSONResponse(content=data)
@@ -2251,6 +2339,14 @@ async def price_websocket(websocket: WebSocket, symbol: str):
     that accepts connections but does not yet push live price updates
     (requires a background task to poll yfinance and broadcast).
     """
+    if not api_errors.is_valid_symbol(symbol):
+        await websocket.send_denial_response(
+            JSONResponse(
+                status_code=400,
+                content={"detail": api_errors.INVALID_SYMBOL_DETAIL},
+            )
+        )
+        return
     symbol = symbol.upper()
     await manager.connect(websocket, symbol)
     try:

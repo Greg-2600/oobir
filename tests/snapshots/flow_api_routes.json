@@ -242,18 +242,18 @@
     "name": "get_cache_stats"
   },
   {
-    "path": "/api/cache/{symbol}",
-    "methods": [
-      "DELETE"
-    ],
-    "name": "clear_symbol_cache"
-  },
-  {
     "path": "/api/cache/expired",
     "methods": [
       "DELETE"
     ],
     "name": "clear_expired_cache"
+  },
+  {
+    "path": "/api/cache/{symbol}",
+    "methods": [
+      "DELETE"
+    ],
+    "name": "clear_symbol_cache"
   },
   {
     "path": "/api/ai/fundamental-analysis/{symbol}",

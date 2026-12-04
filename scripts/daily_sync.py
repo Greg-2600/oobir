@@ -350,6 +350,8 @@ def recompute_indicators(conn, ticker: str) -> int:
 
     df = pd.DataFrame(price_rows)
     df["date"] = pd.to_datetime(df["date"], utc=True)
+    df["close"] = pd.to_numeric(df["close"], errors="coerce")
+    df["volume"] = pd.to_numeric(df["volume"], errors="coerce")
     df = df.sort_values("date").reset_index(drop=True)
 
     # SMA
