@@ -401,12 +401,23 @@ class TestPredictionsPageContracts(unittest.TestCase):
 
     def test_nav_has_predictions_link_on_stock_pages(self):
         web = Path(__file__).resolve().parent.parent / "web"
+        nav_js = (web / "nav.js").read_text(encoding="utf-8")
+        self.assertIn(
+            "href: 'predictions.html'",
+            nav_js,
+            "nav.js is missing the AI Predictions nav link",
+        )
         for name in ("index.html", "stocks.html", "search.html", "markets.html"):
             html = (web / name).read_text(encoding="utf-8")
             self.assertIn(
-                'href="predictions.html"',
+                "data-nav",
                 html,
-                f"{name} is missing the AI Predictions nav link",
+                f"{name} is missing the shared nav mount hook",
+            )
+            self.assertIn(
+                '<script src="nav.js"></script>',
+                html,
+                f"{name} is missing the shared nav include",
             )
 
 

@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Volatility Dashboard - OOBIR</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <style>
     :root {
       --bg-primary: #0d1117; --bg-secondary: #161b22; --bg-card: #1c2128;
@@ -41,17 +43,6 @@
       letter-spacing: 0.5px;
     }
     .bt-topbar-brand:hover { text-decoration: underline; }
-    .bt-topbar .app-nav { display: flex; flex-wrap: wrap; gap: 4px; margin-left: 16px; }
-    .bt-topbar .app-nav a {
-      color: var(--text-secondary);
-      text-decoration: none;
-      font-size: 0.8rem;
-      padding: 4px 8px;
-      border-radius: 4px;
-      transition: all 0.15s;
-    }
-    .bt-topbar .app-nav a:hover { color: var(--text-primary); background: var(--bg-card); }
-    .bt-topbar .app-nav a.active { color: var(--accent); font-weight: 600; }
     .input-group {
       display: flex;
       align-items: center;
@@ -176,32 +167,7 @@
 <body>
   <div class="bt-topbar">
     <a href="index.html" class="bt-topbar-brand">OOBIR</a>
-    <nav class="app-nav" aria-label="Primary navigation">
-      <a href="search.html">Search</a>
-      <a href="index.html">Stock Screen</a>
-      <a href="screener.html">Fundamentals</a>
-      <a href="markets.html">Markets</a>
-      <a href="sectors.html">Sectors</a>
-      <a href="stocks.html">AI Picks</a>
-      <a href="predictions.html">AI Predictions</a>
-      <a href="money-flow.html">Money Flow</a>
-      <a href="dividends.html">Dividends</a>
-      <a href="crypto.html">Crypto</a>
-      <a href="metals.html">Metals</a>
-      <a href="portfolio.html">Portfolio</a>
-      <a href="watchlist.html">Watchlist</a>
-      <a href="options.html">Options</a>
-      <a href="backtest.html">Backtest</a>
-      <a href="correlations.html">Correlations</a>
-      <a href="compare-sectors.html">Compare</a>
-      <a href="news-timeline.html">News</a>
-      <a href="calendar.html">Calendar</a>
-      <a href="commodities.html">Commodities</a>
-      <a href="optimizer.html">Optimizer</a>
-      <a href="correlation-matrix.html">Corr Matrix</a>
-      <a href="volatility.html" class="active">Volatility</a>
-      <a href="dashboard.html">Briefing</a>
-    </nav>
+    <nav class="app-nav" data-nav aria-label="Primary navigation"></nav>
     <div class="input-group">
       <label>Ticker:</label>
       <input type="text" id="ticker" value="SPY" placeholder="SPY">
@@ -719,5 +685,6 @@
       if (e.key === 'Enter') runAnalysis();
     });
   </script>
+    <script src="nav.js"></script>
 </body>
 </html>
