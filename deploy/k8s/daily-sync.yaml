@@ -33,7 +33,7 @@ spec:
                       - netweather-agent-1
       containers:
         - name: daily-sync
-          image: ghcr.io/greg-2600/oobir:main
+          image: ghcr.io/greg-2600/oobir@sha256:1d9a2560171f86270fafc8503880c00f9bc8494bc4600983810bcd26ce707ce4
           imagePullPolicy: IfNotPresent
           command:
             - python
