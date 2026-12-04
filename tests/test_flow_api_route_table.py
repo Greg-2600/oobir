@@ -45,3 +45,20 @@ def test_cache_routes_are_served_from_the_cache_router():
         "/api/cache/expired",
     ]
     assert {route.endpoint.__module__ for route in cache_routes} == {"routers.cache"}
+
+
+def test_database_routes_are_served_from_the_database_router():
+    database_routes = [
+        route
+        for route in _iter_registered_routes(flow_api.app.routes)
+        if getattr(route, "path", "").startswith(("/api/fundamentals-db", "/api/db/"))
+    ]
+    assert [route.path for route in database_routes] == [
+        "/api/fundamentals-db",
+        "/api/fundamentals-db/sectors",
+        "/api/fundamentals-db/{symbol}",
+        "/api/db/stats",
+    ]
+    assert {route.endpoint.__module__ for route in database_routes} == {
+        "routers.database"
+    }
