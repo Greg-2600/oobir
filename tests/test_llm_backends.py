@@ -167,5 +167,28 @@ class TestFlowBackendIntegration(unittest.TestCase):
         self.assertEqual(len(backend.calls), 1)
 
 
+class TestOpenAICompatibleValidation(unittest.TestCase):
+    """Blank settings and an already-qualified chat URL stay explicit."""
+
+    def test_rejects_blank_connection_settings(self):
+        with self.assertRaises(ValueError):
+            llm_backends.OpenAICompatibleBackend("  ", "model", "key")
+        with self.assertRaises(ValueError):
+            llm_backends.OpenAICompatibleBackend("https://llm.example", " ", "key")
+        with self.assertRaises(ValueError):
+            llm_backends.OpenAICompatibleBackend("https://llm.example", "model", "")
+
+    def test_chat_url_keeps_an_explicit_completions_path(self):
+        backend = llm_backends.OpenAICompatibleBackend(
+            "https://llm.example/v1/chat/completions/",
+            "model",
+            "key",
+        )
+        self.assertEqual(
+            backend._chat_url(),
+            "https://llm.example/v1/chat/completions",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

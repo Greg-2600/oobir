@@ -8,6 +8,7 @@ import pandas as pd
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 
+import api_errors
 import db_timescale
 import flow
 
@@ -144,7 +145,7 @@ def list_fundamentals_db(
             conn.close()
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Fundamental screener error: %s", str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @router.get("/api/fundamentals-db/sectors")
@@ -163,12 +164,13 @@ def list_sectors():
             conn.close()
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error listing sectors: %s", str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @router.get("/api/fundamentals-db/{symbol}")
 def get_fundamentals_db(symbol: str):
     """Get stored fundamental data for a specific ticker."""
+    symbol = api_errors.require_symbol(symbol)
     logger.info("DB fundamentals requested for %s", symbol)
     try:
         conn = db_timescale.get_conn()
@@ -187,7 +189,7 @@ def get_fundamentals_db(symbol: str):
         raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching DB fundamentals for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @router.get("/api/db/stats")
@@ -266,4 +268,4 @@ def get_db_stats():
             conn.close()
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("DB stats error: %s", str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)

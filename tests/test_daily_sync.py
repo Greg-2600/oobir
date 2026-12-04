@@ -888,5 +888,85 @@ class TestResourceLimits(unittest.TestCase):
             pass
 
 
+class TestUncoveredSyncBranches(unittest.TestCase):
+    """Cover provider and lock branches that the happy path does not hit."""
+
+    def test_history_that_yields_no_rows_inserts_nothing(self):
+        conn, cursor = mock_conn(fetchone=None)
+        history = MagicMock()
+        history.empty = False
+        history.iterrows.return_value = iter(())
+        ticker = MagicMock()
+        ticker.history.return_value = history
+        with patch.object(sync.yf, "Ticker", return_value=ticker):
+            self.assertEqual(sync.sync_prices(conn, "AAPL"), 0)
+        conn.commit.assert_not_called()
+        cursor.executemany = None
+
+    def test_all_null_closes_produce_no_indicator_rows(self):
+        rows = price_rows(50)
+        for row in rows:
+            row["close"] = None
+        conn, _cursor = mock_conn(fetchall=rows)
+        with patch.object(sync, "execute_values") as execute_values:
+            self.assertEqual(sync.recompute_indicators(conn, "AAPL"), 0)
+        execute_values.assert_not_called()
+
+    def test_free_heavy_lock_still_runs_the_sync(self):
+        conn = MagicMock()
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict(
+                os.environ,
+                {
+                    "OOBIR_SYNC_LOCK": os.path.join(tmp, "sync.lock"),
+                    "OOBIR_HEAVY_JOB_LOCK": os.path.join(tmp, "heavy.lock"),
+                },
+                clear=False,
+            ),
+            patch.object(sync, "get_conn", return_value=conn),
+            patch("sys.argv", ["daily_sync.py", "AAPL", "--prices-only"]),
+            patch.object(sync, "sync_prices", return_value=1) as prices,
+            patch.object(sync, "recompute_indicators", return_value=0),
+        ):
+            self.assertEqual(sync.main(), 0)
+        prices.assert_called_once()
+
+    def test_script_entrypoint_exits_with_main_status(self):
+        import runpy
+
+        conn = MagicMock()
+        cursor = MagicMock()
+        cursor.fetchone.return_value = None
+        cursor.fetchall.return_value = []
+        conn.cursor.return_value.__enter__.return_value = cursor
+        conn.cursor.return_value.__exit__.return_value = False
+        script = os.path.join(
+            os.path.dirname(os.path.dirname(__file__)),
+            "scripts",
+            "daily_sync.py",
+        )
+        old_main = sys.modules.get("__main__")
+        try:
+            with (
+                tempfile.TemporaryDirectory() as tmp,
+                patch.dict(
+                    os.environ,
+                    {"OOBIR_SYNC_LOCK": os.path.join(tmp, "sync.lock")},
+                    clear=False,
+                ),
+                patch("sys.argv", ["daily_sync.py", "AAPL", "--prices-only"]),
+                patch("psycopg2.connect", return_value=conn),
+                patch("yfinance.Ticker") as ticker,
+                self.assertRaises(SystemExit) as ctx,
+            ):
+                ticker.return_value.history.return_value = pd.DataFrame()
+                runpy.run_path(script, run_name="__main__")
+        finally:
+            if old_main is not None:
+                sys.modules["__main__"] = old_main
+        self.assertEqual(ctx.exception.code, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

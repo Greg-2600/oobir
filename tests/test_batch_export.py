@@ -65,7 +65,8 @@ class TestBatchSymbolValidation(unittest.TestCase):
             json=["AAPL", "../etc/passwd"],
             headers={"X-API-Key": self.api_key},
         )
-        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("not valid", response.json()["detail"])
         mock_payload.assert_not_called()
 
     @patch("flow_api.get_price_history_payload")
@@ -75,7 +76,7 @@ class TestBatchSymbolValidation(unittest.TestCase):
             json=["AAPL;DROP", "MSFT"],
             headers={"X-API-Key": self.api_key},
         )
-        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.status_code, 400)
         mock_payload.assert_not_called()
 
     @patch("flow_api.get_fundamentals_payload")

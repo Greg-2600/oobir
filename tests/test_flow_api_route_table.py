@@ -41,8 +41,8 @@ def test_cache_routes_are_served_from_the_cache_router():
     ]
     assert [route.path for route in cache_routes] == [
         "/api/cache/stats",
-        "/api/cache/{symbol}",
         "/api/cache/expired",
+        "/api/cache/{symbol}",
     ]
     assert {route.endpoint.__module__ for route in cache_routes} == {"routers.cache"}
 

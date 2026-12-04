@@ -114,7 +114,10 @@ class TestOllamaHealthBranches(unittest.TestCase):
         mock_get.side_effect = RuntimeError("unexpected")
         response = self.client.get("/health/ollama")
         self.assertEqual(response.status_code, 503)
-        self.assertEqual(response.json()["error"], "unexpected")
+        body = response.json()
+        self.assertEqual(body["error"], "Ollama health check failed")
+        self.assertEqual(body["detail"], body["error"])
+        self.assertNotIn("unexpected", response.text)
 
 
 class TestHealthDepsBranches(unittest.TestCase):
