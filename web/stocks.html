@@ -3,7 +3,7 @@
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Stock Screener - OOBIR</title>
+        <title>Stock Screener — OOBIR</title>
         <link rel="stylesheet" href="styles.css">
         <link rel="icon" href="favicon.svg" type="image/svg+xml">
         <style>
@@ -100,11 +100,11 @@
         }
 
         .metric-value.positive {
-            color: #10b981;
+            color: #047857;
         }
 
         .metric-value.negative {
-            color: #ef4444;
+            color: #b91c1c;
         }
 
         .mini-chart {
@@ -136,7 +136,7 @@
             display: inline-flex;
             align-items: center;
             gap: 4px;
-            background: #10b981;
+            background: #047857;
             color: white;
             padding: 4px 8px;
             border-radius: 4px;
@@ -170,7 +170,7 @@
             align-items: center;
             justify-content: center;
             height: 100px;
-            color: #9ca3af;
+            color: #4b5563;
             font-size: 0.85em;
         }
         </style>
@@ -188,7 +188,7 @@
                 </div>
             </header>
             <div style="margin-top: 16px; margin-bottom: 12px;">
-                <h1>📊 AI Selected Stocks</h1>
+                <h1 class="page-title">📊 AI Selected Stocks</h1>
             </div>
             <div id="stocks-container">
                 <div class="loading-state">
@@ -441,7 +441,7 @@
 
                 <div class="mini-chart" id="${chartContainerId}">
                     ${priceHistory.data && priceHistory.data.length > 0 
-                        ? '<div style="color: #9ca3af; font-size: 0.85em; text-align: center;">Loading chart...</div>' 
+                        ? '<div style="color: #4b5563; font-size: 0.85em; text-align: center;">Loading chart...</div>' 
                         : '<div class="chart-loading">No chart data</div>'}
                 </div>
 

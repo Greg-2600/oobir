@@ -3,7 +3,7 @@
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>OOBIR - Stock Analysis Platform</title>
+        <title>Stock Screen — OOBIR</title>
         <link rel="stylesheet" href="styles.css?v=3">
         <link rel="stylesheet" href="tooltip.css">
         <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -40,7 +40,7 @@
         }
 
         .unified-logo span {
-            color: #ea4335;
+            color: #b91c1c;
         }
 
         .unified-search-bar {
@@ -259,7 +259,7 @@
             left: 50%;
             transform: translateX(-50%);
             font-size: 0.6rem;
-            color: #94a3b8;
+            color: #4b5563;
             white-space: nowrap;
         }
 
@@ -283,7 +283,7 @@
         }
         .ml-history-item:hover { border-color: #818cf8; }
         .ml-history-item.current { border-color: #4f46e5; background: #eef2ff; }
-        .ml-history-time { color: #94a3b8; font-size: 0.7rem; }
+        .ml-history-time { color: #4b5563; font-size: 0.7rem; }
 
         /* Auto-tune button */
         .ml-autotune-btn {
@@ -437,8 +437,8 @@
             font-weight: 700; cursor: pointer;
         }
         .lab-btn:hover { background: #e0e7ff; }
-        .lab-hint { font-size: 0.72rem; color: #94a3b8; margin-left: auto; }
-        .lab-model-desc { font-size: 0.7rem; color: #94a3b8; margin-top: 4px; }
+        .lab-hint { font-size: 0.72rem; color: #4b5563; margin-left: auto; }
+        .lab-model-desc { font-size: 0.7rem; color: #4b5563; margin-top: 4px; }
 
         /* ML Results Grid */
         .ml-grid {
@@ -548,11 +548,11 @@
         }
         .feat-row:last-child { border-bottom: 0; }
         .feat-name { flex: 1; font-weight: 700; color: #374151; }
-        .feat-rank { color: #94a3b8; font-size: 0.75rem; width: 20px; }
+        .feat-rank { color: #4b5563; font-size: 0.75rem; width: 20px; }
         .feat-bar { width: 100px; height: 7px; background: #f1f5f9; border-radius: 999px; overflow: hidden; }
         .feat-bar > div { height: 100%; background: linear-gradient(90deg, #8b5cf6, #6366f1); }
         .ml-empty {
-            color: #94a3b8; text-align: center; padding: 30px 16px; font-size: 0.9rem;
+            color: #4b5563; text-align: center; padding: 30px 16px; font-size: 0.9rem;
         }
         .ml-error {
             background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca;
@@ -649,15 +649,15 @@
             gap: 4px;
         }
         .stock-key-stats .stat-label {
-            color: #94a3b8;
+            color: #4b5563;
             font-weight: 500;
         }
         .stock-key-stats .stat-value {
             font-weight: 600;
             color: #374151;
         }
-        .stock-key-stats .stat-value.up { color: #10b981; }
-        .stock-key-stats .stat-value.down { color: #ef4444; }
+        .stock-key-stats .stat-value.up { color: #047857; }
+        .stock-key-stats .stat-value.down { color: #b91c1c; }
         .stock-key-stats .stat-divider {
             width: 1px;
             background: #e5e7eb;
@@ -715,7 +715,7 @@
         }
 
         .stock-metric span {
-            color: #999;
+            color: #4b5563;
         }
 
         /* Stock card directional accent */
@@ -790,16 +790,16 @@
                 <div class="app-header-content">
                     <div class="app-header-left">
                         <a class="app-brand unified-logo" href="search.html">OOBIR</a>
-                        <span class="app-page-label">Stock Screen</span>
+                        <h1 class="app-page-label">Stock Screen</h1>
                     </div>
                     <form id="search-form" class="search-form">
                         <input type="text"
                                id="ticker-input"
                                class="search-input"
                                placeholder="Search stocks... (e.g., AAPL, MSFT)"
-                               autocomplete="off">
-                        <button type="submit" class="search-button">
-                            <svg width="20"
+                               autocomplete="off" aria-label="Search stocks">
+                        <button type="submit" class="search-button" aria-label="Search">
+                            <svg aria-hidden="true" width="20"
                                  height="20"
                                  viewBox="0 0 24 24"
                                  fill="none"
@@ -877,9 +877,9 @@
                         <input type="text"
                                id="ticker-input-compact"
                                class="search-input-compact"
-                               placeholder="Search ticker (e.g., BRK-A, ^GSPC)...">
-                        <button type="submit" class="search-button-compact">
-                            <svg width="16"
+                               placeholder="Search ticker (e.g., BRK-A, ^GSPC)..." aria-label="Search ticker">
+                        <button type="submit" class="search-button-compact" aria-label="Search">
+                            <svg aria-hidden="true" width="16"
                                  height="16"
                                  viewBox="0 0 24 24"
                                  fill="none"
@@ -917,7 +917,7 @@
                             </div>
                             <div id="company-summary"
                                  style="font-size: 0.9em;
-                                        color: #999;
+                                        color: #4b5563;
                                         margin-top: 4px"></div>
                             <div id="stock-price" class="stock-price"></div>
                             <div id="stock-key-stats" class="stock-key-stats"></div>
@@ -983,33 +983,33 @@
                                 <div class="lab-body">
                                     <div class="lab-grid">
                                         <div class="lab-field">
-                                            <label>Model family <span class="lab-value" id="lab-model-val">Hist GBM</span>
+                                            <label for="lab-model">Model family <span class="lab-value" id="lab-model-val">Hist GBM</span>
                                                 <span class="lab-tooltip" data-tooltip="The ML algorithm used to predict direction. Hist GBM is fast and handles missing data well. Random Forest is robust but slower. Logistic Regression is a simple linear baseline.">?</span>
                                             </label>
                                             <select id="lab-model"></select>
                                             <div class="lab-model-desc" id="lab-model-desc"></div>
                                         </div>
                                         <div class="lab-field">
-                                            <label>Forecast horizon <span class="lab-value" id="lab-horizon-val">5d</span>
+                                            <label for="lab-horizon">Forecast horizon <span class="lab-value" id="lab-horizon-val">5d</span>
                                                 <span class="lab-tooltip" data-tooltip="How many days ahead the model predicts. 5d means predicting the direction 5 trading days from now. Longer horizons are harder but can capture bigger trends.">?</span>
                                             </label>
                                             <input type="range" id="lab-horizon" class="ml-slider" min="1" max="30" value="5">
                                         </div>
                                         <div class="lab-field">
-                                            <label>Flat band <span class="lab-value" id="lab-margin-val">0.0%</span>
+                                            <label for="lab-margin">Flat band <span class="lab-value" id="lab-margin-val">0.0%</span>
                                                 <span class="lab-tooltip" data-tooltip="Tolerance margin around zero. Small price changes within ±band are labeled FLAT instead of UP/DOWN. Helps reduce noise in volatile markets.">?</span>
                                             </label>
                                             <input type="range" id="lab-margin" class="ml-slider" min="0" max="50" value="0">
                                             <div class="lab-model-desc">Returns within ±band become FLAT.</div>
                                         </div>
                                         <div class="lab-field">
-                                            <label>Backtest folds <span class="lab-value" id="lab-folds-val">3</span>
+                                            <label for="lab-folds">Backtest folds <span class="lab-value" id="lab-folds-val">3</span>
                                                 <span class="lab-tooltip" data-tooltip="Number of walk-forward validation splits. Higher = more robust accuracy estimates but slower. 3 is good for quick experiments, 5-10 for final validation.">?</span>
                                             </label>
                                             <input type="range" id="lab-folds" class="ml-slider" min="2" max="10" value="3">
                                         </div>
                                         <div class="lab-field">
-                                            <label>Train window <span class="lab-value" id="lab-train-val">200</span>
+                                            <label for="lab-max-train">Train window <span class="lab-value" id="lab-train-val">200</span>
                                                 <span class="lab-tooltip" data-tooltip="Max number of historical trading days used for training. Smaller = faster but less historical context. 200 days ≈ 10 months of data.">?</span>
                                             </label>
                                             <input type="range" id="lab-max-train" class="ml-slider" min="60" max="1000" step="20" value="200">
@@ -1087,7 +1087,7 @@
                                         <div class="badge-row" id="ml-run-badges"></div>
                                         <div class="ml-chart-wrap" style="margin-top:12px;">
                                             <div id="ml-chart-tooltip" class="ml-chart-tooltip"></div>
-                                            <canvas id="ml-chart" class="ml-chart"></canvas>
+                                            <canvas id="ml-chart" class="ml-chart" role="img" aria-label="Model forecast chart"></canvas>
                                             <div id="ml-chart-empty" class="ml-empty">Price chart + projection appears here</div>
                                         </div>
                                         <div class="ml-chart-legend">

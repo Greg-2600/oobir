@@ -24,7 +24,7 @@
         }
         .btn-secondary:hover { border-color: #1a73e8; color: #1a73e8; }
         .alert-count-badge {
-            background: #ef4444; color: white; border-radius: 999px; padding: 2px 8px;
+            background: #b91c1c; color: white; border-radius: 999px; padding: 2px 8px;
             font-size: 0.72rem; font-weight: 700; margin-left: 6px;
         }
         .watchlist-summary {
@@ -69,7 +69,7 @@
         }
         .alert-flag.fired { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; animation: pulse-red 2s infinite; }
         @keyframes pulse-red { 0%,100%{opacity:1} 50%{opacity:0.6} }
-        .empty-state { text-align: center; padding: 60px 20px; color: #94a3b8; }
+        .empty-state { text-align: center; padding: 60px 20px; color: #4b5563; }
         .empty-state h3 { font-size: 1.2rem; color: #64748b; margin-bottom: 8px; }
         .alert-panel { background: white; border: 1.5px solid #e5e7eb; border-radius: 14px; margin-top: 24px; }
         .alert-panel-header { padding: 14px 16px; border-bottom: 1px solid #f3f4f6; display: flex; justify-content: space-between; align-items: center; }
@@ -96,8 +96,8 @@
         }
         .alert-row .alert-toggle input:checked + .alert-slider { background: #1a73e8; }
         .alert-row .alert-toggle input:checked + .alert-slider:before { transform: translateX(16px); }
-        .alert-row .alert-delete { background: none; border: none; cursor: pointer; color: #94a3b8; font-size: 1rem; padding: 2px; }
-        .alert-row .alert-delete:hover { color: #ef4444; }
+        .alert-row .alert-delete { background: none; border: none; cursor: pointer; color: #4b5563; font-size: 1rem; padding: 2px; }
+        .alert-row .alert-delete:hover { color: #b91c1c; }
         /* Add ticker modal */
         .modal-overlay {
             position: fixed; inset: 0; background: rgba(15,23,42,.4); backdrop-filter: blur(4px);
@@ -131,8 +131,8 @@
             background: #f1f5f9; color: #475569;
         }
         .alert-config-item .alert-value { font-weight: 700; color: #1f2937; }
-        .alert-config-item button { background: none; border: none; cursor: pointer; color: #94a3b8; font-size: 0.9rem; padding: 0 2px; }
-        .alert-config-item button:hover { color: #ef4444; }
+        .alert-config-item button { background: none; border: none; cursor: pointer; color: #4b5563; font-size: 0.9rem; padding: 0 2px; }
+        .alert-config-item button:hover { color: #b91c1c; }
         /* Toast notifications */
         .toast-container { position: fixed; bottom: 24px; right: 24px; z-index: 2000; display: flex; flex-direction: column; gap: 8px; }
         .toast {
@@ -152,7 +152,7 @@
         [data-theme="dark"] .alert-panel-header { border-color: #334155; }
         [data-theme="dark"] .alert-row:hover { background: #0f172a; }
         [data-theme="dark"] .modal-card { background: #1e293b; }
-        [data-theme="dark"] .form-group label { color: #94a3b8; }
+        [data-theme="dark"] .form-group label { color: #9aa0a6; }
         [data-theme="dark"] .form-group input, [data-theme="dark"] .form-group select { background: #0f172a; border-color: #334155; color: #f1f5f9; }
     </style>
 </head>
@@ -172,7 +172,7 @@
     <div class="watchlist-page">
         <div class="watchlist-header">
             <div>
-                <h1>📋 Watchlist</h1>
+                <h1 class="page-title">📋 Watchlist</h1>
                 <p>Track stocks and get alerted on price, percent, or indicator moves</p>
             </div>
             <div class="watchlist-actions">
@@ -191,10 +191,10 @@
             <h3>Add to Watchlist</h3>
             <p>Enter a ticker symbol to track</p>
             <div class="form-group">
-                <label>Ticker Symbol</label>
+                <label for="add-ticker-input">Ticker Symbol</label>
                 <input type="text" id="add-ticker-input" placeholder="e.g. AAPL, MSFT, TSLA" style="text-transform:uppercase">
             </div>
-            <div id="add-ticker-error" style="color:#ef4444;font-size:0.78rem;margin-bottom:8px;display:none;"></div>
+            <div id="add-ticker-error" style="color:#b91c1c;font-size:0.78rem;margin-bottom:8px;display:none;"></div>
             <div class="modal-actions">
                 <button class="btn-secondary" onclick="closeAddTicker()">Cancel</button>
                 <button class="btn-primary" onclick="confirmAddTicker()">Add</button>
@@ -220,7 +220,7 @@
             <h3 id="set-alert-title">Set Alert</h3>
             <p id="set-alert-subtitle"></p>
             <div class="form-group">
-                <label>Alert Type</label>
+                <label for="alert-type-select">Alert Type</label>
                 <select id="alert-type-select">
                     <option value="price_above">Price Above</option>
                     <option value="price_below">Price Below</option>
@@ -231,7 +231,7 @@
                 </select>
             </div>
             <div class="form-group">
-                <label>Threshold Value</label>
+                <label for="alert-threshold-input">Threshold Value</label>
                 <input type="number" id="alert-threshold-input" placeholder="e.g. 200 (for price) or -5 (for % down)">
             </div>
             <div class="modal-actions">
@@ -404,7 +404,7 @@
                         <div class="price-change ${changeUp ? 'up' : 'down'}" style="color:${changeColor}">${changeSign}${(pd.change || 0).toFixed(2)}%</div>
                     </div>
                     <div class="sparkline-wrap">
-                        <canvas id="spark-${w.ticker}" width="80" height="36"></canvas>
+                        <canvas id="spark-${w.ticker}" width="80" height="36" role="img" aria-label="Price sparkline"></canvas>
                     </div>
                     <div class="item-actions">
                         <button onclick="openSetAlert('${w.ticker}')" title="Set alert">🔔</button>
@@ -538,7 +538,7 @@
         });
         const container = document.getElementById('alert-config-list');
         if (!allAlerts.length) {
-            container.innerHTML = '<div style="color:#94a3b8;font-size:0.82rem;text-align:center;padding:12px;">No alerts configured. Add tickers and set alerts from the watchlist.</div>';
+            container.innerHTML = '<div style="color:#4b5563;font-size:0.82rem;text-align:center;padding:12px;">No alerts configured. Add tickers and set alerts from the watchlist.</div>';
             return;
         }
         container.innerHTML = allAlerts.map(a => `

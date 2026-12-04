@@ -10,7 +10,7 @@
         :root {
             --bg-primary: #0d1117; --bg-secondary: #161b22; --bg-card: #1c2128;
             --bg-input: #0d1117; --border: #30363d; --text-primary: #e6edf3;
-            --text-secondary: #8b949e; --text-muted: #484f58; --accent: #58a6ff;
+            --text-secondary: #8b949e; --text-muted: #848d97; --accent: #58a6ff;
             --accent-dim: #1f3a5c; --green: #3fb950; --green-dim: #0f2a1a;
             --red: #f85149; --red-dim: #2a1214; --yellow: #d29922; --yellow-dim: #2a200a;
         }
@@ -37,7 +37,8 @@
             max-width: none;
             margin: 0;
             padding: 0 12px;
-            height: 38px;
+            min-height: 44px;
+            height: auto;
             gap: 10px;
             justify-content: flex-start;
         }
@@ -47,7 +48,7 @@
         .db-topbar .meta { font-size: 0.7rem; color: var(--text-muted); margin-left: auto; }
         .db-topbar .theme-toggle { background: none; border: 1px solid var(--border); color: var(--text-secondary); border-radius: 4px; padding: 2px 7px; cursor: pointer; font-size: 0.8rem; }
         .db-topbar .refresh-btn { background: var(--accent-dim); border: 1px solid var(--accent); color: var(--accent); border-radius: 4px; padding: 2px 8px; cursor: pointer; font-size: 0.72rem; font-weight: 700; }
-        .db-topbar .refresh-btn:hover { background: var(--accent); color: white; }
+        .db-topbar .refresh-btn:hover { background: #1557b0; color: #fff; }
 
         /* ── Main content area (fills remaining height) ── */
         .db-content {
@@ -226,7 +227,7 @@
         }
         #oobir-tip.show { opacity: 1; }
         #oobir-tip .tip-title { font-weight: 800; color: #fff; display: block; margin-bottom: 2px; }
-        #oobir-tip .tip-sub { color: #9ca3af; display: block; font-size: 0.68rem; }
+        #oobir-tip .tip-sub { color: #4b5563; display: block; font-size: 0.68rem; }
         .tip-host { cursor: help; border-bottom: 1px dotted var(--text-muted); }
 
         /* ── Snapshot card with name ── */
@@ -317,7 +318,7 @@
         <div class="app-header-content db-topbar-content">
             <div class="app-header-left">
                 <a class="app-brand db-topbar-brand" href="search.html">OOBIR</a>
-                <span class="app-page-label">📋 Market Briefing</span>
+                <h1 class="app-page-label">📋 Market Briefing</h1>
             </div>
             <span class="meta" id="update-time"><span class="refresh-dot"></span>Loading...</span>
             <button class="refresh-btn" onclick="refreshAll()">↻ Refresh</button>
@@ -412,11 +413,14 @@
     // ── Helpers ───────────────────────────────────────────────
     function pctColor(v) { return v >= 0 ? 'var(--green)' : 'var(--red)'; }
     function hmColor(v) {
-        if (v > 12) return '#15803d'; if (v > 6) return '#22c55e'; if (v > 2) return '#4ade80';
-        if (v > 0) return '#86efac'; if (v > -2) return '#fca5a5'; if (v > -6) return '#f87171';
-        if (v > -12) return '#ef4444'; return '#b91c1c';
+        if (v > 6) return '#166534';
+        if (v > 2) return '#15803d';
+        if (v > 0) return '#bbf7d0';
+        if (v > -2) return '#fecaca';
+        if (v > -6) return '#b91c1c';
+        return '#991b1b';
     }
-    function hmText(v) { return Math.abs(v) > 4 ? 'white' : 'var(--text-primary)'; }
+    function hmText(v) { return Math.abs(v) > 2 ? '#ffffff' : '#0d1117'; }
 
     async function api(path) {
         try {
@@ -587,7 +591,7 @@
 
         wrap.innerHTML = `
             <div class="gauge-wrap">
-                <canvas id="gauge-canvas" class="gauge-canvas" width="90" height="45"></canvas>
+                <canvas id="gauge-canvas" class="gauge-canvas" width="90" height="45" role="img" aria-label="Fear and greed gauge"></canvas>
             </div>
             <div class="fear-score">
                 <div class="val" style="color:${color}">${score}</div>

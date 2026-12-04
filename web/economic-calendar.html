@@ -10,7 +10,7 @@
         :root {
             --bg-primary: #0d1117; --bg-secondary: #161b22; --bg-card: #1c2128;
             --bg-input: #0d1117; --border: #30363d; --text-primary: #e6edf3;
-            --text-secondary: #8b949e; --text-muted: #484f58; --accent: #58a6ff;
+            --text-secondary: #8b949e; --text-muted: #848d97; --accent: #58a6ff;
             --accent-dim: #1f3a5c; --green: #3fb950; --green-dim: #0f2a1a;
             --red: #f85149; --red-dim: #2a1214; --yellow: #d29922; --yellow-dim: #2a200a;
         }
@@ -30,7 +30,7 @@
 
         /* Filters */
         .ec-filters { display: flex; gap: 10px; margin-bottom: 24px; flex-wrap: wrap; align-items: center; }
-        .ec-filters .filter-chip { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg-card); color: var(--text-secondary); font-size: 0.82rem; cursor: pointer; transition: all 0.15s; }
+        .ec-filters .filter-chip { font: inherit; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg-card); color: var(--text-secondary); font-size: 0.82rem; cursor: pointer; transition: all 0.15s; }
         .ec-filters .filter-chip:hover, .ec-filters .filter-chip.active { background: var(--accent-dim); color: var(--accent); border-color: var(--accent); }
 
         /* Impact legend */
@@ -65,7 +65,7 @@
         .ec-ticker-lookup { display: flex; gap: 10px; margin-bottom: 20px; }
         .ec-ticker-lookup input { padding: 9px 16px; border: 1px solid var(--border); background: var(--bg-input); color: var(--text-primary); border-radius: 8px; font-size: 0.9rem; width: 160px; text-transform: uppercase; }
         .ec-ticker-lookup input:focus { border-color: var(--accent); outline: none; }
-        .ec-ticker-lookup button { padding: 9px 18px; background: var(--accent); color: white; border: none; border-radius: 8px; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
+        .ec-ticker-lookup button { padding: 9px 18px; background: #1557b0; color: #fff; border: none; border-radius: 8px; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
         .ec-ticker-lookup button:hover { opacity: 0.9; }
 
         .ec-loading { text-align: center; padding: 40px; color: var(--text-muted); font-size: 0.9rem; }
@@ -92,8 +92,8 @@
     <div class="ec-page">
         <div class="ec-topbar">
             <a class="ec-topbar-brand" href="search.html">OOBIR</a>
-            <h1>📅 Economic Calendar</h1>
-            <button id="theme-toggle" class="theme-toggle">🌙</button>
+            <h1 class="topbar-title">📅 Economic Calendar</h1>
+            <button id="theme-toggle" class="theme-toggle" aria-label="Toggle dark mode">🌙</button>
         </div>
         <nav class="app-nav" data-nav aria-label="Primary navigation"></nav>
 
@@ -107,10 +107,10 @@
                     <span><span class="dot" style="background:var(--green)"></span> Low Impact</span>
                 </div>
                 <div class="ec-filters" id="impact-filters">
-                    <span class="filter-chip active" data-impact="all">All</span>
-                    <span class="filter-chip" data-impact="high">High Impact</span>
-                    <span class="filter-chip" data-impact="medium">Medium</span>
-                    <span class="filter-chip" data-impact="low">Low Impact</span>
+                    <button type="button" class="filter-chip active" data-impact="all">All</button>
+                    <button type="button" class="filter-chip" data-impact="high">High Impact</button>
+                    <button type="button" class="filter-chip" data-impact="medium">Medium</button>
+                    <button type="button" class="filter-chip" data-impact="low">Low Impact</button>
                 </div>
                 <div class="ec-grid" id="macro-events"></div>
             </div>
@@ -119,7 +119,7 @@
             <div class="ec-section">
                 <h2 class="ec-section-title"><span class="icon">📈</span> Upcoming Earnings</h2>
                 <div class="ec-ticker-lookup">
-                    <input type="text" id="earn-ticker" placeholder="TICKER (e.g. AAPL)" value="">
+                    <input type="text" id="earn-ticker" placeholder="TICKER (e.g. AAPL)" value="" aria-label="Earnings ticker">
                     <button onclick="loadEarnings()">Load Earnings</button>
                 </div>
                 <div id="earnings-results">
