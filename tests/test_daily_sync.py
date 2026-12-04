@@ -4,7 +4,9 @@ Database connections and yfinance calls are mocked so the daily sync helpers
 can be exercised deterministically without a live TimescaleDB or network.
 """
 
+import json
 import os
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -13,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 import pandas as pd
+from psycopg2 import sql as pg_sql
 from psycopg2.extras import Json
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -70,6 +73,282 @@ def price_rows(count):
         {"date": start + timedelta(days=i), "close": 100.0 + i, "volume": 1000 + i}
         for i in range(count)
     ]
+
+
+def sync_price_frame(count):
+    """Build a deterministic yfinance-shaped frame of any length."""
+    dates = pd.date_range("2024-01-01", periods=count, freq="D", tz="UTC")
+    return pd.DataFrame(
+        {
+            "Open": [100.0 + i for i in range(count)],
+            "High": [102.0 + i for i in range(count)],
+            "Low": [99.0 + i for i in range(count)],
+            "Close": [101.0 + i for i in range(count)],
+            "Volume": [1000 * (i + 1) for i in range(count)],
+            "Dividends": [0.0] * count,
+            "Stock Splits": [0.0] * count,
+        },
+        index=dates,
+    )
+
+
+_SYNC_SCHEMA = """
+CREATE TABLE price_history (
+    ticker TEXT NOT NULL,
+    date TIMESTAMP NOT NULL,
+    open REAL,
+    high REAL,
+    low REAL,
+    close REAL,
+    volume INTEGER,
+    dividends REAL,
+    stock_splits REAL,
+    PRIMARY KEY (ticker, date)
+);
+CREATE TABLE fundamentals (
+    ticker TEXT NOT NULL,
+    fetched_at TIMESTAMP NOT NULL,
+    short_name TEXT,
+    long_name TEXT,
+    sector TEXT,
+    industry TEXT,
+    exchange TEXT,
+    currency TEXT,
+    market_cap INTEGER,
+    enterprise_value INTEGER,
+    trailing_pe REAL,
+    forward_pe REAL,
+    peg_ratio REAL,
+    price_to_book REAL,
+    price_to_sales REAL,
+    enterprise_to_ebitda REAL,
+    trailing_eps REAL,
+    forward_eps REAL,
+    profit_margins REAL,
+    operating_margins REAL,
+    gross_margins REAL,
+    return_on_equity REAL,
+    return_on_assets REAL,
+    total_revenue INTEGER,
+    revenue_per_share REAL,
+    revenue_growth REAL,
+    earnings_growth REAL,
+    ebitda INTEGER,
+    net_income INTEGER,
+    free_cashflow INTEGER,
+    operating_cashflow INTEGER,
+    total_cash INTEGER,
+    total_debt INTEGER,
+    total_assets INTEGER,
+    book_value REAL,
+    current_ratio REAL,
+    debt_to_equity REAL,
+    dividend_yield REAL,
+    dividend_rate REAL,
+    payout_ratio REAL,
+    ex_dividend_date TIMESTAMP,
+    current_price REAL,
+    previous_close REAL,
+    fifty_two_week_high REAL,
+    fifty_two_week_low REAL,
+    fifty_day_average REAL,
+    two_hundred_day_average REAL,
+    target_high_price REAL,
+    target_low_price REAL,
+    target_mean_price REAL,
+    target_median_price REAL,
+    recommendation_key TEXT,
+    number_of_analyst_opinions INTEGER,
+    raw_info TEXT,
+    PRIMARY KEY (ticker, fetched_at)
+);
+CREATE TABLE technical_indicators (
+    ticker TEXT NOT NULL,
+    date TIMESTAMP NOT NULL,
+    sma_20 REAL,
+    sma_50 REAL,
+    rsi_14 REAL,
+    macd REAL,
+    macd_signal REAL,
+    macd_histogram REAL,
+    bb_upper REAL,
+    bb_middle REAL,
+    bb_lower REAL,
+    volume_avg_20 REAL,
+    volume_ratio REAL,
+    PRIMARY KEY (ticker, date)
+);
+"""
+
+
+def _render_sql(node):
+    """Render psycopg2.sql nodes as portable ``%s``-placeholder SQL."""
+    if isinstance(node, pg_sql.Composed):
+        return "".join(_render_sql(child) for child in node._wrapped)
+    if isinstance(node, pg_sql.SQL):
+        return node._wrapped
+    if isinstance(node, pg_sql.Identifier):
+        return ".".join('"' + part.replace('"', '""') + '"' for part in node._wrapped)
+    if isinstance(node, pg_sql.Placeholder):
+        return "%s" if node._wrapped is None else f"%({node._wrapped})s"
+    raise TypeError(f"unsupported psycopg2.sql node: {type(node)!r}")
+
+
+def _normalize_value(value):
+    if isinstance(value, Json):
+        return json.dumps(value.adapted)
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, bool):
+        return int(value)
+    return value
+
+
+def _restore_value(column, value):
+    if isinstance(value, str) and (
+        "date" in (column or "").lower() or (value.endswith("+00:00") and "T" in value)
+    ):
+        try:
+            return datetime.fromisoformat(value)
+        except ValueError:
+            pass
+    return value
+
+
+class _SQLiteCursor:
+    def __init__(self, connection, dict_rows=False):
+        self._cursor = connection._connection.cursor()
+        self._dict_rows = dict_rows
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc_info):
+        self.close()
+        return False
+
+    def close(self):
+        self._cursor.close()
+
+    def execute(self, query, params=None):
+        if not isinstance(query, str):
+            query = _render_sql(query)
+        query = query.replace("%s", "?")
+        if params is None:
+            self._cursor.execute(query)
+        else:
+            self._cursor.execute(
+                query, tuple(_normalize_value(value) for value in params)
+            )
+        return self
+
+    def executemany(self, query, rows):
+        self._cursor.executemany(
+            query,
+            [tuple(_normalize_value(value) for value in row) for row in rows],
+        )
+
+    def _row(self, row):
+        if row is None:
+            return None
+        columns = [description[0] for description in self._cursor.description or ()]
+        values = [
+            _restore_value(column, value)
+            for column, value in zip(columns, row, strict=False)
+        ]
+        if self._dict_rows:
+            return dict(zip(columns, values, strict=False))
+        return tuple(values)
+
+    def fetchone(self):
+        return self._row(self._cursor.fetchone())
+
+    def fetchall(self):
+        return [self._row(row) for row in self._cursor.fetchall()]
+
+
+class _SQLiteConnection:
+    """Small psycopg2-shaped connection backed by a temp SQLite file."""
+
+    def __init__(self, path):
+        self._connection = sqlite3.connect(path)
+
+    def cursor(self, cursor_factory=None):
+        return _SQLiteCursor(self, dict_rows=cursor_factory is not None)
+
+    def commit(self):
+        self._connection.commit()
+
+    def rollback(self):
+        self._connection.rollback()
+
+    def close(self):
+        self._connection.close()
+
+
+def _fake_execute_values(cursor, query, rows, page_size=1000):
+    del page_size
+    placeholders = ", ".join("?" for _ in rows[0])
+    cursor.executemany(query.replace("VALUES %s", f"VALUES ({placeholders})"), rows)
+
+
+def _create_sync_schema(path):
+    with sqlite3.connect(path) as connection:
+        connection.executescript(_SYNC_SCHEMA)
+
+
+class _StubTicker:
+    def __init__(self, symbol, history, info):
+        self.symbol = symbol
+        self._history = history
+        self._info = info
+
+    def history(self, **_kwargs):
+        if isinstance(self._history, Exception):
+            raise self._history
+        return self._history
+
+    @property
+    def info(self):
+        if isinstance(self._info, Exception):
+            raise self._info
+        return dict(self._info)
+
+
+def run_sync_entrypoint(database_path, argv, ticker_factory):
+    """Run ``daily_sync.main`` against SQLite with stubbed yfinance."""
+    with tempfile.TemporaryDirectory() as lock_dir:
+        conn = _SQLiteConnection(database_path)
+        env = {
+            key: value
+            for key, value in os.environ.items()
+            if not key.startswith("OOBIR_")
+        }
+        env["OOBIR_SYNC_LOCK"] = os.path.join(lock_dir, "sync.lock")
+        env["OOBIR_SYNC_BATCH_PAUSE"] = "0"
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch.object(sync, "get_conn", return_value=conn),
+            patch.object(sync.yf, "Ticker", side_effect=ticker_factory),
+            patch.object(sync, "datetime", FixedDateTime),
+            patch.object(sync, "execute_values", side_effect=_fake_execute_values),
+            patch.object(
+                pg_sql.Composed,
+                "as_string",
+                new=lambda node, _context: _render_sql(node),
+            ),
+            patch("sys.argv", argv),
+        ):
+            return sync.main()
+
+
+def sync_table_counts(database_path):
+    """Return row counts for the three daily-sync tables."""
+    with sqlite3.connect(database_path) as connection:
+        return {
+            table: connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("price_history", "fundamentals", "technical_indicators")
+        }
 
 
 class TestConnectionHelpers(unittest.TestCase):
@@ -375,6 +654,132 @@ class TestMain(unittest.TestCase):
                     self.assertEqual(sync.main(), 1)
                 conn.rollback.assert_called_once()
                 conn.close.assert_called_once()
+
+
+class TestEntrypointWithSQLite(unittest.TestCase):
+    """End-to-end entrypoint tests using a temp SQLite substitute for Postgres."""
+
+    def _database(self):
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        path = os.path.join(temp_dir.name, "sync.db")
+        _create_sync_schema(path)
+        return path
+
+    def test_success_writes_prices_fundamentals_and_indicators(self):
+        path = self._database()
+        frame = sync_price_frame(60)
+        info = {
+            "regularMarketPrice": 123.0,
+            "shortName": "Apple Inc.",
+            "sector": "Technology",
+            "marketCap": 999,
+            "exDividendDate": 1704067200,
+        }
+
+        result = run_sync_entrypoint(
+            path,
+            ["daily_sync.py", "AAPL"],
+            lambda symbol: _StubTicker(symbol, frame, info),
+        )
+
+        self.assertEqual(result, 0)
+        self.assertEqual(
+            sync_table_counts(path),
+            {
+                "price_history": 60,
+                "fundamentals": 1,
+                "technical_indicators": 41,
+            },
+        )
+        with sqlite3.connect(path) as connection:
+            first = connection.execute(
+                "SELECT ticker, date, close FROM price_history ORDER BY date LIMIT 1"
+            ).fetchone()
+            last = connection.execute(
+                "SELECT ticker, date, close FROM price_history ORDER BY date DESC LIMIT 1"
+            ).fetchone()
+            fundamental = connection.execute(
+                "SELECT ticker, short_name, sector, market_cap FROM fundamentals"
+            ).fetchone()
+            tickers = connection.execute(
+                "SELECT DISTINCT ticker FROM technical_indicators"
+            ).fetchall()
+        self.assertEqual(first, ("AAPL", "2024-01-01T00:00:00+00:00", 101.0))
+        self.assertEqual(last, ("AAPL", "2024-02-29T00:00:00+00:00", 160.0))
+        self.assertEqual(fundamental, ("AAPL", "Apple Inc.", "Technology", 999))
+        self.assertEqual(tickers, [("AAPL",)])
+
+    def test_partial_failure_keeps_good_ticker_and_returns_failure(self):
+        path = self._database()
+        frame = sync_price_frame(60)
+        info = {"regularMarketPrice": 123.0, "shortName": "Good Inc."}
+
+        def ticker_factory(symbol):
+            if symbol == "BAD":
+                return _StubTicker(symbol, RuntimeError("yfinance offline"), {})
+            return _StubTicker(symbol, frame, info)
+
+        result = run_sync_entrypoint(
+            path, ["daily_sync.py", "GOOD", "BAD"], ticker_factory
+        )
+
+        self.assertEqual(result, 1)
+        self.assertEqual(
+            sync_table_counts(path),
+            {
+                "price_history": 60,
+                "fundamentals": 1,
+                "technical_indicators": 41,
+            },
+        )
+        with sqlite3.connect(path) as connection:
+            for table in ("price_history", "fundamentals", "technical_indicators"):
+                tickers = {
+                    row[0]
+                    for row in connection.execute(
+                        f"SELECT DISTINCT ticker FROM {table}"
+                    )
+                }
+                self.assertEqual(tickers, {"GOOD"})
+
+    def test_empty_database_is_a_successful_noop(self):
+        path = self._database()
+
+        def ticker_factory(symbol):
+            raise AssertionError(f"unexpected fetch for {symbol}")
+
+        result = run_sync_entrypoint(path, ["daily_sync.py"], ticker_factory)
+
+        self.assertEqual(result, 0)
+        self.assertEqual(
+            sync_table_counts(path),
+            {
+                "price_history": 0,
+                "fundamentals": 0,
+                "technical_indicators": 0,
+            },
+        )
+
+    def test_empty_yfinance_data_is_a_successful_noop(self):
+        path = self._database()
+        empty = pd.DataFrame()
+
+        result = run_sync_entrypoint(
+            path,
+            ["daily_sync.py", "AAPL"],
+            lambda symbol: _StubTicker(symbol, empty, {}),
+        )
+
+        self.assertEqual(result, 0)
+        self.assertEqual(
+            sync_table_counts(path),
+            {
+                "price_history": 0,
+                "fundamentals": 0,
+                "technical_indicators": 0,
+            },
+        )
 
 
 class TestResourceLimits(unittest.TestCase):
