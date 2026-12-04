@@ -296,9 +296,7 @@
         const results = $('earnings-results');
         results.innerHTML = '<div class="ec-loading">Loading...</div>';
         try {
-            const res = await fetch(`${API}/api/calendar/${ticker}`, {
-                headers: { 'X-API-Key': 'test-api-key-12345' }
-            });
+            const res = await fetch(`${API}/api/calendar/${ticker}`);
             if (!res.ok) throw new Error('Failed');
             const data = await res.json();
             if (!data || !data.earnings_dates || !data.earnings_dates.length) {

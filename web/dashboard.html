@@ -437,7 +437,7 @@
 
     async function api(path) {
         try {
-            const r = await fetch(`${API}${path}`, { headers: { 'X-API-Key': 'test-api-key-12345' } });
+            const r = await fetch(`${API}${path}`);
             if (!r.ok) return null;
             return await r.json();
         } catch { return null; }

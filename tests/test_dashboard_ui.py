@@ -12,6 +12,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = REPO_ROOT / "web"
 DASHBOARD = WEB_DIR / "dashboard.html"
+ECONOMIC_CALENDAR = WEB_DIR / "economic-calendar.html"
 FLOW_API = REPO_ROOT / "flow_api.py"
 
 # Every section the dashboard renders. Each one must exist as an element id.
@@ -449,10 +450,19 @@ class TestDashboardApiContract(unittest.TestCase):
                 f"dashboard calls {path} but no matching route exists in flow_api.py",
             )
 
-    def test_dashboard_uses_x_api_key_header(self):
-        """Requests must carry the API key header."""
-        html = DASHBOARD.read_text(encoding="utf-8")
-        self.assertIn("X-API-Key", html)
+    def test_frontend_does_not_send_api_key(self):
+        """Browser code must not carry the API key.
+
+        Same origin requests rely on the nginx proxy to attach the key, so no
+        key or X-API-Key header should ever reach the client.
+        """
+        for page in (DASHBOARD, ECONOMIC_CALENDAR):
+            html = page.read_text(encoding="utf-8")
+            self.assertNotIn(
+                "test-api-key-12345", html, f"{page.name} leaks the test key"
+            )
+            self.assertNotIn("X-API-Key", html, f"{page.name} sets an X-API-Key header")
+            self.assertNotIn("x-api-key", html, f"{page.name} sets an x-api-key header")
 
 
 class TestDashboardDiscovery(unittest.TestCase):
