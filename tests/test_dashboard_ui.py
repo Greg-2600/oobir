@@ -14,6 +14,7 @@ WEB_DIR = REPO_ROOT / "web"
 DASHBOARD = WEB_DIR / "dashboard.html"
 ECONOMIC_CALENDAR = WEB_DIR / "economic-calendar.html"
 FLOW_API = REPO_ROOT / "flow_api.py"
+ROUTERS_DIR = REPO_ROOT / "routers"
 
 # Every section the dashboard renders. Each one must exist as an element id.
 DASHBOARD_SECTION_IDS = [
@@ -430,15 +431,17 @@ class TestDashboardApiContract(unittest.TestCase):
     def test_dashboard_endpoints_exist_in_api(self):
         """Dashboard API calls must map to real routes."""
         html = DASHBOARD.read_text(encoding="utf-8")
-        api_source = FLOW_API.read_text(encoding="utf-8")
+        api_sources = [FLOW_API, *sorted(ROUTERS_DIR.glob("*.py"))]
 
         routes = set()
-        for match in re.finditer(r'@app\.get\("(/api/[^"]+)"', api_source):
-            route = match.group(1)
-            # Collapse FastAPI path params so /api/predict/{symbol} matches
-            # a call to /api/predict/AAPL.
-            route = re.sub(r"\{[^}]+\}", "*", route)
-            routes.add(route)
+        for api_source in api_sources:
+            source = api_source.read_text(encoding="utf-8")
+            for match in re.finditer(r'@(?:app|router)\.get\("(/api/[^"]+)"', source):
+                route = match.group(1)
+                # Collapse FastAPI path params so /api/predict/{symbol} matches
+                # a call to /api/predict/AAPL.
+                route = re.sub(r"\{[^}]+\}", "*", route)
+                routes.add(route)
 
         called = set()
         for match in re.finditer(r"api\(\s*[`'](/api/[^`'?]+)", html):
@@ -457,7 +460,7 @@ class TestDashboardApiContract(unittest.TestCase):
             )
             self.assertTrue(
                 match_found,
-                f"dashboard calls {path} but no matching route exists in flow_api.py",
+                f"dashboard calls {path} but no matching route exists in the API",
             )
 
     def test_frontend_does_not_send_api_key(self):
