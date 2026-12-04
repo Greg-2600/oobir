@@ -458,7 +458,9 @@ class TestDashboardApiContract(unittest.TestCase):
         """
         for page in (DASHBOARD, ECONOMIC_CALENDAR):
             html = page.read_text(encoding="utf-8")
-            self.assertNotIn("test-api-key-12345", html, f"{page.name} leaks the test key")
+            self.assertNotIn(
+                "test-api-key-12345", html, f"{page.name} leaks the test key"
+            )
             self.assertNotIn("X-API-Key", html, f"{page.name} sets an X-API-Key header")
             self.assertNotIn("x-api-key", html, f"{page.name} sets an x-api-key header")
 
