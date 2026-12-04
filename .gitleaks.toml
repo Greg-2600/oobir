@@ -6,3 +6,8 @@ useDefault = true
 description = "Test fixture API key used by unit and UI tests"
 regexTarget = "secret"
 regexes = ['''test-api-key-12345''']
+
+[[allowlists]]
+description = "Historical nginx entrypoint filename falsely detected as an API key"
+regexTarget = "secret"
+regexes = ['''^05-api-key\.envsh$''']
