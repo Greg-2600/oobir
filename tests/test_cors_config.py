@@ -3,16 +3,16 @@
 import os
 import unittest
 
-from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.testclient import TestClient
 
 import flow_api
+from fastapi_app import build_fastapi
 
 
 def _cors_test_app(origins, allow_credentials):
     """Build a minimal app using the resolved CORS settings."""
-    test_app = FastAPI()
+    test_app = build_fastapi()
     test_app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
