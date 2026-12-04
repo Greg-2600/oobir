@@ -26,8 +26,8 @@
         .event-item.earnings { border-color: #8b5cf6; background: #f5f3ff; }
         .event-item .date-badge { background: #334155; color: white; padding: 4px 8px; border-radius: 6px; font-size: 0.7rem; font-weight: 700; min-width: 52px; text-align: center; }
         .event-item.fed .date-badge { background: #1a73e8; }
-        .event-item.cpi .date-badge { background: #f59e0b; }
-        .event-item.jobs .date-badge { background: #10b981; }
+        .event-item.cpi .date-badge { background: #b45309; }
+        .event-item.jobs .date-badge { background: #047857; }
         .event-item .event-info { flex: 1; }
         .event-item .event-name { font-weight: 700; font-size: 0.85rem; }
         .event-item .event-desc { font-size: 0.72rem; color: #64748b; margin-top: 2px; }
@@ -48,7 +48,7 @@
         .event-detail-card .reaction-item .val { font-size: 1.1rem; font-weight: 800; }
         .event-detail-card .reaction-item .lbl { font-size: 0.65rem; color: #64748b; text-transform: uppercase; font-weight: 700; }
         .event-close { width: 100%; padding: 9px; background: #1a73e8; color: white; border: none; border-radius: 999px; font-size: 0.82rem; font-weight: 700; cursor: pointer; margin-top: 12px; }
-        .empty-state { text-align: center; padding: 40px; color: #94a3b8; }
+        .empty-state { text-align: center; padding: 40px; color: #4b5563; }
         [data-theme="dark"] .cal-header h1 { color: #f1f5f9; }
         [data-theme="dark"] .cal-card, [data-theme="dark"] .cal-chart { background: #1e293b; border-color: #334155; }
         [data-theme="dark"] .event-item { background: #0f172a; }
@@ -65,18 +65,18 @@
                 <span class="app-page-label">Calendar</span>
             </div>
             <nav class="app-nav" data-nav aria-label="Primary navigation"></nav>
-            <button id="theme-toggle" class="theme-toggle">🌙</button>
+            <button id="theme-toggle" class="theme-toggle" aria-label="Toggle dark mode">🌙</button>
         </div>
     </header>
 
     <div class="cal-page">
         <div class="cal-header">
-            <h1>📅 Economic Calendar</h1>
+            <h1 class="page-title">📅 Economic Calendar</h1>
             <p>Federal Reserve meetings, CPI, jobs data, and earnings — overlaid on the S&P 500</p>
         </div>
 
         <div class="cal-lookup">
-            <input type="text" id="cal-ticker" placeholder="TICKER" value="SPY">
+            <input type="text" id="cal-ticker" placeholder="TICKER" value="SPY" aria-label="Ticker">
             <button class="btn-primary" onclick="loadCalendar()">Load Calendar</button>
         </div>
 
@@ -101,7 +101,7 @@
             </div>
             <div class="cal-chart">
                 <h3>📉 SPY Price with Event Markers</h3>
-                <canvas id="cal-canvas" class="cal-canvas"></canvas>
+                <canvas id="cal-canvas" class="cal-canvas" role="img" aria-label="Price history chart"></canvas>
             </div>
         </div>
         <div id="cal-placeholder" class="empty-state" style="padding:60px"><h3>Enter a ticker and click Load Calendar</h3></div>
@@ -112,7 +112,7 @@
             <h3 id="modal-event-name"></h3>
             <div class="sub" id="modal-event-desc"></div>
             <div class="reaction-info" id="modal-reaction"></div>
-            <div id="modal-chart-wrap" style="height:120px;margin-top:8px;"><canvas id="modal-canvas"></canvas></div>
+            <div id="modal-chart-wrap" style="height:120px;margin-top:8px;"><canvas id="modal-canvas" role="img" aria-label="Event price chart"></canvas></div>
             <button class="event-close" onclick="closeModal()">Close</button>
         </div>
     </div>
@@ -307,7 +307,7 @@
             const y = pad.t + (i / 4) * ch;
             ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + cw, y); ctx.stroke();
             const val = maxV - (i / 4) * range;
-            ctx.fillStyle = '#94a3b8'; ctx.font = '18px system-ui'; ctx.textAlign = 'right';
+            ctx.fillStyle = '#4b5563'; ctx.font = '18px system-ui'; ctx.textAlign = 'right';
             ctx.fillText(val.toFixed(1) + '%', pad.l - 6, y + 5);
         }
 

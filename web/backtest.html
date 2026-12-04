@@ -15,7 +15,7 @@
             --border: #30363d;
             --text-primary: #e6edf3;
             --text-secondary: #8b949e;
-            --text-muted: #484f58;
+            --text-muted: #848d97;
             --accent: #58a6ff;
             --accent-dim: #1f3a5c;
             --green: #3fb950;
@@ -35,7 +35,7 @@
             --border: #d0d7de;
             --text-primary: #1f2328;
             --text-secondary: #656d76;
-            --text-muted: #b1bac4;
+            --text-muted: #4b5563;
             --accent: #0969da;
             --accent-dim: #ddf4ff;
             --green: #1a7f37;
@@ -87,7 +87,7 @@
         .bt-topbar input[type="date"] { color-scheme: dark; }
         [data-theme="light"] .bt-topbar input[type="date"] { color-scheme: light; }
         .btn-run {
-            background: var(--green);
+            background: #137333;
             color: #fff;
             border: none;
             border-radius: 6px;
@@ -186,7 +186,7 @@
             cursor: pointer;
             width: 100%;
         }
-        .btn-add-cond:hover { background: var(--accent); color: #fff; }
+        .btn-add-cond:hover { background: #1557b0; color: #fff; }
 
         /* ── Right Content ── */
         .bt-content { padding: 16px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
@@ -305,7 +305,7 @@
             font-weight: 700;
             cursor: pointer;
         }
-        .ind-tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+        .ind-tab.active { background: #1557b0; border-color: #1557b0; color: #fff; }
 
         /* Empty / loading states */
         .bt-empty {
@@ -385,11 +385,11 @@
         <div class="bt-topbar">
             <a class="bt-topbar-brand" href="search.html">OOBIR</a>
             <nav class="app-nav" data-nav aria-label="Primary navigation"></nav>
-            <h1>⚙️ Backtest Engine</h1>
+            <h1 class="topbar-title">⚙️ Backtest Engine</h1>
             <div class="bt-topbar-controls">
-                <input type="text" id="bt-ticker" value="MSFT" placeholder="TICKER" style="width:80px;text-transform:uppercase">
-                <input type="date" id="bt-start" value="2026-04-29">
-                <input type="date" id="bt-end" value="2026-10-22">
+                <input type="text" id="bt-ticker" value="MSFT" placeholder="TICKER" style="width:80px;text-transform:uppercase" aria-label="Ticker">
+                <input type="date" id="bt-start" value="2026-04-29" aria-label="Start date">
+                <input type="date" id="bt-end" value="2026-10-22" aria-label="End date">
                 <div class="compare-toggle">
                     <span class="toggle-label">Multi-strat</span>
                     <label class="toggle-switch">
@@ -413,15 +413,15 @@
                     <div class="form-row" style="margin-bottom:8px">
                         <div class="form-group">
                             <label>Capital ($)</label>
-                            <input type="number" id="bt-capital" value="100000" step="any">
+                            <input type="number" id="bt-capital" value="100000" step="any" aria-label="Starting capital">
                         </div>
                         <div class="form-group">
-                            <label>Pos Size (%)</label>
+                            <label for="bt-pos-size">Pos Size (%)</label>
                             <input type="number" id="bt-pos-size" value="10" min="1" max="100">
                         </div>
                     </div>
                     <div class="form-group">
-                        <label>Commission ($/trade)</label>
+                        <label for="bt-commission">Commission ($/trade)</label>
                         <input type="number" id="bt-commission" value="0" step="any" placeholder="0">
                     </div>
                 </div>
@@ -440,7 +440,7 @@
                     <div id="condition-list" class="cond-list"></div>
                     <div class="add-cond">
                         <div class="add-cond-row">
-                            <select id="cond-indicator">
+                            <select id="cond-indicator" aria-label="Condition indicator">
                                 <option value="rsi">RSI</option>
                                 <option value="price_vs_sma20">Price÷SMA20</option>
                                 <option value="price_vs_sma50">Price÷SMA50</option>
@@ -450,7 +450,7 @@
                                 <option value="price_change_5d">5d Return%</option>
                                 <option value="price_change_20d">20d Return%</option>
                             </select>
-                            <select id="cond-op">
+                            <select id="cond-op" aria-label="Condition operator">
                                 <option value="<">&lt;</option>
                                 <option value=">">&gt;</option>
                                 <option value="<=">&le;</option>
@@ -459,7 +459,7 @@
                             </select>
                         </div>
                         <div class="add-cond-row">
-                            <input type="number" id="cond-value" step="any" placeholder="Value">
+                            <input type="number" id="cond-value" step="any" placeholder="Value" aria-label="Condition value">
                             <button class="btn-add-cond" onclick="addCondition()">+ Add</button>
                         </div>
                     </div>
@@ -470,20 +470,20 @@
                     <div class="bt-panel-title">🛡️ Risk Management</div>
                     <div class="form-row" style="margin-bottom:8px">
                         <div class="form-group">
-                            <label>Stop Loss %</label>
+                            <label for="bt-stop">Stop Loss %</label>
                             <input type="number" id="bt-stop" value="5" step="any">
                         </div>
                         <div class="form-group">
-                            <label>Take Profit %</label>
+                            <label for="bt-profit">Take Profit %</label>
                             <input type="number" id="bt-profit" value="20" step="any">
                         </div>
                     </div>
                     <div class="form-group">
-                        <label>Trail Stop %</label>
+                        <label for="bt-trail">Trail Stop %</label>
                         <input type="number" id="bt-trail" value="0" step="any" placeholder="0 = off">
                     </div>
                     <div class="form-group">
-                        <label>Exit on opposite signal</label>
+                        <label for="bt-opposite-signal">Exit on opposite signal</label>
                         <select id="bt-opposite-signal">
                             <option value="true">Yes — flip position</option>
                             <option value="false" selected>No — hold through</option>
@@ -495,7 +495,7 @@
                 <div class="bt-panel">
                     <div class="bt-panel-title">🎲 Monte Carlo</div>
                     <div class="form-group">
-                        <label>Simulations</label>
+                        <label for="mc-count">Simulations</label>
                         <select id="mc-count">
                             <option value="100">100 runs</option>
                             <option value="500" selected>500 runs</option>
@@ -503,7 +503,7 @@
                         </select>
                     </div>
                     <div class="form-group">
-                        <label>Resample freq</label>
+                        <label for="mc-resample">Resample freq</label>
                         <select id="mc-resample">
                             <option value="day" selected>Daily</option>
                             <option value="trade">Per Trade</option>
@@ -540,14 +540,14 @@
                                 <span>📈 Equity Curve</span>
                                 <span id="equity-info" style="font-size:0.68rem;color:var(--text-muted)"></span>
                             </div>
-                            <canvas id="equity-canvas" class="chart-canvas" style="height:220px"></canvas>
+                            <canvas id="equity-canvas" class="chart-canvas" style="height:220px" role="img" aria-label="Equity curve"></canvas>
                         </div>
                         <div class="chart-panel">
                             <div class="chart-panel-header">
                                 <span>📉 Drawdown</span>
                                 <span id="dd-info" style="font-size:0.68rem;color:var(--text-muted)"></span>
                             </div>
-                            <canvas id="drawdown-canvas" class="chart-canvas" style="height:220px"></canvas>
+                            <canvas id="drawdown-canvas" class="chart-canvas" style="height:220px" role="img" aria-label="Drawdown chart"></canvas>
                         </div>
                     </div>
 
@@ -562,7 +562,7 @@
                                 <button class="ind-tab" onclick="setIndicatorChart('bb')">BB %B</button>
                             </div>
                         </div>
-                        <canvas id="price-canvas" class="chart-canvas" style="height:280px"></canvas>
+                        <canvas id="price-canvas" class="chart-canvas" style="height:280px" role="img" aria-label="Price chart"></canvas>
                     </div>
 
                     <!-- Monte Carlo + Trade log side by side -->
@@ -571,7 +571,7 @@
                             <div class="chart-panel-header">
                                 <span>🎲 Monte Carlo (End Equity Distribution)</span>
                             </div>
-                            <canvas id="mc-canvas" class="chart-canvas" style="height:180px"></canvas>
+                            <canvas id="mc-canvas" class="chart-canvas" style="height:180px" role="img" aria-label="Monte Carlo chart"></canvas>
                             <div class="mc-grid" id="mc-grid" style="padding:12px 14px"></div>
                         </div>
                         <div class="chart-panel">

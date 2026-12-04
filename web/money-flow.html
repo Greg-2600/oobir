@@ -3,7 +3,7 @@
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Money Flow - OOBIR</title>
+        <title>Money Flow — OOBIR</title>
         <link rel="stylesheet" href="styles.css">
         <link rel="icon" href="favicon.svg" type="image/svg+xml">
         <style>
@@ -93,18 +93,18 @@
         }
 
         .metric-value.positive {
-            color: #10b981;
+            color: #047857;
         }
 
         .metric-value.negative {
-            color: #ef4444;
+            color: #b91c1c;
         }
 
         .money-flow-badge {
             display: inline-flex;
             align-items: center;
             gap: 4px;
-            background: #10b981;
+            background: #047857;
             color: white;
             padding: 4px 8px;
             border-radius: 4px;
@@ -113,7 +113,7 @@
         }
 
         .money-flow-badge.out {
-            background: #ef4444;
+            background: #b91c1c;
         }
 
         .rank-badge {
@@ -172,7 +172,7 @@
             align-items: center;
             justify-content: center;
             height: 100px;
-            color: #9ca3af;
+            color: #4b5563;
             font-size: 0.85em;
         }
 
@@ -259,7 +259,7 @@
 
         .direction-tab.active.out {
             background: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%);
-            border-color: #ef4444;
+            border-color: #b91c1c;
             color: #991b1b;
         }
 
@@ -290,7 +290,7 @@
             </header>
 
             <div style="margin-top: 16px; margin-bottom: 12px;">
-                <h1>📈 Money Flow</h1>
+                <h1 class="page-title">📈 Money Flow</h1>
             </div>
 
             <div class="controls-bar">
@@ -482,7 +482,7 @@
             } catch (error) {
                 console.error('Error loading money flow data:', error);
                 container.innerHTML = `
-                    <div class="loading-state" style="color: #ef4444;">
+                    <div class="loading-state" style="color: #b91c1c;">
                         <p>❌ Failed to load money flow data</p>
                         <p style="font-size: 0.9em; color: #6b7280; margin-top: 10px;">${error.message}</p>
                     </div>

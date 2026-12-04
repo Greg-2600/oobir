@@ -67,8 +67,8 @@
         .leg-item .leg-info { flex: 1; }
         .leg-item .leg-strike { font-weight: 800; }
         .leg-item .leg-prem { color: #64748b; }
-        .leg-item button { background: none; border: none; cursor: pointer; color: #94a3b8; font-size: 0.9rem; padding: 2px 4px; }
-        .leg-item button:hover { color: #ef4444; }
+        .leg-item button { background: none; border: none; cursor: pointer; color: #4b5563; font-size: 0.9rem; padding: 2px 4px; }
+        .leg-item button:hover { color: #b91c1c; }
         .leg-item .leg-qty { display: flex; align-items: center; gap: 4px; }
         .leg-item .leg-qty button { background: #e8eef5; border-radius: 4px; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; }
         /* Spread controls */
@@ -89,7 +89,7 @@
         .breakeven-box .lbl { font-size: 0.7rem; color: #92400e; }
         /* Spacer for full width */
         .full-width { grid-column: 1 / -1; }
-        .loading-state { text-align: center; padding: 30px; color: #94a3b8; }
+        .loading-state { text-align: center; padding: 30px; color: #4b5563; }
         [data-theme="dark"] .opt-card, [data-theme="dark"] .greek-cell { background: #1e293b; border-color: #334155; }
         [data-theme="dark"] .opt-header h1 { color: #f1f5f9; }
         [data-theme="dark"] .chain-table th { background: #0f172a; }
@@ -117,13 +117,13 @@
     <div class="opt-page">
         <div class="opt-header">
             <div>
-                <h1>📊 Options Analysis</h1>
+                <h1 class="page-title">📊 Options Analysis</h1>
                 <p>Probability calculator, P&L diagrams, and spread builder</p>
             </div>
         </div>
 
         <div class="opt-lookup">
-            <input type="text" id="opt-ticker-input" placeholder="TICKER" value="AAPL">
+            <input type="text" id="opt-ticker-input" placeholder="TICKER" value="AAPL" aria-label="Ticker">
             <button class="btn-primary" onclick="loadOptionChain()">Load Options</button>
         </div>
 
@@ -134,19 +134,19 @@
                     <h3><span class="icon">🎯</span> Probability Calculator</h3>
                     <div class="opt-inputs">
                         <div class="fi">
-                            <label>Stock Price (S)</label>
+                            <label for="prob-s">Stock Price (S)</label>
                             <input type="number" id="prob-s" step="any" value="175">
                         </div>
                         <div class="fi">
-                            <label>Strike (K)</label>
+                            <label for="prob-k">Strike (K)</label>
                             <input type="number" id="prob-k" step="any" value="180">
                         </div>
                         <div class="fi">
-                            <label>Days to Exp (T)</label>
+                            <label for="prob-t">Days to Exp (T)</label>
                             <input type="number" id="prob-t" value="30" min="1">
                         </div>
                         <div class="fi">
-                            <label>Volatility (%)</label>
+                            <label for="prob-vol">Volatility (%)</label>
                             <input type="number" id="prob-vol" value="25" step="any">
                         </div>
                     </div>
@@ -169,30 +169,30 @@
                     <h3><span class="icon">📐</span> Greeks (Selected Strike)</h3>
                     <div class="opt-inputs">
                         <div class="fi">
-                            <label>Strike</label>
+                            <label for="greek-k">Strike</label>
                             <input type="number" id="greek-k" step="any">
                         </div>
                         <div class="fi">
-                            <label>Type</label>
+                            <label for="greek-type">Type</label>
                             <select id="greek-type">
                                 <option value="call">Call</option>
                                 <option value="put">Put</option>
                             </select>
                         </div>
                         <div class="fi">
-                            <label>Days to Exp</label>
+                            <label for="greek-t">Days to Exp</label>
                             <input type="number" id="greek-t" value="30" min="1">
                         </div>
                         <div class="fi">
-                            <label>Volatility (%)</label>
+                            <label for="greek-vol">Volatility (%)</label>
                             <input type="number" id="greek-vol" value="25" step="any">
                         </div>
                         <div class="fi">
-                            <label>Stock Price</label>
+                            <label for="greek-s">Stock Price</label>
                             <input type="number" id="greek-s" step="any" value="175">
                         </div>
                         <div class="fi">
-                            <label>Risk-Free Rate (%)</label>
+                            <label for="greek-r">Risk-Free Rate (%)</label>
                             <input type="number" id="greek-r" value="5" step="any">
                         </div>
                     </div>
@@ -211,7 +211,7 @@
                 <div class="opt-card">
                     <h3><span class="icon">📈</span> P&L at Expiration</h3>
                     <div class="pli-chart">
-                        <canvas id="pli-canvas"></canvas>
+                        <canvas id="pli-canvas" role="img" aria-label="Payoff diagram"></canvas>
                     </div>
                     <div class="pli-info">
                         <span id="pli-max-loss">Max Loss: —</span>
@@ -236,13 +236,13 @@
                     </div>
                     <div id="leg-list" class="leg-list"></div>
                     <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                        <select id="leg-type" style="flex:1;padding:8px;border:1.5px solid #dbe2ea;border-radius:8px;font-size:0.82rem;">
+                        <select id="leg-type" style="flex:1;padding:8px;border:1.5px solid #dbe2ea;border-radius:8px;font-size:0.82rem;" aria-label="Option type">
                             <option value="call">Call</option>
                             <option value="put">Put</option>
                         </select>
-                        <input type="number" id="leg-strike" placeholder="Strike" style="flex:1;padding:8px;border:1.5px solid #dbe2ea;border-radius:8px;font-size:0.82rem;" step="any">
-                        <input type="number" id="leg-premium" placeholder="Premium" style="flex:1;padding:8px;border:1.5px solid #dbe2ea;border-radius:8px;font-size:0.82rem;" step="any">
-                        <input type="number" id="leg-qty" value="1" min="1" style="flex:0.5;padding:8px;border:1.5px solid #dbe2ea;border-radius:8px;font-size:0.82rem;">
+                        <input type="number" id="leg-strike" placeholder="Strike" style="flex:1;padding:8px;border:1.5px solid #dbe2ea;border-radius:8px;font-size:0.82rem;" step="any" aria-label="Strike">
+                        <input type="number" id="leg-premium" placeholder="Premium" style="flex:1;padding:8px;border:1.5px solid #dbe2ea;border-radius:8px;font-size:0.82rem;" step="any" aria-label="Premium">
+                        <input type="number" id="leg-qty" value="1" min="1" style="flex:0.5;padding:8px;border:1.5px solid #dbe2ea;border-radius:8px;font-size:0.82rem;" aria-label="Quantity">
                         <button class="btn-primary" onclick="addLeg()" style="padding:8px 14px">+ Leg</button>
                     </div>
                 </div>
@@ -525,11 +525,11 @@
                     <span class="leg-prem"> × ${l.qty} contract${l.qty > 1 ? 's' : ''} @ $${l.premium.toFixed(2)}</span>
                 </div>
                 <div class="leg-qty">
-                    <button onclick="adjustLeg(${i}, -1)">−</button>
+                    <button type="button" aria-label="Decrease quantity" onclick="adjustLeg(${i}, -1)">−</button>
                     <span>${l.qty}</span>
-                    <button onclick="adjustLeg(${i}, 1)">+</button>
+                    <button type="button" aria-label="Increase quantity" onclick="adjustLeg(${i}, 1)">+</button>
                 </div>
-                <button onclick="removeLeg(${i})">✕</button>
+                <button type="button" aria-label="Remove leg" onclick="removeLeg(${i})">✕</button>
             </div>`).join('');
     }
 

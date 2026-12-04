@@ -3,7 +3,7 @@
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Sectors - OOBIR</title>
+        <title>Sectors — OOBIR</title>
         <link rel="stylesheet" href="styles.css">
         <link rel="icon" href="favicon.svg" type="image/svg+xml">
         <style>
@@ -38,11 +38,11 @@
         }
         .macro-stat-sub {
             font-size: 0.78rem;
-            color: #94a3b8;
+            color: #4b5563;
             margin-top: 2px;
         }
-        .macro-stat-value.up { color: #10b981; }
-        .macro-stat-value.down { color: #ef4444; }
+        .macro-stat-value.up { color: #047857; }
+        .macro-stat-value.down { color: #b91c1c; }
 
         .sector-section-title {
             font-size: 1.1rem;
@@ -91,7 +91,7 @@
         }
         .sector-ticker {
             font-size: 0.78rem;
-            color: #94a3b8;
+            color: #4b5563;
             font-weight: 600;
         }
         .sector-price {
@@ -104,8 +104,8 @@
             font-weight: 700;
             margin-top: 2px;
         }
-        .sector-change.up { color: #10b981; }
-        .sector-change.down { color: #ef4444; }
+        .sector-change.up { color: #047857; }
+        .sector-change.down { color: #b91c1c; }
         .sector-change.flat { color: #64748b; }
 
         .sector-chart {
@@ -141,7 +141,7 @@
         }
         .sector-metric-label {
             font-size: 0.65rem;
-            color: #94a3b8;
+            color: #4b5563;
             font-weight: 600;
             text-transform: uppercase;
         }
@@ -195,7 +195,7 @@
         .rotation-item.rank-last { border-color: #fca5a5; background: #fef2f2; }
         .rotation-rank {
             font-size: 0.65rem;
-            color: #94a3b8;
+            color: #4b5563;
             font-weight: 600;
         }
         .rotation-info { text-align: left; }
@@ -217,7 +217,7 @@
             font-size: 0.75rem;
         }
         .rotation-metric-label {
-            color: #94a3b8;
+            color: #4b5563;
             font-weight: 500;
         }
         .rotation-pct {
@@ -268,7 +268,7 @@
         }
         .holding-card:hover { border-color: #818cf8; }
         .holding-ticker { font-weight: 800; font-size: 0.9rem; color: #1f2937; }
-        .holding-weight { font-size: 0.78rem; color: #94a3b8; }
+        .holding-weight { font-size: 0.78rem; color: #4b5563; }
         .holding-change { font-size: 0.85rem; font-weight: 700; }
 
         .loading-state {
@@ -276,7 +276,7 @@
             align-items: center;
             justify-content: center;
             padding: 40px;
-            color: #94a3b8;
+            color: #4b5563;
         }
         .spinner {
             width: 20px;
@@ -291,7 +291,7 @@
 
         [data-theme="dark"] body { background: #0f172a; }
         [data-theme="dark"] .macro-stat-card { background: #1e293b; border-color: #334155; }
-        [data-theme="dark"] .macro-stat-label { color: #94a3b8; }
+        [data-theme="dark"] .macro-stat-label { color: #9aa0a6; }
         [data-theme="dark"] .macro-stat-value { color: #f1f5f9; }
         [data-theme="dark"] .sector-card { background: #1e293b; border-color: #334155; }
         [data-theme="dark"] .sector-name { color: #f1f5f9; }
@@ -320,7 +320,7 @@
 
             <div style="margin: 16px 0 10px 0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
                 <div>
-                    <h1>📊 Sector Analysis</h1>
+                    <h1 class="page-title">📊 Sector Analysis</h1>
                     <p class="hero-subtitle">Macro market insights across all S&P 500 sectors</p>
                 </div>
                 <a href="compare-sectors.html" class="btn-secondary" style="padding: 9px 18px; border-radius: 999px; font-size: 0.82rem; font-weight: 700; text-decoration: none; border: 1.5px solid #dbe2ea; color: #334155;">⚖️ Compare Sectors</a>
@@ -383,19 +383,19 @@
                 </div>
                 <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px;">
                     <div style="background:#f8fafc; border-radius:10px; padding:14px;">
-                        <div style="font-size:0.72rem; color:#94a3b8; font-weight:700; text-transform:uppercase;">1-Week</div>
+                        <div style="font-size:0.72rem; color:#4b5563; font-weight:700; text-transform:uppercase;">1-Week</div>
                         <div style="font-size:1.2rem; font-weight:900; margin-top:4px;" id="detail-1w">—</div>
                     </div>
                     <div style="background:#f8fafc; border-radius:10px; padding:14px;">
-                        <div style="font-size:0.72rem; color:#94a3b8; font-weight:700; text-transform:uppercase;">1-Month</div>
+                        <div style="font-size:0.72rem; color:#4b5563; font-weight:700; text-transform:uppercase;">1-Month</div>
                         <div style="font-size:1.2rem; font-weight:900; margin-top:4px;" id="detail-1m">—</div>
                     </div>
                     <div style="background:#f8fafc; border-radius:10px; padding:14px;">
-                        <div style="font-size:0.72rem; color:#94a3b8; font-weight:700; text-transform:uppercase;">3-Month</div>
+                        <div style="font-size:0.72rem; color:#4b5563; font-weight:700; text-transform:uppercase;">3-Month</div>
                         <div style="font-size:1.2rem; font-weight:900; margin-top:4px;" id="detail-3m">—</div>
                     </div>
                     <div style="background:#f8fafc; border-radius:10px; padding:14px;">
-                        <div style="font-size:0.72rem; color:#94a3b8; font-weight:700; text-transform:uppercase;">YTD</div>
+                        <div style="font-size:0.72rem; color:#4b5563; font-weight:700; text-transform:uppercase;">YTD</div>
                         <div style="font-size:1.2rem; font-weight:900; margin-top:4px;" id="detail-ytd">—</div>
                     </div>
                 </div>
