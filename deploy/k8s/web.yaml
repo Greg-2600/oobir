@@ -105,7 +105,7 @@ data:
     limit_req_zone $binary_remote_addr zone=oobir_api:10m rate=5r/s;
     limit_req_zone $binary_remote_addr zone=oobir_heavy:10m rate=1r/s;
     limit_req_status 429;
-  05-api-key.envsh: |
+  05-derive-proxy-key.envsh: |
     # Derive the single key nginx sends from the comma separated app key list.
     # This file is sourced by the nginx entrypoint, so it never prints the value.
     if [ -n "${OOBIR_API_KEYS:-}" ]; then
@@ -213,8 +213,8 @@ spec:
               subPath: 00-ratelimit.conf
               readOnly: true
             - name: nginx-config
-              mountPath: /docker-entrypoint.d/05-api-key.envsh
-              subPath: 05-api-key.envsh
+              mountPath: /docker-entrypoint.d/05-derive-proxy-key.envsh
+              subPath: 05-derive-proxy-key.envsh
               readOnly: true
       volumes:
         - name: web-root
@@ -228,8 +228,8 @@ spec:
                 path: default.conf.template
               - key: 00-ratelimit.conf
                 path: 00-ratelimit.conf
-              - key: 05-api-key.envsh
-                path: 05-api-key.envsh
+              - key: 05-derive-proxy-key.envsh
+                path: 05-derive-proxy-key.envsh
 ---
 apiVersion: v1
 kind: Service

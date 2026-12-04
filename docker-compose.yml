@@ -90,7 +90,7 @@ services:
       - ./web:/usr/share/nginx/html
       - ./web/nginx.conf:/etc/nginx/templates/default.conf.template:ro
       - ./web/00-ratelimit.conf:/etc/nginx/conf.d/00-ratelimit.conf:ro
-      - ./web/05-api-key.envsh:/docker-entrypoint.d/05-api-key.envsh:ro
+      - ./web/05-derive-proxy-key.envsh:/docker-entrypoint.d/05-derive-proxy-key.envsh:ro
     ports:
       - "2009:80"
     restart: unless-stopped

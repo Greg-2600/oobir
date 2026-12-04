@@ -355,7 +355,7 @@ can be matched to a server-side log line.
 | PostgreSQL data | Named volume `postgres_data` mounted at `/var/lib/postgresql/data` | Persists database contents. |
 | Database init scripts | Bind mount `./db/init` at `/docker-entrypoint-initdb.d` | Run by the Postgres image on first initialization. |
 | Web assets | Bind mount `./web` at `/usr/share/nginx/html` | Served by Nginx. |
-| Nginx configuration | Bind mount `./web/nginx.conf` at `/etc/nginx/templates/default.conf.template`, `./web/00-ratelimit.conf` at `/etc/nginx/conf.d/00-ratelimit.conf`, and `./web/05-api-key.envsh` at `/docker-entrypoint.d/05-api-key.envsh` (read only) | Template rendering, API key injection, rate limits, proxy and cache header rules. |
+| Nginx configuration | Bind mount `./web/nginx.conf` at `/etc/nginx/templates/default.conf.template`, `./web/00-ratelimit.conf` at `/etc/nginx/conf.d/00-ratelimit.conf`, and `./web/05-derive-proxy-key.envsh` at `/docker-entrypoint.d/05-derive-proxy-key.envsh` (read only) | Template rendering, API key injection, rate limits, proxy and cache header rules. |
 
 Because the SQLite cache, ML artifacts, and historical data are not named
 volumes, they do not survive container removal unless you add a bind mount or

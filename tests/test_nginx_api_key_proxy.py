@@ -15,7 +15,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = REPO_ROOT / "web"
 TEMPLATE = WEB_DIR / "nginx.conf"
 RATE_LIMIT = WEB_DIR / "00-ratelimit.conf"
-ENTRYPOINT = WEB_DIR / "05-api-key.envsh"
+ENTRYPOINT = WEB_DIR / "05-derive-proxy-key.envsh"
 K8S_WEB = REPO_ROOT / "deploy" / "k8s" / "web.yaml"
 COMPOSE = REPO_ROOT / "docker-compose.yml"
 
@@ -64,9 +64,7 @@ class TestNginxTemplates(unittest.TestCase):
 
     def _templates(self):
         k8s_text = _read(K8S_WEB)
-        k8s_template = _extract_configmap_entry(
-            k8s_text, "default.conf.template"
-        )
+        k8s_template = _extract_configmap_entry(k8s_text, "default.conf.template")
         self.assertIsNotNone(k8s_template, "Kubernetes template is missing")
         return {
             "compose": _read(TEMPLATE),
@@ -78,9 +76,7 @@ class TestNginxTemplates(unittest.TestCase):
             with self.subTest(source=name):
                 self.assertIn("${OOBIR_API_KEY}", template)
                 rendered = _render_with_dummy_key(template)
-                self.assertIn(
-                    f"proxy_set_header X-API-Key {DUMMY_KEY};", rendered
-                )
+                self.assertIn(f"proxy_set_header X-API-Key {DUMMY_KEY};", rendered)
                 self.assertNotIn("${OOBIR_API_KEY}", rendered)
                 self.assertIn("$host", rendered)
                 self.assertIn("$remote_addr", rendered)
@@ -101,12 +97,8 @@ class TestNginxTemplates(unittest.TestCase):
         for name, template in self._templates().items():
             with self.subTest(source=name):
                 rendered = _render_with_dummy_key(template)
-                self.assertIn(
-                    "limit_req zone=oobir_api burst=10 nodelay;", rendered
-                )
-                self.assertIn(
-                    "limit_req zone=oobir_heavy burst=3 nodelay;", rendered
-                )
+                self.assertIn("limit_req zone=oobir_api burst=10 nodelay;", rendered)
+                self.assertIn("limit_req zone=oobir_heavy burst=3 nodelay;", rendered)
                 self.assertIn(
                     "location ~ ^/api/(ml/|predict/|price-history/|"
                     "option-chain/|export/price-history/)",
@@ -119,9 +111,7 @@ class TestNginxTemplates(unittest.TestCase):
                 rendered = _render_with_dummy_key(template)
                 for route in ("/docs", "/openapi.json", "/redoc"):
                     match = re.search(
-                        r"location\s+"
-                        + re.escape(route)
-                        + r"\s*\{(.*?)\n\s*\}",
+                        r"location\s+" + re.escape(route) + r"\s*\{(.*?)\n\s*\}",
                         rendered,
                         re.DOTALL,
                     )
@@ -203,32 +193,28 @@ class TestKubernetesAndComposeWiring(unittest.TestCase):
         text = _read(K8S_WEB)
         self.assertIn("default.conf.template: |", text)
         self.assertIn("00-ratelimit.conf: |", text)
-        self.assertIn("05-api-key.envsh: |", text)
+        self.assertIn("05-derive-proxy-key.envsh: |", text)
         self.assertIn("key: OOBIR_API_KEYS", text)
         self.assertIn("NGINX_ENVSUBST_FILTER", text)
         self.assertIn('value: "^OOBIR_API_KEY$"', text)
-        self.assertIn(
-            "/etc/nginx/templates/default.conf.template", text
-        )
+        self.assertIn("/etc/nginx/templates/default.conf.template", text)
         self.assertIn("/etc/nginx/conf.d/00-ratelimit.conf", text)
-        self.assertIn("/docker-entrypoint.d/05-api-key.envsh", text)
+        self.assertIn("/docker-entrypoint.d/05-derive-proxy-key.envsh", text)
         self.assertNotIn("mountPath: /etc/nginx/conf.d/default.conf", text)
 
     def test_compose_uses_secret_template_and_filter(self):
         text = _read(COMPOSE)
         self.assertIn(
-            "./web/nginx.conf:/etc/nginx/templates/"
-            "default.conf.template:ro",
+            "./web/nginx.conf:/etc/nginx/templates/default.conf.template:ro",
             text,
         )
         self.assertIn(
-            "./web/00-ratelimit.conf:"
-            "/etc/nginx/conf.d/00-ratelimit.conf:ro",
+            "./web/00-ratelimit.conf:/etc/nginx/conf.d/00-ratelimit.conf:ro",
             text,
         )
         self.assertIn(
-            "./web/05-api-key.envsh:"
-            "/docker-entrypoint.d/05-api-key.envsh:ro",
+            "./web/05-derive-proxy-key.envsh:"
+            "/docker-entrypoint.d/05-derive-proxy-key.envsh:ro",
             text,
         )
         self.assertIn(
