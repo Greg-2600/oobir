@@ -2,8 +2,12 @@
 
 import os
 import sys
+import tempfile
 import unittest
+from contextlib import redirect_stdout
 from datetime import datetime
+from io import StringIO
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -37,6 +41,25 @@ class TestRunSync(unittest.TestCase):
             run.call_args.kwargs["cwd"], os.path.dirname(scheduler.SCRIPT_DIR)
         )
         self.assertFalse(run.call_args.kwargs["check"])
+
+
+class TestRunSyncSubprocess(unittest.TestCase):
+    def test_propagates_real_child_exit_codes_without_network(self):
+        for exit_code in (0, 7):
+            with (
+                self.subTest(exit_code=exit_code),
+                tempfile.TemporaryDirectory() as temp_dir,
+            ):
+                script = Path(temp_dir) / "child.py"
+                script.write_text(f"raise SystemExit({exit_code})\n", encoding="utf-8")
+                with (
+                    patch.object(scheduler, "SYNC_SCRIPT", str(script)),
+                    patch.object(
+                        scheduler, "SCRIPT_DIR", str(Path(temp_dir) / "scripts")
+                    ),
+                    redirect_stdout(StringIO()),
+                ):
+                    self.assertEqual(scheduler.run_sync(), exit_code)
 
 
 class TestNextRunTime(unittest.TestCase):
