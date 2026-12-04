@@ -15,7 +15,7 @@
             --red: #f85149; --red-dim: #2a1214; --yellow: #d29922; --yellow-dim: #2a200a;
         }
         * { box-sizing: border-box; margin: 0; padding: 0; }
-        html, body { height: 100%; overflow: hidden; }
+        html, body { height: 100%; }
         body {
             background: var(--bg-primary);
             color: var(--text-primary);
@@ -48,33 +48,6 @@
         .db-topbar .theme-toggle { background: none; border: 1px solid var(--border); color: var(--text-secondary); border-radius: 4px; padding: 2px 7px; cursor: pointer; font-size: 0.8rem; }
         .db-topbar .refresh-btn { background: var(--accent-dim); border: 1px solid var(--accent); color: var(--accent); border-radius: 4px; padding: 2px 8px; cursor: pointer; font-size: 0.72rem; font-weight: 700; }
         .db-topbar .refresh-btn:hover { background: var(--accent); color: white; }
-
-        /* ── Nav (compact, ~32px) ── */
-        .app-nav {
-            background: var(--bg-secondary);
-            border-bottom: 1px solid var(--border);
-            display: flex;
-            flex-wrap: nowrap;
-            overflow-x: auto;
-            gap: 0;
-            padding: 0 12px;
-            height: 30px;
-            flex-shrink: 0;
-            scrollbar-width: none;
-        }
-        .app-nav::-webkit-scrollbar { display: none; }
-        .app-nav a {
-            color: var(--text-muted);
-            text-decoration: none;
-            font-size: 0.68rem;
-            padding: 0 7px;
-            border-radius: 3px;
-            white-space: nowrap;
-            line-height: 30px;
-            transition: all 0.15s;
-        }
-        .app-nav a:hover { color: var(--text-primary); background: var(--bg-card); }
-        .app-nav a.active { color: var(--accent); font-weight: 600; }
 
         /* ── Main content area (fills remaining height) ── */
         .db-content {
@@ -301,6 +274,41 @@
         /* Scrollbar hide globally */
         ::-webkit-scrollbar { width: 4px; height: 4px; }
         ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+        @media (min-width: 769px) {
+            html, body { overflow: hidden; }
+        }
+
+        @media (max-width: 768px) {
+            html, body { height: auto; overflow-x: hidden; overflow-y: auto; }
+            body { height: auto; min-height: 100vh; }
+            .db-topbar .app-header-content {
+                height: auto;
+                min-height: 44px;
+                flex-wrap: wrap;
+                padding: 6px 12px;
+            }
+            .db-topbar .meta { margin-left: 0; }
+            .db-content { overflow: visible; min-height: 0; padding: 8px; }
+            .snapshot-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .db-row.half,
+            .db-row.third,
+            .db-row.three,
+            .db-row.macro-sector,
+            .db-row.two-left,
+            .db-row.two-right {
+                grid-template-columns: minmax(0, 1fr);
+                min-height: 0;
+            }
+            .sector-hm { grid-template-columns: minmax(0, 1fr); }
+            .db-card-body { overflow: auto; }
+            .movers-table .company { max-width: none; white-space: normal; }
+        }
+
+        @media (max-width: 480px) {
+            .snapshot-bar { grid-template-columns: minmax(0, 1fr); }
+            .db-topbar .app-header-left { flex-wrap: wrap; }
+        }
     </style>
 </head>
 <body>
@@ -318,32 +326,7 @@
     </header>
 
     <!-- Nav -->
-    <nav class="app-nav" aria-label="Primary navigation">
-        <a href="search.html">Search</a>
-        <a href="index.html">Stock Screen</a>
-        <a href="screener.html">Fundamentals</a>
-        <a href="markets.html">Markets</a>
-        <a href="sectors.html">Sectors</a>
-        <a href="stocks.html">AI Picks</a>
-        <a href="predictions.html">AI Predictions</a>
-        <a href="money-flow.html">Money Flow</a>
-        <a href="dividends.html">Dividends</a>
-        <a href="crypto.html">Crypto</a>
-        <a href="metals.html">Metals</a>
-        <a href="commodities.html">Commodities</a>
-        <a href="portfolio.html">Portfolio</a>
-        <a href="watchlist.html">Watchlist</a>
-        <a href="options.html">Options</a>
-        <a href="backtest.html">Backtest</a>
-        <a href="correlations.html">Correlations</a>
-        <a href="compare-sectors.html">Compare</a>
-        <a href="news-timeline.html">News</a>
-        <a href="calendar.html">Calendar</a>
-        <a href="optimizer.html">Optimizer</a>
-        <a href="correlation-matrix.html">Corr Matrix</a>
-        <a href="volatility.html">Volatility</a>
-        <a href="dashboard.html" class="active">Briefing</a>
-    </nav>
+    <nav class="app-nav" data-nav aria-label="Primary navigation"></nav>
 
     <!-- Main content -->
     <div class="db-content">
@@ -859,5 +842,6 @@
         applyTheme(getPreferredTheme());
     })();
     </script>
+    <script src="nav.js"></script>
 </body>
 </html>

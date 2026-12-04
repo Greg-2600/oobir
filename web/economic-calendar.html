@@ -25,10 +25,6 @@
         .ec-topbar .theme-toggle { background: none; border: 1px solid var(--border); color: var(--text-secondary); border-radius: 6px; padding: 5px 10px; cursor: pointer; font-size: 0.9rem; }
         .ec-topbar .theme-toggle:hover { color: var(--text-primary); border-color: var(--text-secondary); }
 
-        .app-nav { background: var(--bg-secondary); border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 24px; position: sticky; top: 56px; z-index: 199; }
-        .app-nav a { color: var(--text-secondary); text-decoration: none; font-size: 0.82rem; padding: 4px 8px; border-radius: 4px; transition: all 0.15s; }
-        .app-nav a:hover { color: var(--text-primary); background: var(--bg-card); }
-        .app-nav a.active { color: var(--accent); font-weight: 600; }
 
         .ec-content { padding: 28px 24px; }
 
@@ -99,32 +95,7 @@
             <h1>📅 Economic Calendar</h1>
             <button id="theme-toggle" class="theme-toggle">🌙</button>
         </div>
-        <nav class="app-nav" aria-label="Primary navigation">
-            <a href="search.html">Search</a>
-            <a href="index.html">Stock Screen</a>
-            <a href="screener.html">Fundamentals</a>
-            <a href="markets.html">Markets</a>
-            <a href="sectors.html">Sectors</a>
-            <a href="stocks.html">AI Picks</a>
-            <a href="predictions.html">AI Predictions</a>
-            <a href="money-flow.html">Money Flow</a>
-            <a href="dividends.html">Dividends</a>
-            <a href="crypto.html">Crypto</a>
-            <a href="metals.html">Metals</a>
-            <a href="commodities.html">Commodities</a>
-            <a href="portfolio.html">Portfolio</a>
-            <a href="watchlist.html">Watchlist</a>
-            <a href="options.html">Options</a>
-            <a href="backtest.html">Backtest</a>
-            <a href="correlations.html">Correlations</a>
-            <a href="compare-sectors.html">Compare</a>
-            <a href="news-timeline.html">News</a>
-            <a href="calendar.html" class="active">Calendar</a>
-            <a href="optimizer.html">Optimizer</a>
-            <a href="correlation-matrix.html">Corr Matrix</a>
-            <a href="volatility.html">Volatility</a>
-            <a href="dashboard.html">Briefing</a>
-        </nav>
+        <nav class="app-nav" data-nav aria-label="Primary navigation"></nav>
 
         <div class="ec-content">
             <!-- Macro Events -->
@@ -341,5 +312,6 @@
         applyTheme(getPreferredTheme());
     })();
     </script>
+    <script src="nav.js"></script>
 </body>
 </html>
