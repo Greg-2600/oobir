@@ -10,7 +10,7 @@ been published by this change.
 The stack mirrors the Docker Compose services without Ollama:
 
 - `postgres`: `timescale/timescaledb:latest-pg16`, ClusterIP only, PVC-backed.
-- `app`: `ghcr.io/greg-2600/oobir:main`, the FastAPI API on port `2009`.
+- `app`: `ghcr.io/greg-2600/oobir@sha256:1d9a2560171f86270fafc8503880c00f9bc8494bc4600983810bcd26ce707ce4`, the FastAPI API on port `2009`.
 - `daily-sync`: the same image with `python scripts/daily_sync_scheduler.py`.
 - `web`: `nginx:alpine` serving the static UI and proxying `/api` to the app.
 - `oobir-postgres-backup`: a CronJob that writes `pg_dump` files to a PVC.
@@ -97,7 +97,7 @@ The requests and limits leave room for the k3s control plane on a 4 GB server.
 
 | Workload | CPU request | CPU limit | Memory request | Memory limit |
 | -------- | ----------- | --------- | -------------- | ------------ |
-| postgres | `100m` | `500m` | `256Mi` | `512Mi` |
+| postgres | `100m` | `500m` | `512Mi` | `1Gi` |
 | app | `100m` | `500m` | `256Mi` | `768Mi` |
 | daily-sync | `50m` | `250m` | `64Mi` | `512Mi` |
 | web | `25m` | `100m` | `16Mi` | `64Mi` |
@@ -159,7 +159,7 @@ can complete the ACME challenge.
 Do not apply these manifests until the operator approves the PR and the DNS and
 image prerequisites are confirmed. When approved:
 
-1. Confirm the `ghcr.io/greg-2600/oobir:main` image exists and is pullable by
+1. Confirm the pinned `ghcr.io/greg-2600/oobir@sha256:1d9a2560171f86270fafc8503880c00f9bc8494bc4600983810bcd26ce707ce4` image exists and is pullable by
    the cluster. This PR does not build or publish images.
 2. Create the namespace and `oobir-secrets` Secret as described above.
 3. Apply the manifests with kustomize.
