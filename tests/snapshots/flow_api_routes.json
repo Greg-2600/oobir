@@ -1,0 +1,396 @@
+[
+  {
+    "path": "/openapi.json",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "openapi"
+  },
+  {
+    "path": "/docs",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "swagger_ui_html"
+  },
+  {
+    "path": "/docs/oauth2-redirect",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "swagger_ui_redirect"
+  },
+  {
+    "path": "/redoc",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "redoc_html"
+  },
+  {
+    "path": "/api/health",
+    "methods": [
+      "GET"
+    ],
+    "name": "health_endpoint"
+  },
+  {
+    "path": "/api/cache-info",
+    "methods": [
+      "GET"
+    ],
+    "name": "cache_info"
+  },
+  {
+    "path": "/api/cache-flush",
+    "methods": [
+      "POST"
+    ],
+    "name": "flush_cache"
+  },
+  {
+    "path": "/",
+    "methods": [
+      "GET"
+    ],
+    "name": "root"
+  },
+  {
+    "path": "/health",
+    "methods": [
+      "GET"
+    ],
+    "name": "health_check"
+  },
+  {
+    "path": "/health/ollama",
+    "methods": [
+      "GET"
+    ],
+    "name": "health_check_ollama"
+  },
+  {
+    "path": "/health/deps",
+    "methods": [
+      "GET"
+    ],
+    "name": "health_check_deps"
+  },
+  {
+    "path": "/metrics",
+    "methods": [
+      "GET"
+    ],
+    "name": "metrics_endpoint"
+  },
+  {
+    "path": "/api/fundamentals/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_fundamentals"
+  },
+  {
+    "path": "/api/ml/options",
+    "methods": [
+      "GET"
+    ],
+    "name": "ml_options"
+  },
+  {
+    "path": "/api/predict/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "predict_symbol"
+  },
+  {
+    "path": "/api/predict/{symbol}/backtest",
+    "methods": [
+      "GET"
+    ],
+    "name": "predict_backtest"
+  },
+  {
+    "path": "/api/predict/{symbol}/explore",
+    "methods": [
+      "GET"
+    ],
+    "name": "predict_explore"
+  },
+  {
+    "path": "/api/predict/{symbol}/features",
+    "methods": [
+      "GET"
+    ],
+    "name": "predict_features"
+  },
+  {
+    "path": "/api/price-history/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_price_history"
+  },
+  {
+    "path": "/api/analyst-targets/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_analyst_targets"
+  },
+  {
+    "path": "/api/calendar/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_calendar"
+  },
+  {
+    "path": "/api/balance-sheet/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_balance_sheet"
+  },
+  {
+    "path": "/api/income-stmt/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_income_stmt"
+  },
+  {
+    "path": "/api/news/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_news"
+  },
+  {
+    "path": "/api/option-chain/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_option_chain"
+  },
+  {
+    "path": "/api/recommendations/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_recommendations"
+  },
+  {
+    "path": "/api/institutional-holders/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_institutional_holders"
+  },
+  {
+    "path": "/api/insider-transactions/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_insider_transactions"
+  },
+  {
+    "path": "/api/analyst-upgrades/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_analyst_upgrades"
+  },
+  {
+    "path": "/api/related-stocks/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_related_stocks"
+  },
+  {
+    "path": "/api/stock-snapshot/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_stock_snapshot"
+  },
+  {
+    "path": "/api/screen-undervalued",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_screen_undervalued_large_caps"
+  },
+  {
+    "path": "/api/screener/money-flow",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_money_flow_screener"
+  },
+  {
+    "path": "/api/cache/stats",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_cache_stats"
+  },
+  {
+    "path": "/api/cache/{symbol}",
+    "methods": [
+      "DELETE"
+    ],
+    "name": "clear_symbol_cache"
+  },
+  {
+    "path": "/api/cache/expired",
+    "methods": [
+      "DELETE"
+    ],
+    "name": "clear_expired_cache"
+  },
+  {
+    "path": "/api/ai/fundamental-analysis/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_ai_fundamental_analysis"
+  },
+  {
+    "path": "/api/ai/balance-sheet-analysis/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_ai_balance_sheet_analysis"
+  },
+  {
+    "path": "/api/ai/income-stmt-analysis/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_ai_quarterly_income_stm_analysis"
+  },
+  {
+    "path": "/api/ai/technical-analysis/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_ai_technical_analysis"
+  },
+  {
+    "path": "/api/ai/action-recommendation/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_ai_action_recommendation"
+  },
+  {
+    "path": "/api/ai/action-recommendation-sentence/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_ai_action_recommendation_sentence"
+  },
+  {
+    "path": "/api/ai/action-recommendation-word/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_ai_action_recommendation_single_word"
+  },
+  {
+    "path": "/api/ai/news-sentiment/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_ai_news_sentiment"
+  },
+  {
+    "path": "/api/ai/full-report/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_ai_full_report"
+  },
+  {
+    "path": "/api/trading-strategy/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_trading_strategy"
+  },
+  {
+    "path": "/api/decision-engine/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_decision_engine"
+  },
+  {
+    "path": "/api/fundamentals-db",
+    "methods": [
+      "GET"
+    ],
+    "name": "list_fundamentals_db"
+  },
+  {
+    "path": "/api/fundamentals-db/sectors",
+    "methods": [
+      "GET"
+    ],
+    "name": "list_sectors"
+  },
+  {
+    "path": "/api/fundamentals-db/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_fundamentals_db"
+  },
+  {
+    "path": "/api/db/stats",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_db_stats"
+  },
+  {
+    "path": "/api/batch/fundamentals",
+    "methods": [
+      "POST"
+    ],
+    "name": "get_batch_fundamentals"
+  },
+  {
+    "path": "/api/batch/price-history",
+    "methods": [
+      "POST"
+    ],
+    "name": "get_batch_price_history"
+  },
+  {
+    "path": "/api/export/fundamentals/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "export_fundamentals"
+  },
+  {
+    "path": "/api/export/price-history/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "export_price_history"
+  },
+  {
+    "path": "/ws/prices/{symbol}",
+    "methods": [],
+    "name": "price_websocket"
+  }
+]
