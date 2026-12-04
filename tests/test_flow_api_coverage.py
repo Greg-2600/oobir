@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import flow_api
+from routers import cache as cache_routes
 
 
 @pytest.fixture(autouse=True)
@@ -677,13 +678,13 @@ class TestCacheEndpointBranches(unittest.TestCase):
     @patch("db.clear_expired_cache")
     def test_clear_expired_cache_success(self, mock_clear):
         mock_clear.return_value = 3
-        response = flow_api.clear_expired_cache()
+        response = cache_routes.clear_expired_cache()
         self.assertEqual(response.status_code, 200)
 
     @patch("db.clear_expired_cache", side_effect=RuntimeError("boom"))
     def test_clear_expired_cache_error(self, _mock_clear):
         with self.assertRaises(flow_api.HTTPException) as ctx:
-            flow_api.clear_expired_cache()
+            cache_routes.clear_expired_cache()
         self.assertEqual(ctx.exception.status_code, 500)
 
 
