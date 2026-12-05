@@ -1,9 +1,12 @@
 """Offline unit tests for scripts/ml_retrain_scheduler.py."""
 
 import os
+import runpy
 import sys
 import unittest
+from contextlib import redirect_stdout
 from datetime import datetime
+from io import StringIO
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -106,6 +109,24 @@ class TestMain(unittest.TestCase):
         ):
             scheduler.main([])
         run_retrain.assert_not_called()
+
+
+class TestModuleEntrypoint(unittest.TestCase):
+    def test_running_as_script_exits_with_retrain_code(self):
+        argv = ["ml_retrain_scheduler.py", "--once"]
+        with (
+            patch.object(sys, "argv", argv),
+            patch(
+                "subprocess.run",
+                return_value=SimpleNamespace(returncode=5),
+            ) as run,
+            redirect_stdout(StringIO()),
+            self.assertRaises(SystemExit) as raised,
+        ):
+            runpy.run_path(str(scheduler.__file__), run_name="__main__")
+
+        self.assertEqual(raised.exception.code, 5)
+        self.assertEqual(run.call_args.args[0], [sys.executable, "-m", "ml", "train"])
 
 
 if __name__ == "__main__":
