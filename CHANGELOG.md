@@ -40,6 +40,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - Web navigation is shared through `web/nav.js` and the layout is mobile
   friendly (#136).
 - Web pages were reviewed for contrast, tap targets, and headings (#148).
+- The `ml` package imports its submodules lazily, so the API no longer loads
+  scikit-learn at startup when no ML route is used.
 
 ### Fixed
 
