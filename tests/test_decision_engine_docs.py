@@ -16,6 +16,7 @@ import flow_api
 ROOT = Path(__file__).resolve().parent.parent
 README = (ROOT / "README.md").read_text(encoding="utf-8")
 FLOW_API = (ROOT / "flow_api.py").read_text(encoding="utf-8")
+STRATEGY_ROUTER = (ROOT / "routers" / "strategy.py").read_text(encoding="utf-8")
 
 
 def _readme_api_endpoints():
@@ -28,7 +29,8 @@ class TestDecisionEngineDocs(unittest.TestCase):
     """Keep the README contract for /api/decision-engine aligned with the app."""
 
     def test_route_is_registered_and_documented(self):
-        self.assertIn('@app.get("/api/decision-engine/{symbol}")', FLOW_API)
+        self.assertIn('@router.get("/api/decision-engine/{symbol}")', STRATEGY_ROUTER)
+        self.assertIn("strategy_router", FLOW_API)
         self.assertIn("`GET /api/decision-engine/{symbol}`", _readme_api_endpoints())
 
     def test_documented_portfolio_parameter_matches_the_parser(self):

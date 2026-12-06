@@ -98,3 +98,22 @@ def test_system_routes_are_served_from_the_system_router():
         "/health/deps",
     ]
     assert {route.endpoint.__module__ for route in system_routes} == {"routers.system"}
+
+
+def test_trading_and_decision_routes_are_served_from_the_strategy_router():
+    strategy_paths = {
+        "/api/trading-strategy/{symbol}",
+        "/api/decision-engine/{symbol}",
+    }
+    strategy_routes = [
+        route
+        for route in _iter_registered_routes(flow_api.app.routes)
+        if getattr(route, "path", None) in strategy_paths
+    ]
+    assert [route.path for route in strategy_routes] == [
+        "/api/trading-strategy/{symbol}",
+        "/api/decision-engine/{symbol}",
+    ]
+    assert {route.endpoint.__module__ for route in strategy_routes} == {
+        "routers.strategy"
+    }
