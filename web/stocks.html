@@ -478,91 +478,23 @@
             return card;
         }
 
-        // Load featured tickers from configuration/API with a safe fallback
-        async function getFeaturedTickers() {
-            const fallbackTickers = [];
-
-            try {
-                const response = await fetch(`${API_BASE_URL}/api/featured-tickers`);
-                if (!response.ok) {
-                    return fallbackTickers;
-                }
-
-                const data = await response.json();
-                let tickers = [];
-
-                if (Array.isArray(data)) {
-                    tickers = data;
-                } else if (data.tickers && Array.isArray(data.tickers)) {
-                    tickers = data.tickers;
-                } else if (data.data && Array.isArray(data.data)) {
-                    tickers = data.data;
-                } else if (typeof data === 'object' && data !== null) {
-                    tickers = Object.keys(data);
-                }
-
-                const normalizedTickers = Array.from(new Set(
-                    (tickers || []).map(item => {
-                        if (typeof item === 'string') return item.toUpperCase();
-                        if (item.ticker) return item.ticker.toUpperCase();
-                        if (item.symbol) return item.symbol.toUpperCase();
-                        return null;
-                    }).filter(Boolean)
-                ));
-
-                return normalizedTickers;
-            } catch (error) {
-                console.error('Failed to load featured tickers from API.', error);
-                return fallbackTickers;
-            }
-        }
-
         // Load all stocks
         async function loadAllStocks() {
             const container = document.getElementById('stocks-container');
             
             try {
-                const featuredTickers = await getFeaturedTickers();
-                
                 // Create grid
                 container.innerHTML = '<div class="stocks-grid" id="stocks-grid"></div>';
                 const grid = document.getElementById('stocks-grid');
 
-                // Load priority tickers first, if the API provides any
-                if (featuredTickers && featuredTickers.length > 0) {
-                    console.log('Loading priority stocks...');
-                    for (const ticker of featuredTickers) {
-                        const data = await loadStockData(ticker);
-                        const card = createStockCard(ticker, data);
-                        grid.appendChild(card);
-                    }
-                }
-
-                // Fetch screener results for additional stocks
-                const [undervaluedResponse, growthResponse] = await Promise.all([
-                    fetch(`${API_BASE_URL}/api/screen-undervalued`),
-                    fetch(`${API_BASE_URL}/api/screen-undervalued-growth`)
-                ]);
+                // Fetch screener results from the route the web proxy serves
+                const undervaluedResponse = await fetch(`${API_BASE_URL}/api/screen-undervalued`);
                 
                 let stocks = [];
                 
                 // Process undervalued stocks
                 if (undervaluedResponse.ok) {
                     const data = await undervaluedResponse.json();
-                    if (Array.isArray(data)) {
-                        stocks.push(...data);
-                    } else if (data.stocks && Array.isArray(data.stocks)) {
-                        stocks.push(...data.stocks);
-                    } else if (data.data && Array.isArray(data.data)) {
-                        stocks.push(...data.data);
-                    } else if (typeof data === 'object' && data !== null) {
-                        stocks.push(...Object.keys(data).slice(0, 10));
-                    }
-                }
-                
-                // Process growth stocks
-                if (growthResponse.ok) {
-                    const data = await growthResponse.json();
                     if (Array.isArray(data)) {
                         stocks.push(...data);
                     } else if (data.stocks && Array.isArray(data.stocks)) {
@@ -585,9 +517,6 @@
                             return null;
                         }).filter(Boolean)
                     ));
-                    
-                    // Remove any featured tickers from dynamic list to avoid duplicates
-                    dynamicTickers = dynamicTickers.filter(t => !featuredTickers.includes(t));
                 }
 
                 // Load dynamic stocks

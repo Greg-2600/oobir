@@ -912,6 +912,20 @@ def _normalize_batch_symbols(symbols: list[str]) -> list[str]:
     return normalized
 
 
+def _batch_fundamentals_response(symbols: list[str]) -> JSONResponse:
+    """Build a fundamentals payload for a validated batch of ticker symbols."""
+    symbols = _normalize_batch_symbols(symbols)
+    results = {}
+    for symbol in symbols:
+        try:
+            results[symbol] = get_fundamentals_payload(symbol)
+        except Exception as exc:  # pylint: disable=broad-except
+            logger.error("Batch fundamentals failed for %s: %s", symbol, exc)
+            message = api_errors.client_message(exc)
+            results[symbol] = {"error": message, "detail": message}
+    return JSONResponse(content=results)
+
+
 def _parse_portfolio_tickers(portfolio: str, symbol: str) -> list[str]:
     """Parse comma-separated portfolio tickers and exclude current symbol."""
     api_errors.require_symbol_list(portfolio)
@@ -2169,16 +2183,25 @@ def get_batch_fundamentals(request: Request, symbols: list[str]):
     Returns:
         Dict mapping each symbol to its fundamentals payload
     """
-    symbols = _normalize_batch_symbols(symbols)
-    results = {}
-    for symbol in symbols:
-        try:
-            results[symbol] = get_fundamentals_payload(symbol)
-        except Exception as exc:
-            logger.error("Batch fundamentals failed for %s: %s", symbol, exc)
-            message = api_errors.client_message(exc)
-            results[symbol] = {"error": message, "detail": message}
-    return JSONResponse(content=results)
+    return _batch_fundamentals_response(symbols)
+
+
+@limiter.limit("10/minute")
+@app.get("/api/batch/fundamentals")
+def get_batch_fundamentals_query(request: Request, symbols: str = Query(...)):
+    """
+    Get fundamentals for multiple tickers through the read-only web proxy.
+
+    Query parameter: comma-separated ticker symbols, e.g.
+    ``?symbols=AAPL,GOOGL,MSFT``. Up to 500 symbols per request; each must
+    match a US ticker pattern. This mirrors the POST route for browser callers,
+    because the web proxy forwards only GET and HEAD requests.
+
+    Returns:
+        Dict mapping each symbol to its fundamentals payload
+    """
+    requested = [symbol for symbol in symbols.split(",") if symbol.strip()]
+    return _batch_fundamentals_response(requested)
 
 
 @limiter.limit("10/minute")
