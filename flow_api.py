@@ -47,6 +47,7 @@ from fastapi_app import build_fastapi
 from request_metrics import PROMETHEUS_CONTENT_TYPE, REQUEST_METRICS
 from routers.cache import router as cache_router
 from routers.database import router as database_router
+from routers.strategy import router as strategy_router
 from routers.system import router as system_router
 
 limiter = Limiter(key_func=get_remote_address)
@@ -2131,37 +2132,9 @@ def get_ai_full_report(symbol: str):
         api_errors.raise_for_unexpected(exc)
 
 
-@app.get("/api/trading-strategy/{symbol}")
-def get_trading_strategy(symbol: str):
-    """Get trading strategy with entry/exit targets, stop loss, and timeframe."""
-    logger.info("Trading strategy requested for %s", symbol)
-    try:
-        result = with_cache("trading-strategy", symbol, flow.get_trading_strategy)
-        logger.info("Successfully generated trading strategy for %s", symbol)
-        return JSONResponse(content=result)
-    except flow.MarketDataError:
-        raise
-    except Exception as exc:  # pylint: disable=broad-except
-        logger.error("Error generating trading strategy for %s: %s", symbol, str(exc))
-        api_errors.raise_for_unexpected(exc)
+# ── Trading Strategy and Decision Engine Endpoints ──────────────────────────
 
-
-@app.get("/api/decision-engine/{symbol}")
-def get_decision_engine(symbol: str, portfolio: str = ""):
-    """Return deterministic decision score with confidence and risk gates."""
-    symbol = symbol.upper()
-    logger.info("Decision engine requested for %s", symbol)
-    try:
-        payload = get_decision_engine_payload(
-            symbol,
-            _parse_portfolio_tickers(portfolio, symbol),
-        )
-        return JSONResponse(content=payload)
-    except flow.MarketDataError:
-        raise
-    except Exception as exc:  # pylint: disable=broad-except
-        logger.error("Decision engine error for %s: %s", symbol, str(exc))
-        api_errors.raise_for_unexpected(exc)
+app.include_router(strategy_router)
 
 
 # ── Fundamental Screener and Database Endpoints ─────────────────────────────
