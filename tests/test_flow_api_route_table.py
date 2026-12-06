@@ -33,6 +33,15 @@ def test_route_table_matches_snapshot():
     assert _route_table() == expected
 
 
+def test_websocket_placeholder_is_not_registered():
+    """The unused /ws/prices demo had no producer, consumer, or proxy route."""
+    paths = {
+        getattr(route, "path", None)
+        for route in _iter_registered_routes(flow_api.app.routes)
+    }
+    assert "/ws/prices/{symbol}" not in paths
+
+
 def test_cache_routes_are_served_from_the_cache_router():
     cache_routes = [
         route

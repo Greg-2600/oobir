@@ -11,7 +11,6 @@ from unittest.mock import MagicMock, patch
 
 import psycopg2
 from fastapi.testclient import TestClient
-from starlette.testclient import WebSocketDenialResponse
 from yfinance.exceptions import YFRateLimitError
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -101,15 +100,6 @@ class TestSymbolValidation(unittest.TestCase):
             flow_api._normalize_batch_symbols(["AAPL", 12])
         self.assertEqual(ctx.exception.status_code, 400)
         self.assertIn("string", ctx.exception.detail)
-
-    def test_websocket_rejects_a_bad_symbol_before_accept(self):
-        with (
-            self.assertRaises(WebSocketDenialResponse) as ctx,
-            self.client.websocket_connect("/ws/prices/BAD_SYMBOL"),
-        ):
-            pass
-        self.assertEqual(ctx.exception.status_code, 400)
-        self.assertIn(api_errors.INVALID_SYMBOL_DETAIL, ctx.exception.text)
 
 
 class TestClassifiedFailures(unittest.TestCase):

@@ -43,6 +43,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - The `ml` package imports its submodules lazily, so the API no longer loads
   scikit-learn at startup when no ML route is used.
 
+### Removed
+
+- The unused `/ws/prices/{symbol}` WebSocket placeholder. It never pushed
+  prices, no web page connected to it, and neither web proxy forwarded `/ws/`.
+
 ### Fixed
 
 - yfinance throttling and transport failures return HTTP 503 (#85), stale cache

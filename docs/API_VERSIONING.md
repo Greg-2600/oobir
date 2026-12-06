@@ -4,8 +4,9 @@
 on when the API changes, so integrations can pin to a known contract before they
 depend on today's route shapes. It applies to routes under `/api/`. Operational
 routes (`/health`, `/health/*`, `/metrics`, `/docs`, `/redoc`, `/openapi.json`)
-and the `/ws/prices/{symbol}` WebSocket are unversioned and carry no API
-compatibility promise.
+are unversioned and carry no API compatibility promise. The repository does not
+currently expose a WebSocket API; live price streaming would need a producer, a
+client, and a proxy route before it can be documented as a supported interface.
 
 ## Current version
 

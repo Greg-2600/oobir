@@ -394,10 +394,5 @@
       "GET"
     ],
     "name": "export_price_history"
-  },
-  {
-    "path": "/ws/prices/{symbol}",
-    "methods": [],
-    "name": "price_websocket"
   }
 ]
