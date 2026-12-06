@@ -2,6 +2,7 @@
 
 import json
 import os
+import runpy
 import sys
 import tempfile
 import unittest
@@ -236,6 +237,24 @@ class TestMain(unittest.TestCase):
         self.assertEqual(load_file.call_count, 2)
         conn.__enter__.return_value.commit.assert_called_once_with()
         output.assert_called_once_with("Done. Inserted 5 rows.")
+
+
+class TestModuleEntrypoint(unittest.TestCase):
+    def test_script_entrypoint_exits_with_main_status(self):
+        with (
+            tempfile.TemporaryDirectory() as temp_dir,
+            patch.object(
+                sys,
+                "argv",
+                ["load_historical_data.py", "--data-dir", temp_dir],
+            ),
+            patch("builtins.print") as output,
+            self.assertRaises(SystemExit) as raised,
+        ):
+            runpy.run_path(loader.__file__, run_name="__main__")
+
+        self.assertEqual(raised.exception.code, 0)
+        output.assert_called_once_with(f"No files found in {temp_dir}")
 
 
 if __name__ == "__main__":
