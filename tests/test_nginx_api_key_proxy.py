@@ -22,6 +22,10 @@ COMPOSE = REPO_ROOT / "docker-compose.yml"
 DUMMY_KEY = "dummy-test-api-key"
 LEGACY_TEST_KEY = "test-api-key-12345"
 
+COMPOSE_SERVICE = re.compile(r"^  ([A-Za-z0-9_.-]+):\s*$")
+PROXY_TARGET = re.compile(r"proxy_pass\s+http://([^/:\s;]+)(?::(\d+))?")
+IPV4 = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
+
 
 def _read(path):
     return Path(path).read_text(encoding="utf-8")
@@ -57,6 +61,24 @@ def _extract_configmap_entry(text, key):
 def _render_with_dummy_key(template):
     """Emulate NGINX_ENVSUBST_FILTER=^OOBIR_API_KEY$ for the template."""
     return template.replace("${OOBIR_API_KEY}", DUMMY_KEY)
+
+
+def _compose_services(text):
+    """Return the service names defined at the top level of ``services:``."""
+    services = set()
+    in_services = False
+    for line in text.splitlines():
+        if line.strip() == "services:":
+            in_services = True
+            continue
+        if not in_services:
+            continue
+        if line and not line.startswith(" "):
+            break
+        match = COMPOSE_SERVICE.match(line)
+        if match:
+            services.add(match.group(1))
+    return services
 
 
 class TestNginxTemplates(unittest.TestCase):
@@ -222,6 +244,31 @@ class TestKubernetesAndComposeWiring(unittest.TestCase):
             text,
         )
         self.assertIn("NGINX_ENVSUBST_FILTER=^OOBIR_API_KEY$", text)
+
+
+class TestComposeUpstreamWiring(unittest.TestCase):
+    """The nginx upstream is a Compose service, not an unassigned address."""
+
+    def test_proxy_targets_are_services_defined_by_compose(self):
+        services = _compose_services(_read(COMPOSE))
+        self.assertIn("app", services)
+
+        matches = PROXY_TARGET.findall(_read(TEMPLATE))
+        self.assertTrue(matches, "the template should proxy at least one route")
+
+        for host, port in matches:
+            with self.subTest(host=host, port=port):
+                self.assertFalse(
+                    IPV4.match(host),
+                    f"{host} is a fixed address, not a Compose service name",
+                )
+                self.assertIn(host, services)
+                self.assertEqual(port, "2009")
+
+    def test_compose_app_publishes_the_proxied_container_port(self):
+        text = _read(COMPOSE)
+        self.assertIn('"2010:2009"', text)
+        self.assertIn("proxy_pass http://app:2009", _read(TEMPLATE))
 
 
 class TestWebAssetsDoNotCarryTheProxyKey(unittest.TestCase):

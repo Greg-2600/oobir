@@ -18,8 +18,10 @@ and data paths, and the `daily-sync` container. Every value below comes from
 The API container listens on `2009` because the `Dockerfile` runs Uvicorn with
 `--port 2009` and exposes that port. Compose publishes it on host port `2010`.
 The web container serves the UI on host port `2009`; its Nginx configuration
-proxies `/api/`, `/docs`, `/openapi.json`, and `/redoc` to the API at
-`172.24.0.2:2009`.
+proxies `/api/`, `/docs`, `/openapi.json`, and `/redoc` to the API through the
+Compose service name at `app:2009`. That name is defined by the `app` service in
+`docker-compose.yml`, so the proxy does not depend on a hard-coded container
+address.
 
 The web container also receives `OOBIR_API_KEYS` and adds `X-API-Key` to proxied
 API requests. Only `GET` and `HEAD` requests receive the key. Every other method
