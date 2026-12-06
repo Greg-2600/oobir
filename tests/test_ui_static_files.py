@@ -143,6 +143,18 @@ class TestBrowserApiContracts(unittest.TestCase):
                 self.assertNotIn("method: 'POST'", html)
                 self.assertNotIn('method: "POST"', html)
 
+    def test_holdings_pages_parse_symbol_keyed_batch_fundamentals(self):
+        """GET batch fundamentals returns a symbol-keyed object, not a results array."""
+        for page in ("portfolio.html", "watchlist.html"):
+            with self.subTest(page=page):
+                html = (WEB_DIR / page).read_text(encoding="utf-8")
+                self.assertIn("/api/batch/fundamentals?symbols=", html)
+                self.assertNotIn("method: 'POST'", html)
+                self.assertNotIn('method: "POST"', html)
+                self.assertIn("Object.entries(data)", html)
+                self.assertIn("!s.error", html)
+                self.assertNotIn("data.results", html)
+
 
 class TestSearchPageContracts(unittest.TestCase):
     """Ensure search page keeps recent ticker and quick-nav behavior."""

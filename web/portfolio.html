@@ -219,20 +219,19 @@
             const res = await fetch(`${API}/api/batch/fundamentals?symbols=${tickers}`);
             if (!res.ok) return;
             const data = await res.json();
-            if (data.results) {
-                data.results.forEach(s => {
-                    if (s && s.symbol) {
-                        prices[s.symbol] = {
-                            price: s.currentPrice || s.regularMarketPrice,
-                            change: s.regularMarketChangePercent,
-                            name: s.shortName || s.longName || s.symbol,
-                            beta: s.beta,
-                            dividendYield: s.trailingAnnualDividendYield,
-                            marketCap: s.marketCap,
-                        };
-                    }
-                });
-            }
+            Object.entries(data).forEach(([symbol, s]) => {
+                if (s && !s.error) {
+                    const key = s.symbol || symbol;
+                    prices[key] = {
+                        price: s.currentPrice || s.regularMarketPrice,
+                        change: s.regularMarketChangePercent,
+                        name: s.shortName || s.longName || key,
+                        beta: s.beta,
+                        dividendYield: s.trailingAnnualDividendYield,
+                        marketCap: s.marketCap,
+                    };
+                }
+            });
         } catch {}
     }
 
