@@ -297,6 +297,7 @@ All settings are environment-overridable via the `OOOBIR_ML_*` prefix (see
 | `OOOBIR_ML_WINDOW` | `250` | Trailing feature window |
 | `OOOBIR_ML_MIN_HISTORY` | `120` | Minimum rows for a prediction |
 | `OOOBIR_ML_MODEL_DIR` | `models/` | Artifact directory |
+| `OOOBIR_ML_BT_MIN_TRAIN` | `60` | Minimum walk-forward training rows |
 | `OOOBIR_ML_BT_FOLDS` | `3` | Default walk-forward folds |
 | `OOOBIR_ML_BT_MAX_TRAIN` | `200` | Fold training-window cap |
 | `OOOBIR_ML_MAX_CONCURRENT` | `1` | Heavy train/backtest jobs allowed at once in-process |
