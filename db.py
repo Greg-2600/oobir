@@ -102,19 +102,18 @@ def _should_expire_cache(cached_at_str: str) -> bool:
         return True
 
 
-def get_cached_data(endpoint: str, symbol: str):
-    """Get cached data if it exists and hasn't expired."""
+def _get_cached_data(endpoint: str, symbol: str, allow_expired: bool):
+    """Read a cache entry, optionally returning an expired one as a fallback."""
     cache_key = f"{endpoint}:{symbol}"
 
     # Fast path: check in-memory LRU first
     with _lru_lock:
         if cache_key in _lru_cache:
             data_str, cached_at = _lru_cache[cache_key]
-            if not _should_expire_cache(cached_at):
+            if allow_expired or not _should_expire_cache(cached_at):
                 _lru_cache.move_to_end(cache_key)
                 return json.loads(data_str)
-            else:
-                del _lru_cache[cache_key]
+            # Keep expired entries so a provider outage can still serve them.
 
     # Slow path: hit SQLite
     try:
@@ -130,12 +129,9 @@ def get_cached_data(endpoint: str, symbol: str):
 
             data_str, cached_at, market_aware = row[0], row[1], row[2]
 
-            if market_aware and _should_expire_cache(cached_at):
-                # Fire-and-forget: expire in background
-                conn.execute(
-                    "DELETE FROM cache WHERE endpoint = ? AND symbol = ?",
-                    (endpoint, symbol),
-                )
+            if market_aware and not allow_expired and _should_expire_cache(cached_at):
+                # Keep the row for get_stale_cached_data; clear_expired_cache
+                # removes it during normal maintenance.
                 return None
 
             # Populate LRU
@@ -149,6 +145,21 @@ def get_cached_data(endpoint: str, symbol: str):
     except Exception as e:
         logger.error(f"Error retrieving cached data: {e}")
         return None
+
+
+def get_cached_data(endpoint: str, symbol: str):
+    """Get cached data if it exists and hasn't expired."""
+    return _get_cached_data(endpoint, symbol, allow_expired=False)
+
+
+def get_stale_cached_data(endpoint: str, symbol: str):
+    """Return an expired cache entry for degraded-mode fallback.
+
+    Used only when a live market-data provider fails, so clients get the last
+    known payload instead of an error. Normal reads still treat the entry as
+    expired and refresh it on the next successful provider call.
+    """
+    return _get_cached_data(endpoint, symbol, allow_expired=True)
 
 
 def set_cached_data(
@@ -193,7 +204,9 @@ def clear_cache(endpoint: str | None = None, symbol: str | None = None) -> int:
                     (endpoint, symbol),  # type: ignore[arg-type]
                 )
             elif endpoint:
-                cursor = conn.execute("DELETE FROM cache WHERE endpoint = ?", (endpoint,))  # type: ignore[arg-type]
+                cursor = conn.execute(
+                    "DELETE FROM cache WHERE endpoint = ?", (endpoint,)
+                )  # type: ignore[arg-type]
             elif symbol:
                 cursor = conn.execute("DELETE FROM cache WHERE symbol = ?", (symbol,))  # type: ignore[arg-type]
             else:
@@ -243,6 +256,31 @@ def get_cache_stats() -> dict:
     except Exception as e:
         logger.error(f"Error getting cache stats: {e}")
         return {"error": str(e)}
+
+
+def check_cache_health():
+    """Check that the SQLite cache can be opened and queried.
+
+    Runs a trivial query and collects cache statistics. The check never raises
+    so callers can use it in health endpoints. Returns ``ok`` or ``degraded``
+    plus the usual stats when they are available.
+    """
+    try:
+        with get_db_connection() as conn:
+            conn.execute("SELECT 1").fetchone()
+        stats = get_cache_stats()
+    except Exception as exc:
+        logger.error("SQLite cache health check failed: %s", type(exc).__name__)
+        return {"status": "degraded", "error": "SQLite cache health check failed"}
+
+    if not isinstance(stats, dict):
+        return {"status": "degraded", "error": "SQLite cache stats unavailable"}
+    if stats.get("error"):
+        return {
+            "status": "degraded",
+            "stats": {"error": "SQLite cache stats unavailable"},
+        }
+    return {"status": "ok", "stats": stats}
 
 
 def clear_symbol_cache(symbol: str) -> int:

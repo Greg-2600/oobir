@@ -3,6 +3,8 @@ services:
   oobir_ollama:
     image: ollama/ollama:latest
     container_name: oobir_ollama
+    profiles:
+      - ollama
     ports:
       # map container's 11434 to a different host port to avoid conflicts
       - "11436:11434"
@@ -17,12 +19,10 @@ services:
   postgres:
     image: timescale/timescaledb:latest-pg16
     container_name: oobir_postgres
-    ports:
-      - "5432:5432"
     environment:
       POSTGRES_DB: oobir
       POSTGRES_USER: oobir
-      POSTGRES_PASSWORD: oobir
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./db/init:/docker-entrypoint-initdb.d
@@ -38,27 +38,20 @@ services:
     dns:
       - 8.8.8.8
       - 8.8.4.4
-    extra_hosts:
-      - "guce.yahoo.com:98.86.247.55"
-      - "finance.yahoo.com:209.73.190.12"
-      - "query1.finance.yahoo.com:209.73.190.12"
-      - "query2.finance.yahoo.com:209.73.190.11"
-      - "fc.yahoo.com:209.73.190.12"
     depends_on:
-      oobir_ollama:
-        condition: service_started
       postgres:
         condition: service_started
     environment:
-      - OLLAMA_HOST=http://ollama:11434
+      - OOBIR_ENV=${OOBIR_ENV:-development}
+      - OLLAMA_HOST=http://oobir_ollama:11434
       - OLLAMA_MODEL=huihui_ai/llama3.2-abliterate:3b
-      - OOBIR_API_KEYS=${OOBIR_API_KEYS:-test-api-key-12345}
+      - OOBIR_API_KEYS=${OOBIR_API_KEYS:?OOBIR_API_KEYS must be set}
       - OOBIR_AUTH_ENABLED=true
       - PGHOST=postgres
       - PGPORT=5432
       - PGDATABASE=oobir
       - PGUSER=oobir
-      - PGPASSWORD=oobir
+      - PGPASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
     restart: unless-stopped
 
   daily-sync:
@@ -69,12 +62,6 @@ services:
     dns:
       - 8.8.8.8
       - 8.8.4.4
-    extra_hosts:
-      - "guce.yahoo.com:98.86.247.55"
-      - "finance.yahoo.com:209.73.190.12"
-      - "query1.finance.yahoo.com:209.73.190.12"
-      - "query2.finance.yahoo.com:209.73.190.11"
-      - "fc.yahoo.com:209.73.190.12"
     depends_on:
       postgres:
         condition: service_started
@@ -83,7 +70,7 @@ services:
       - PGPORT=5432
       - PGDATABASE=oobir
       - PGUSER=oobir
-      - PGPASSWORD=oobir
+      - PGPASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
       - TZ=America/New_York
       - SYNC_HOUR=18
       - SYNC_MINUTE=0
@@ -96,9 +83,14 @@ services:
     container_name: oobir_web
     depends_on:
       - app
+    environment:
+      - OOBIR_API_KEYS=${OOBIR_API_KEYS:?OOBIR_API_KEYS must be set}
+      - NGINX_ENVSUBST_FILTER=^OOBIR_API_KEY$
     volumes:
       - ./web:/usr/share/nginx/html
-      - ./web/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./web/nginx.conf:/etc/nginx/templates/default.conf.template:ro
+      - ./web/00-ratelimit.conf:/etc/nginx/conf.d/00-ratelimit.conf:ro
+      - ./web/05-derive-proxy-key.envsh:/docker-entrypoint.d/05-derive-proxy-key.envsh:ro
     ports:
       - "2009:80"
     restart: unless-stopped

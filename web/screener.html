@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Fundamental Screener - OOBIR</title>
+    <title>Fundamental Screener — OOBIR</title>
     <link rel="stylesheet" href="styles.css">
         <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <style>
@@ -135,7 +135,7 @@
         user-select: none;
     }
     .stock-table th:hover { background: #f3f4f6; }
-    .stock-table th .sort-arrow { margin-left: 4px; font-size: 0.8em; color: #9ca3af; }
+    .stock-table th .sort-arrow { margin-left: 4px; font-size: 0.8em; color: #4b5563; }
     .stock-table th.sorted .sort-arrow { color: #1a73e8; }
     .stock-table td {
         padding: 10px 14px;
@@ -162,8 +162,8 @@
     }
     .stock-table .num { text-align: right; font-variant-numeric: tabular-nums; }
     .stock-table .positive { color: #16a34a; }
-    .stock-table .negative { color: #dc2626; }
-    .stock-table .muted { color: #9ca3af; }
+    .stock-table .negative { color: #b91c1c; }
+    .stock-table .muted { color: #4b5563; }
 
     .badge {
         display: inline-block;
@@ -184,7 +184,7 @@
     .empty-state {
         text-align: center;
         padding: 60px 20px;
-        color: #9ca3af;
+        color: #4b5563;
     }
     .empty-state h3 { color: #6b7280; margin-bottom: 8px; }
 
@@ -218,51 +218,26 @@
                     <a class="app-brand" href="search.html">OOBIR</a>
                     <span class="app-page-label">Fundamentals</span>
                 </div>
-                <nav class="app-nav" aria-label="Primary navigation">
-                    <a href="search.html">Search</a>
-                    <a href="index.html">Stock Screen</a>
-                    <a href="screener.html" class="active">Fundamentals</a>
-                    <a href="markets.html">Markets</a>
-                    <a href="sectors.html">Sectors</a>
-                    <a href="stocks.html">AI Picks</a>
-                    <a href="predictions.html">AI Predictions</a>
-                    <a href="money-flow.html">Money Flow</a>
-                        <a href="dividends.html">Dividends</a>
-                    <a href="crypto.html">Crypto</a>
-                    <a href="metals.html">Metals</a>
-                        <a href="portfolio.html">Portfolio</a>
-                        <a href="watchlist.html">Watchlist</a>
-                        <a href="options.html">Options</a>
-                        <a href="backtest.html">Backtest</a>
-                      <a href="correlations.html">Correlations</a>
-                        <a href="compare-sectors.html">Compare</a>
-                        <a href="news-timeline.html">News</a>
-                        <a href="calendar.html">Calendar</a>
-                        <a href="commodities.html">Commodities</a>
-                        <a href="optimizer.html">Optimizer</a>
-                        <a href="correlation-matrix.html">Corr Matrix</a>
-                        <a href="volatility.html">Volatility</a>
-                        <a href="dashboard.html">Briefing</a>
-                </nav>
+                <nav class="app-nav" data-nav aria-label="Primary navigation"></nav>
                 <button id="theme-toggle" class="theme-toggle" aria-label="Toggle dark mode">🌙</button>
             </div>
         </header>
 
         <div class="screener-content">
-            <h1 class="screener-title">📊 Fundamental Screener</h1>
+            <h1 class="page-title screener-title">📊 Fundamental Screener</h1>
             <p class="screener-subtitle">Filter and compare stocks by key financial metrics</p>
 
             <!-- Filters -->
             <div class="filters-panel">
                 <form id="filter-form" class="filters-row">
                     <div class="filter-group">
-                        <label>Sector</label>
+                        <label for="f-sector">Sector</label>
                         <select id="f-sector">
                             <option value="">All Sectors</option>
                         </select>
                     </div>
                     <div class="filter-group">
-                        <label>Min Market Cap</label>
+                        <label for="f-market-cap">Min Market Cap</label>
                         <select id="f-market-cap">
                             <option value="">Any</option>
                             <option value="10000000000">$10B+ (Large)</option>
@@ -272,19 +247,19 @@
                         </select>
                     </div>
                     <div class="filter-group">
-                        <label>Max P/E Ratio</label>
+                        <label for="f-max-pe">Max P/E Ratio</label>
                         <input id="f-max-pe" type="number" step="0.1" placeholder="e.g. 25">
                     </div>
                     <div class="filter-group">
-                        <label>Min Dividend Yield</label>
+                        <label for="f-min-div">Min Dividend Yield</label>
                         <input id="f-min-div" type="number" step="0.001" placeholder="e.g. 0.02">
                     </div>
                     <div class="filter-group">
-                        <label>Min ROE</label>
+                        <label for="f-min-roe">Min ROE</label>
                         <input id="f-min-roe" type="number" step="0.01" placeholder="e.g. 0.15">
                     </div>
                     <div class="filter-group">
-                        <label>Max Debt/Equity</label>
+                        <label for="f-max-de">Max Debt/Equity</label>
                         <input id="f-max-de" type="number" step="1" placeholder="e.g. 100">
                     </div>
                     <div class="filter-actions">
@@ -538,5 +513,6 @@
         })();
     })();
 </script>
+    <script src="nav.js"></script>
 </body>
 </html>

@@ -8,6 +8,8 @@ Ollama LLM integration.
 
 # pylint: disable=global-statement,import-outside-toplevel,no-member
 
+import contextlib
+import contextvars
 import inspect
 import json
 import os
@@ -16,6 +18,8 @@ from datetime import date, datetime
 
 import pandas as pd
 import yfinance as yf
+
+import llm_backends
 
 # Point ollama client to the docker sidecar container by default.
 # Can be overridden with OLLAMA_HOST env var.
@@ -29,6 +33,117 @@ os.environ.setdefault("OLLAMA_BASE_URL", _default_ollama)
 # cache the `chat` callable in `_CHAT`.
 _CHAT = None
 _CHAT_RESPONSE = None
+
+# Optional per-context override set by ``use_llm_backend``. When unset, the
+# analysis helpers keep using the historical ``_CHAT`` callable.
+_LLM_BACKEND = contextvars.ContextVar("oobir_llm_backend", default=None)
+
+
+class AIUnavailableError(RuntimeError):
+    """Raised when AI analysis is disabled or no usable backend is ready."""
+
+
+class MarketDataError(Exception):
+    """Raised when the market data provider is rate limiting or unreachable."""
+
+    def __init__(self, message, retry_after=None):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+RATE_LIMIT_RETRY_AFTER = 60
+
+_RAISE_MARKET_DATA_ERRORS = contextvars.ContextVar(
+    "oobir_raise_market_data_errors", default=False
+)
+
+try:
+    from yfinance.exceptions import YFRateLimitError as _YFRateLimitError
+except Exception:  # pylint: disable=broad-except
+    _YFRateLimitError = None
+
+try:
+    from requests import exceptions as _requests_exceptions
+except Exception:  # pylint: disable=broad-except
+    _requests_exceptions = None
+
+try:
+    from curl_cffi import requests as _curl_requests
+except Exception:  # pylint: disable=broad-except
+    _curl_requests = None
+
+
+def _exception_type(module, name):
+    """Return an exception class from a module/namespace when available."""
+    exc_type = getattr(module, name, None) if module is not None else None
+    return exc_type if isinstance(exc_type, type) else None
+
+
+_curl_exceptions = getattr(_curl_requests, "exceptions", None)
+_RATE_LIMIT_ERROR_TYPES = tuple(
+    exc_type for exc_type in (_YFRateLimitError,) if exc_type is not None
+)
+_HTTP_ERROR_TYPES = tuple(
+    exc_type
+    for exc_type in (
+        _exception_type(_requests_exceptions, "HTTPError"),
+        _exception_type(_curl_exceptions, "HTTPError"),
+    )
+    if exc_type is not None
+)
+_TRANSPORT_ERROR_TYPES = tuple(
+    exc_type
+    for exc_type in (
+        _exception_type(_requests_exceptions, "ConnectionError"),
+        _exception_type(_requests_exceptions, "Timeout"),
+        _exception_type(_curl_exceptions, "ConnectionError"),
+        _exception_type(_curl_exceptions, "Timeout"),
+    )
+    if exc_type is not None
+)
+
+
+def _is_http_429(exc):
+    """Return True when an HTTP error carries a 429 response status."""
+    if not isinstance(exc, _HTTP_ERROR_TYPES):
+        return False
+    response = getattr(exc, "response", None)
+    return getattr(response, "status_code", None) == 429
+
+
+def market_data_error_for(exc):
+    """Map a yfinance transport/throttling exception to MarketDataError."""
+    if isinstance(exc, _RATE_LIMIT_ERROR_TYPES) or _is_http_429(exc):
+        return MarketDataError(
+            "Yahoo Finance is rate limiting requests. Please retry shortly.",
+            retry_after=RATE_LIMIT_RETRY_AFTER,
+        )
+    if isinstance(exc, _TRANSPORT_ERROR_TYPES):
+        return MarketDataError(
+            "Yahoo Finance is unreachable right now. Please try again later."
+        )
+    return None
+
+
+def _maybe_raise_market_data_error(exc):
+    """Re-raise genuine yfinance failures only while the API requests it."""
+    if not _RAISE_MARKET_DATA_ERRORS.get():
+        return
+    if isinstance(exc, MarketDataError):
+        raise exc
+    mapped = market_data_error_for(exc)
+    if mapped is not None:
+        raise mapped from exc
+
+
+@contextlib.contextmanager
+def raise_market_data_errors():
+    """Enable type-based yfinance failure propagation for API calls."""
+    token = _RAISE_MARKET_DATA_ERRORS.set(True)
+    try:
+        yield
+    finally:
+        _RAISE_MARKET_DATA_ERRORS.reset(token)
 
 
 def ensure_ollama(host: str | None = None):
@@ -59,6 +174,10 @@ def ensure_ollama(host: str | None = None):
     - The default host is defined by _default_ollama module variable
     """
     global _CHAT, _CHAT_RESPONSE  # pylint: disable=global-statement,import-outside-toplevel
+    if not llm_backends.ai_enabled():
+        return
+    if llm_backends.selected_backend_name() != "ollama":
+        return
     if host:
         os.environ["OLLAMA_HOST"] = host
         os.environ["OLLAMA_URL"] = host
@@ -84,6 +203,149 @@ def ensure_ollama(host: str | None = None):
         except Exception:  # pylint: disable=broad-except
             _CHAT_RESPONSE = None
         _CHAT = _chat_fn
+        try:
+            llm_backends.register_backend(
+                llm_backends.CallableChatBackend("ollama", _chat_fn),
+                default=True,
+                replace=True,
+            )
+        except (TypeError, ValueError):  # pragma: no cover - defensive
+            pass
+
+
+def ensure_ai_backend():
+    """Return a usable AI backend or raise :class:`AIUnavailableError`."""
+    if not llm_backends.ai_enabled():
+        raise AIUnavailableError(llm_backends.AI_DISABLED_DETAIL)
+
+    name = llm_backends.selected_backend_name()
+    backend = llm_backends.get_backend(name)
+    if backend is not None:
+        try:
+            llm_backends.set_default_backend(name)
+        except ValueError:  # pragma: no cover - defensive
+            pass
+        return backend
+
+    if name == "ollama":
+        try:
+            ensure_ollama()
+        except Exception as exc:  # pylint: disable=broad-except
+            raise AIUnavailableError(
+                "AI analysis is unavailable: backend 'ollama' could not be "
+                "initialized. Check that Ollama is running."
+            ) from exc
+        backend = llm_backends.get_backend("ollama")
+        if backend is not None:
+            llm_backends.set_default_backend("ollama")
+            return backend
+        # Tests and embedders may inject the legacy callable without importing
+        # the ollama package.
+        if _CHAT is not None:
+            return llm_backends.CallableChatBackend("ollama", _CHAT)
+        raise AIUnavailableError(
+            "AI analysis is unavailable: backend 'ollama' is not available. "
+            "Check that Ollama is running."
+        )
+
+    if name == "openai_compatible":
+        try:
+            backend = llm_backends.register_openai_compatible_backend_from_env(
+                replace=True
+            )
+        except (TypeError, ValueError) as exc:
+            raise AIUnavailableError(
+                "AI analysis is unavailable: backend 'openai_compatible' is not "
+                f"configured ({exc})."
+            ) from exc
+        llm_backends.set_default_backend(backend.name)
+        return backend
+
+    if name == "gemini":
+        raise AIUnavailableError(
+            "AI analysis is unavailable: backend 'gemini' is not built in. Use "
+            "OOBIR_LLM_BACKEND=openai_compatible with a Gemini OpenAI-compatible "
+            "gateway instead."
+        )
+
+    raise AIUnavailableError(
+        f"AI analysis is unavailable: backend '{name}' is not registered."
+    )
+
+
+def ai_backend_error() -> str | None:
+    """Return a safe reason AI is unavailable, or None when it looks ready."""
+    if not llm_backends.ai_enabled():
+        return llm_backends.AI_DISABLED_DETAIL
+
+    name = llm_backends.selected_backend_name()
+    if llm_backends.get_backend(name) is not None:
+        return None
+    if name == "ollama":
+        return (
+            "AI analysis is unavailable: backend 'ollama' is not available. "
+            "Check that Ollama is running."
+        )
+    if name == "openai_compatible":
+        _, _, _, missing = llm_backends.openai_compatible_config_from_env()
+        if missing:
+            return (
+                "AI analysis is unavailable: backend 'openai_compatible' is not "
+                f"configured (missing {', '.join(missing)})."
+            )
+        return None
+    return f"AI analysis is unavailable: backend '{name}' is not registered."
+
+
+def _ensure_chat_backend():
+    """Prepare whichever backend the analysis helpers should call."""
+    selected = llm_backends.selected_backend_name()
+    if llm_backends.get_backend(selected) is not None:
+        return
+    if selected == "ollama":
+        ensure_ollama()
+    else:
+        ensure_ai_backend()
+
+
+@contextlib.contextmanager
+def use_llm_backend(name: str):
+    """Route AI analysis calls through a registered backend for this context.
+
+    Args:
+        name: Name of a backend registered with :mod:`llm_backends`.
+
+    Raises:
+        ValueError: If no backend with that name is registered.
+    """
+    backend = llm_backends.get_backend(name)
+    if backend is None:
+        raise ValueError(f"unknown LLM backend: {name}")
+    token = _LLM_BACKEND.set(backend)
+    try:
+        yield backend
+    finally:
+        _LLM_BACKEND.reset(token)
+
+
+def _chat_completion(**kwargs):
+    """Send a chat request through the active, selected, or legacy backend."""
+    backend = _LLM_BACKEND.get()
+    if backend is not None:
+        return backend.chat(**kwargs)
+
+    if llm_backends.ai_enabled():
+        backend = llm_backends.get_backend(llm_backends.selected_backend_name())
+        if backend is not None:
+            return backend.chat(**kwargs)
+
+    if _CHAT is not None:
+        return _CHAT(**kwargs)
+
+    backend = llm_backends.get_backend()
+    if backend is not None:
+        return backend.chat(**kwargs)
+    raise RuntimeError("no AI chat backend is available")
 
 
 # Suppress specific warnings by redirecting stderr
@@ -127,6 +389,7 @@ def get_fundamentals(ticker):
         return fundamentals_json
 
     except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
         print(f"An error occurred while fetching fundamentals: {exc}")
         return None
 
@@ -166,6 +429,7 @@ def get_price_history(ticker):
         return price_history_json
 
     except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
         print(f"An error occurred while fetching price_history: {exc}")
         return None
 
@@ -203,6 +467,7 @@ def get_analyst_price_targets(ticker):
             return analyst_price_targets
 
     except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
         print(f"An error occurred while fetching analyst_price_targets: {exc}")
         return None
 
@@ -249,6 +514,7 @@ def get_calendar(ticker):
                 return dict(calendar)
 
     except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
         print(f"An error occurred while fetching calendar: {exc}")
         return None
 
@@ -288,6 +554,7 @@ def get_quarterly_income_stmt(ticker):
             return quarterly_income_stmt
 
     except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
         print(f"An error occurred while fetching quarterly_income_stmt: {exc}")
         return None
 
@@ -335,6 +602,7 @@ def get_option_chain(ticker):
                 return option_chain
 
     except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
         print(f"An error occurred while fetching option_chain: {exc}")
         return None
 
@@ -351,6 +619,7 @@ def get_recommendations(ticker):
         df.index = df.index.astype(str)
         return df.to_dict()
     except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
         print(f"An error occurred while fetching recommendations: {exc}")
         return None
 
@@ -365,6 +634,7 @@ def get_institutional_holders(ticker):
         df.index = df.index.astype(str)
         return df.to_dict()
     except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
         print(f"An error occurred while fetching institutional holders: {exc}")
         return None
 
@@ -379,6 +649,7 @@ def get_insider_transactions(ticker):
         df.index = df.index.astype(str)
         return df.to_dict()
     except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
         print(f"An error occurred while fetching insider transactions: {exc}")
         return None
 
@@ -393,6 +664,7 @@ def get_analyst_upgrades_downgrades(ticker):
         df.index = df.index.astype(str)
         return df.to_dict()
     except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
         print(f"An error occurred while fetching analyst upgrades/downgrades: {exc}")
         return None
 
@@ -405,6 +677,7 @@ def get_news(ticker):
         return news
 
     except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
         print(f"An error occurred while fetching news: {exc}")
         return None
 
@@ -449,6 +722,7 @@ def get_balance_sheet(ticker):
             return balance_sheet
 
     except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
         print(f"An error occurred while fetching balance_sheet: {exc}")
         return None
 
@@ -461,6 +735,7 @@ def get_screen_undervalued_large_caps():
         return tickers
 
     except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
         print(f"An error occurred while fetching undervalued_large_caps: {exc}")
         return None
 
@@ -589,7 +864,9 @@ def get_money_flow_stocks(period="day", direction="in", limit=25):
                     "exchange": quote.get("exchange", ""),
                     "quoteType": quote.get("quoteType", "EQUITY"),
                 }
-            except Exception:
+            # Skip tickers whose upstream data is incomplete.
+            except Exception as exc:  # nosec B112
+                _maybe_raise_market_data_error(exc)
                 continue
 
         results = list(ticker_data.values())
@@ -602,6 +879,7 @@ def get_money_flow_stocks(period="day", direction="in", limit=25):
         return results[:limit]
 
     except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
         print(f"An error occurred while fetching money flow stocks: {exc}")
         return None
 
@@ -903,8 +1181,8 @@ def get_ai_balance_sheet_analysis(ticker):
             separators=(",", ":"),
         )
 
-        ensure_ollama()
-        response = _CHAT(
+        _ensure_chat_backend()
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
                 {
@@ -932,12 +1210,11 @@ def get_ai_balance_sheet_analysis(ticker):
             ],
         )
 
-        balance_sheet_analysis = getattr(
-            response, "message", response
-        ).content  # pylint: disable=no-member
+        balance_sheet_analysis = getattr(response, "message", response).content  # pylint: disable=no-member
         return _coerce_balance_sheet_response(summary_metrics, balance_sheet_analysis)
 
     except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
         print(f"An error occurred while performing balance_sheet_analysis: {exc}")
         return None
 
@@ -1023,7 +1300,7 @@ def get_ai_fundamental_analysis(ticker):
             ensure_ascii=False,
         )
 
-        ensure_ollama()
+        _ensure_chat_backend()
         messages = [
             {
                 "role": "system",
@@ -1040,17 +1317,16 @@ def get_ai_fundamental_analysis(ticker):
                 ),
             },
         ]
-        response = _CHAT(
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=messages,
         )
 
-        fundamental_analysis = getattr(
-            response, "message", response
-        ).content  # pylint: disable=no-member
+        fundamental_analysis = getattr(response, "message", response).content  # pylint: disable=no-member
         return fundamental_analysis
 
     except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
         print(f"An error occurred while performing fundamental analysis: {exc}")
         return None
 
@@ -1270,8 +1546,8 @@ def get_ai_quarterly_income_stm_analysis(ticker):
             separators=(",", ":"),
         )
 
-        ensure_ollama()
-        response = _CHAT(
+        _ensure_chat_backend()
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
                 {
@@ -1303,6 +1579,7 @@ def get_ai_quarterly_income_stm_analysis(ticker):
         return _coerce_income_stmt_response(summary_metrics, ai_text)
 
     except Exception as exc:
+        _maybe_raise_market_data_error(exc)
         print(f"An error occurred while performing income statement analysis: {exc}")
         return None
 
@@ -1400,7 +1677,8 @@ def _compute_technical_indicators(price_df):
             else None
         )
 
-    except Exception:
+    # Indicators are best effort; missing inputs should not fail analysis.
+    except Exception:  # nosec B110
         pass
 
     return indicators
@@ -1544,8 +1822,8 @@ def get_ai_technical_analysis(ticker):
         # Calculate technical indicators
         technical_indicators = _calculate_technical_indicators(price_df)
 
-        ensure_ollama()
-        response = _CHAT(
+        _ensure_chat_backend()
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
                 {
@@ -1575,12 +1853,11 @@ def get_ai_technical_analysis(ticker):
             ],
         )
 
-        technical_analysis = getattr(
-            response, "message", response
-        ).content  # pylint: disable=no-member
+        technical_analysis = getattr(response, "message", response).content  # pylint: disable=no-member
         return technical_analysis
 
     except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
         print(f"An error occurred while performing AI technical analysis: {exc}")
         return None
 
@@ -1592,8 +1869,8 @@ def get_ai_action_recommendation(ticker):
         fundamental_analysis = get_ai_fundamental_analysis(ticker)
         analyst_price_targets = get_analyst_price_targets(ticker)
 
-        ensure_ollama()
-        response = _CHAT(
+        _ensure_chat_backend()
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
                 {
@@ -1608,11 +1885,10 @@ def get_ai_action_recommendation(ticker):
             ],
         )
 
-        action_analysis = getattr(
-            response, "message", response
-        ).content  # pylint: disable=no-member
+        action_analysis = getattr(response, "message", response).content  # pylint: disable=no-member
         return action_analysis
     except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
         print(f"An error occurred while performing AI action recommendation: {exc}")
         return None
 
@@ -1621,8 +1897,8 @@ def get_ai_action_recommendation_sentence(ticker):
     """Generate AI recommendation as a single sentence."""
     try:
         action_analysis = get_ai_action_recommendation(ticker)
-        ensure_ollama()
-        response = _CHAT(
+        _ensure_chat_backend()
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
                 {
@@ -1643,6 +1919,7 @@ def get_ai_action_recommendation_sentence(ticker):
         return action_recommendation_summary_sentence
 
     except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
         print(f"An error occurred while performing AI action recommendation: {exc}")
         return None
 
@@ -1651,8 +1928,8 @@ def get_ai_action_recommendation_single_word(ticker):
     """Generate AI recommendation as a single word (BUY, SELL, or HOLD)."""
     try:
         action_analysis = get_ai_action_recommendation(ticker)
-        ensure_ollama()
-        response = _CHAT(
+        _ensure_chat_backend()
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
                 {
@@ -1674,6 +1951,7 @@ def get_ai_action_recommendation_single_word(ticker):
         return action_recommendation_single_word
 
     except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
         print(f"An error occurred while performing AI action recommendation: {exc}")
         return None
 
@@ -1718,8 +1996,8 @@ def get_ai_news_sentiment(ticker):
         # Combine summaries for AI analysis (use top 3 for speed)
         combined_news = "\n".join(summaries[:3])
 
-        ensure_ollama()
-        response = _CHAT(
+        _ensure_chat_backend()
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
                 {
@@ -1738,6 +2016,7 @@ def get_ai_news_sentiment(ticker):
         return sentiment
 
     except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
         print(f"An error occurred while analyzing news sentiment: {exc}")
         return None
 
@@ -1750,8 +2029,8 @@ def get_ai_full_report(ticker):
         action_analysis = get_ai_action_recommendation(ticker)
         analyst_price_targets = get_analyst_price_targets(ticker)
 
-        ensure_ollama()
-        response = _CHAT(
+        _ensure_chat_backend()
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
                 {
@@ -1771,12 +2050,11 @@ def get_ai_full_report(ticker):
             ],
         )
 
-        full_report = getattr(
-            response, "message", response
-        ).content  # pylint: disable=no-member
+        full_report = getattr(response, "message", response).content  # pylint: disable=no-member
         return full_report
 
     except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
         print(f"An error occurred while performing AI full report creation: {exc}")
         return None
 
@@ -2076,6 +2354,7 @@ def get_trading_strategy(ticker):
         return json.dumps(result, default=str)
 
     except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
         print(f"An error occurred while generating trading strategy: {exc}")
         # Return a WAIT strategy on error instead of None
         return json.dumps(

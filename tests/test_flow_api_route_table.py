@@ -1,0 +1,91 @@
+"""Snapshot the FastAPI route table so router extraction stays behaviour-free."""
+
+import json
+from pathlib import Path
+
+import flow_api
+
+SNAPSHOT_PATH = Path(__file__).parent / "snapshots" / "flow_api_routes.json"
+
+
+def _iter_registered_routes(routes):
+    for route in routes:
+        original_router = getattr(route, "original_router", None)
+        if original_router is not None:
+            yield from _iter_registered_routes(original_router.routes)
+        else:
+            yield route
+
+
+def _route_table():
+    return [
+        {
+            "path": getattr(route, "path", None),
+            "methods": sorted(getattr(route, "methods", None) or []),
+            "name": getattr(route, "name", None),
+        }
+        for route in _iter_registered_routes(flow_api.app.routes)
+    ]
+
+
+def test_route_table_matches_snapshot():
+    expected = json.loads(SNAPSHOT_PATH.read_text(encoding="utf-8"))
+    assert _route_table() == expected
+
+
+def test_cache_routes_are_served_from_the_cache_router():
+    cache_routes = [
+        route
+        for route in _iter_registered_routes(flow_api.app.routes)
+        if getattr(route, "path", "").startswith("/api/cache/")
+    ]
+    assert [route.path for route in cache_routes] == [
+        "/api/cache/stats",
+        "/api/cache/expired",
+        "/api/cache/{symbol}",
+    ]
+    assert {route.endpoint.__module__ for route in cache_routes} == {"routers.cache"}
+
+
+def test_database_routes_are_served_from_the_database_router():
+    database_routes = [
+        route
+        for route in _iter_registered_routes(flow_api.app.routes)
+        if getattr(route, "path", "").startswith(("/api/fundamentals-db", "/api/db/"))
+    ]
+    assert [route.path for route in database_routes] == [
+        "/api/fundamentals-db",
+        "/api/fundamentals-db/sectors",
+        "/api/fundamentals-db/{symbol}",
+        "/api/db/stats",
+    ]
+    assert {route.endpoint.__module__ for route in database_routes} == {
+        "routers.database"
+    }
+
+
+def test_system_routes_are_served_from_the_system_router():
+    system_paths = {
+        "/api/health",
+        "/api/cache-info",
+        "/api/cache-flush",
+        "/",
+        "/health",
+        "/health/ollama",
+        "/health/deps",
+    }
+    system_routes = [
+        route
+        for route in _iter_registered_routes(flow_api.app.routes)
+        if getattr(route, "path", None) in system_paths
+    ]
+    assert [route.path for route in system_routes] == [
+        "/api/health",
+        "/api/cache-info",
+        "/api/cache-flush",
+        "/",
+        "/health",
+        "/health/ollama",
+        "/health/deps",
+    ]
+    assert {route.endpoint.__module__ for route in system_routes} == {"routers.system"}

@@ -3,12 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Volatility Dashboard - OOBIR</title>
+  <title>Volatility Dashboard — OOBIR</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <style>
     :root {
       --bg-primary: #0d1117; --bg-secondary: #161b22; --bg-card: #1c2128;
       --bg-input: #0d1117; --border: #30363d; --text-primary: #e6edf3;
-      --text-secondary: #8b949e; --text-muted: #484f58; --accent: #58a6ff;
+      --text-secondary: #8b949e; --text-muted: #848d97; --accent: #58a6ff;
       --accent-dim: #1f3a5c; --green: #3fb950; --green-dim: #0f2a1a;
       --red: #f85149; --red-dim: #2a1214; --yellow: #d29922; --yellow-dim: #2a200a;
       --purple: #bc8cff; --radius: 8px;
@@ -41,17 +43,6 @@
       letter-spacing: 0.5px;
     }
     .bt-topbar-brand:hover { text-decoration: underline; }
-    .bt-topbar .app-nav { display: flex; flex-wrap: wrap; gap: 4px; margin-left: 16px; }
-    .bt-topbar .app-nav a {
-      color: var(--text-secondary);
-      text-decoration: none;
-      font-size: 0.8rem;
-      padding: 4px 8px;
-      border-radius: 4px;
-      transition: all 0.15s;
-    }
-    .bt-topbar .app-nav a:hover { color: var(--text-primary); background: var(--bg-card); }
-    .bt-topbar .app-nav a.active { color: var(--accent); font-weight: 600; }
     .input-group {
       display: flex;
       align-items: center;
@@ -77,7 +68,7 @@
     input[type="text"] { width: 80px; }
     input[type="date"] { width: 130px; }
     .btn-analyze {
-      background: var(--green);
+      background: #137333;
       color: #fff;
       border: none;
       padding: 8px 16px;
@@ -176,38 +167,14 @@
 <body>
   <div class="bt-topbar">
     <a href="index.html" class="bt-topbar-brand">OOBIR</a>
-    <nav class="app-nav" aria-label="Primary navigation">
-      <a href="search.html">Search</a>
-      <a href="index.html">Stock Screen</a>
-      <a href="screener.html">Fundamentals</a>
-      <a href="markets.html">Markets</a>
-      <a href="sectors.html">Sectors</a>
-      <a href="stocks.html">AI Picks</a>
-      <a href="predictions.html">AI Predictions</a>
-      <a href="money-flow.html">Money Flow</a>
-      <a href="dividends.html">Dividends</a>
-      <a href="crypto.html">Crypto</a>
-      <a href="metals.html">Metals</a>
-      <a href="portfolio.html">Portfolio</a>
-      <a href="watchlist.html">Watchlist</a>
-      <a href="options.html">Options</a>
-      <a href="backtest.html">Backtest</a>
-      <a href="correlations.html">Correlations</a>
-      <a href="compare-sectors.html">Compare</a>
-      <a href="news-timeline.html">News</a>
-      <a href="calendar.html">Calendar</a>
-      <a href="commodities.html">Commodities</a>
-      <a href="optimizer.html">Optimizer</a>
-      <a href="correlation-matrix.html">Corr Matrix</a>
-      <a href="volatility.html" class="active">Volatility</a>
-      <a href="dashboard.html">Briefing</a>
-    </nav>
+    <h1 class="topbar-title">Volatility</h1>
+    <nav class="app-nav" data-nav aria-label="Primary navigation"></nav>
     <div class="input-group">
-      <label>Ticker:</label>
+      <label for="ticker">Ticker:</label>
       <input type="text" id="ticker" value="SPY" placeholder="SPY">
-      <label>Start:</label>
+      <label for="startDate">Start:</label>
       <input type="date" id="startDate" value="2026-04-29">
-      <label>End:</label>
+      <label for="endDate">End:</label>
       <input type="date" id="endDate" value="2026-10-22">
       <button class="btn-analyze" id="analyzeBtn">▶ Analyze</button>
     </div>
@@ -362,7 +329,7 @@
       const xScale = (i) => padding.left + (i / (ivSeries.length - 1)) * chartW;
       const yScale = (v) => padding.top + chartH - ((v - min * 0.9) / (max * 1.1 - min * 0.9)) * chartH;
 
-      ctx.strokeStyle = '#484f58';
+      ctx.strokeStyle = '#848d97';
       ctx.lineWidth = 1;
       ctx.setLineDash([5, 5]);
 
@@ -374,7 +341,7 @@
       });
       ctx.setLineDash([]);
 
-      ctx.fillStyle = '#484f58';
+      ctx.fillStyle = '#848d97';
       ctx.font = '10px sans-serif';
       ctx.textAlign = 'right';
       ctx.fillText(`P25: ${p25.toFixed(1)}%`, w - padding.right - 5, yScale(p25) - 3);
@@ -456,7 +423,7 @@
         const d = coneData[i];
         const x = xScale(i);
 
-        ctx.strokeStyle = '#484f58';
+        ctx.strokeStyle = '#848d97';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(x, yScale(d.p10));
@@ -665,19 +632,19 @@
             <div class="chart-card">
               <div class="chart-title">Historical IV (20-Day Realized Volatility)</div>
               <div class="chart-container">
-                <canvas id="ivChart"></canvas>
+                <canvas id="ivChart" role="img" aria-label="Implied volatility chart"></canvas>
               </div>
             </div>
             <div class="chart-card">
               <div class="chart-title">Volatility Cone (Distribution at Different Lookbacks)</div>
               <div class="chart-container">
-                <canvas id="coneChart"></canvas>
+                <canvas id="coneChart" role="img" aria-label="Volatility cone chart"></canvas>
               </div>
             </div>
             <div class="chart-card">
               <div class="chart-title">Returns Distribution (Daily % Returns)</div>
               <div class="chart-container">
-                <canvas id="returnsChart"></canvas>
+                <canvas id="returnsChart" role="img" aria-label="Returns distribution chart"></canvas>
               </div>
             </div>
           </div>
@@ -719,5 +686,6 @@
       if (e.key === 'Enter') runAnalysis();
     });
   </script>
+    <script src="nav.js"></script>
 </body>
 </html>

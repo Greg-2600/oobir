@@ -103,5 +103,38 @@ class TestCorrelationId(unittest.TestCase):
         self.assertEqual(response.headers["X-Correlation-ID"], custom_id)
 
 
+class TestErrorDetailSanitization(unittest.TestCase):
+    """Unexpected 500 responses must not leak internal exception details."""
+
+    def setUp(self):
+        from starlette.testclient import TestClient as RawTC
+
+        self.client = RawTC(flow_api.app)
+
+    def test_internal_error_detail_is_replaced(self):
+        with (
+            patch("db.get_cached_data", return_value=None),
+            patch("db.set_cached_data"),
+            patch(
+                "flow.get_trading_strategy",
+                side_effect=RuntimeError("secret internal provider detail"),
+            ),
+        ):
+            response = self.client.get(
+                "/api/trading-strategy/AAPL", headers={"X-API-Key": TEST_API_KEY}
+            )
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.json()["detail"], "Internal server error")
+        self.assertNotIn("secret internal provider detail", response.text)
+
+    def test_client_error_detail_is_preserved(self):
+        response = self.client.get(
+            "/api/export/fundamentals/AAPL?format=xml",
+            headers={"X-API-Key": TEST_API_KEY},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("csv", response.json()["detail"])
+
+
 if __name__ == "__main__":
     unittest.main()

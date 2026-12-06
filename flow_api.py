@@ -9,15 +9,15 @@ import json
 import logging
 import math
 import os
+import time
 import uuid
 from contextlib import asynccontextmanager
 from datetime import date, datetime
-from typing import Any
+from typing import Annotated, Any
 
 import numpy as np
 import pandas as pd
 import pybreaker
-import yfinance as yf
 from fastapi import (
     Depends,
     FastAPI,
@@ -29,16 +29,27 @@ from fastapi import (
 )
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, field_validator
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.routing import Match
 
+import api_errors
 import db
 import db_timescale
 import flow
+import llm_backends
+import market_data_fallback
 import ml
+import runtime_env
+from fastapi_app import build_fastapi
+from request_metrics import PROMETHEUS_CONTENT_TYPE, REQUEST_METRICS
+from routers.cache import router as cache_router
+from routers.database import router as database_router
+from routers.system import router as system_router
 
 limiter = Limiter(key_func=get_remote_address)
 
@@ -83,12 +94,24 @@ async def lifespan(_app: FastAPI):
     """Initialize and cleanup services for app lifecycle."""
     logger.info("Starting OOBIR API...")
     logger.info("Database cache initialized")
+    if llm_backends.ai_enabled():
+        try:
+            flow.ensure_ai_backend()
+            logger.info(
+                "AI analysis enabled with backend: %s",
+                llm_backends.selected_backend_name(),
+            )
+        except Exception as exc:  # pylint: disable=broad-except
+            logger.warning("AI analysis enabled but backend is not ready: %s", str(exc))
+    else:
+        logger.info("AI analysis disabled")
     yield
     logger.info("Shutting down OOBIR API...")
 
 
-# Initialize FastAPI app
-app = FastAPI(
+# Initialize FastAPI app. build_fastapi turns native telemetry off when this
+# FastAPI/OpenTelemetry pair would raise TypeError from get_logger on request.
+app = build_fastapi(
     title="OOBIR Stock Analysis API",
     description="REST API for stock analysis and AI recommendations",
     version="1.0.0",
@@ -97,8 +120,8 @@ app = FastAPI(
 
 app.state.limiter = limiter
 
-# CORS for web UI (allow local and LAN UI origins)
-allowed_origins = [
+# CORS for web UI (allow local and LAN UI origins by default)
+DEFAULT_ALLOWED_ORIGINS = [
     "http://localhost",
     "http://localhost:8080",
     "http://localhost:8081",
@@ -113,10 +136,37 @@ allowed_origins = [
     "http://127.0.0.1:2009",
 ]
 
+
+def cors_origins_from_env(raw_origins: str | None) -> tuple[list[str], bool]:
+    """Resolve CORS origins and credential support from OOBIR_CORS_ORIGINS.
+
+    An unset or empty value keeps the default origin list. Entries are trimmed
+    and blank entries ignored. A wildcard origin disables credentials because
+    browsers never allow `Access-Control-Allow-Origin: *` with credentials.
+    """
+    if not raw_origins:
+        return list(DEFAULT_ALLOWED_ORIGINS), True
+
+    origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
+    if not origins:
+        return list(DEFAULT_ALLOWED_ORIGINS), True
+
+    allow_credentials = "*" not in origins
+    if not allow_credentials:
+        logger.warning(
+            "OOBIR_CORS_ORIGINS contains '*'; credentialed CORS requests disabled"
+        )
+    return origins, allow_credentials
+
+
+allowed_origins, allow_credentials = cors_origins_from_env(
+    os.getenv("OOBIR_CORS_ORIGINS")
+)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
-    allow_credentials=True,
+    allow_credentials=allow_credentials,
     allow_methods=["GET"],
     allow_headers=["*"],
 )
@@ -128,11 +178,44 @@ app.add_middleware(GZipMiddleware, minimum_size=1024)
 OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://ollama:11434")
 logger.info("Ollama host configured: %s", OLLAMA_HOST)
 
-PRICE_HISTORY_WINDOW = 121
 
-API_KEYS = set(os.getenv("OOBIR_API_KEYS", "").split(",")) - {""}
-if not API_KEYS:
-    API_KEYS = {"dev-api-key-change-in-production"}
+def _ai_backend_label() -> str:
+    """Return the configured AI backend name, or 'none' when AI is off."""
+    if not llm_backends.ai_enabled():
+        return "none"
+    return llm_backends.selected_backend_name()
+
+
+def _ollama_probe_status(timeout: float = 2.0) -> str:
+    """Probe Ollama without exposing host or credential details."""
+    try:
+        import requests  # pylint: disable=import-outside-toplevel
+
+        response = requests.get(f"{OLLAMA_HOST}/api/tags", timeout=timeout)
+        if response.status_code == 200:
+            return "healthy"
+        return f"unhealthy ({response.status_code})"
+    except Exception:  # pylint: disable=broad-except
+        return "unavailable"
+
+
+def _ai_health_payload() -> dict[str, Any]:
+    """Return non-fatal AI health details for the main health routes."""
+    ai_enabled = llm_backends.ai_enabled()
+    return {
+        "ai_enabled": ai_enabled,
+        "ai_backend": _ai_backend_label(),
+        "ollama_status": _ollama_probe_status() if ai_enabled else "disabled",
+    }
+
+
+PRICE_HISTORY_WINDOW = 121
+MAX_BATCH_SYMBOLS = 500
+MONEY_FLOW_PERIODS = ("day", "week", "month", "3month", "6month", "year")
+MONEY_FLOW_DIRECTIONS = ("in", "out")
+_SYMBOL_PATTERN = api_errors.SYMBOL_PATTERN
+
+API_KEYS = runtime_env.resolve_api_keys()
 
 
 @app.middleware("http")
@@ -154,15 +237,42 @@ async def add_correlation_id(request: Request, call_next):
     return response
 
 
+def _matched_path_symbol(request: Request) -> str | None:
+    """Return the symbol path parameter from the first fully matched route."""
+    for candidate in request.app.routes:
+        match, child_scope = candidate.matches(request.scope)
+        if match != Match.FULL:
+            continue
+        params = child_scope.get("path_params") or {}
+        symbol = params.get("symbol")
+        if isinstance(symbol, str):
+            return symbol
+        return None
+    return None
+
+
+@app.middleware("http")
+async def reject_invalid_symbol(request: Request, call_next):
+    """Reject malformed ticker path parameters before the handler runs."""
+    symbol = _matched_path_symbol(request)
+    if symbol is not None and not api_errors.is_valid_symbol(symbol):
+        return JSONResponse(
+            status_code=400,
+            content={"detail": api_errors.INVALID_SYMBOL_DETAIL},
+        )
+    return await call_next(request)
+
+
 @app.middleware("http")
 async def require_api_key_middleware(request: Request, call_next):
-    """Enforce API key authentication on all /api/ endpoints."""
-    if (
-        request.url.path.startswith("/api/")
-        and not request.url.path.startswith("/api/health")
-        and not request.url.path.startswith("/api/cache")
-        and os.getenv("OOBIR_AUTH_ENABLED", "true").lower() != "false"
-    ):
+    """Enforce API key authentication on all non-health API endpoints and /metrics."""
+    path = request.url.path
+    protected = (
+        path.startswith("/api/")
+        and not path.startswith("/api/health")
+        and not path.startswith("/api/cache")
+    ) or path == "/metrics"
+    if protected and os.getenv("OOBIR_AUTH_ENABLED", "true").lower() != "false":
         api_key = request.headers.get("X-API-Key")
         if not api_key:
             return JSONResponse(
@@ -173,7 +283,93 @@ async def require_api_key_middleware(request: Request, call_next):
     return await call_next(request)
 
 
+def _route_template(request: Request) -> str:
+    """Resolve a bounded route template, never the raw request path."""
+    template = getattr(request.scope.get("route"), "path", None)
+    if isinstance(template, str):
+        return template
+    for candidate in request.app.routes:
+        match, _ = candidate.matches(request.scope)
+        if match in (Match.FULL, Match.PARTIAL):
+            template = getattr(candidate, "path", None)
+            if isinstance(template, str):
+                return template
+    return "unmatched"
+
+
+@app.middleware("http")
+async def record_request_metrics(request: Request, call_next):
+    """Record counts, status classes, and latency for every HTTP request."""
+    started = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        REQUEST_METRICS.record(
+            request.method, _route_template(request), 500, time.perf_counter() - started
+        )
+        raise
+    REQUEST_METRICS.record(
+        request.method,
+        _route_template(request),
+        response.status_code,
+        time.perf_counter() - started,
+    )
+    return response
+
+
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore[arg-type]
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(_request: Request, exc: StarletteHTTPException):
+    """Return HTTP errors without leaking internal details for 500 responses.
+
+    Endpoints deliberately include safe, client-facing messages on 4xx and
+    selected 5xx (422/503) responses. A bare 500 is an unexpected failure, so
+    its exception text is logged server-side and replaced with a generic body.
+    """
+    detail = exc.detail
+    if exc.status_code == 500:
+        logger.error("Unhandled API error: %s", exc.detail)
+        detail = "Internal server error"
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": detail},
+        headers=getattr(exc, "headers", None),
+    )
+
+
+@app.exception_handler(flow.MarketDataError)
+async def market_data_error_handler(_request: Request, exc: flow.MarketDataError):
+    """Return 503 for genuine Yahoo Finance throttling or transport failures."""
+    headers = {}
+    if exc.retry_after is not None:
+        headers["Retry-After"] = str(int(exc.retry_after))
+    return JSONResponse(
+        status_code=503,
+        content={"detail": str(exc)},
+        headers=headers,
+    )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(_request: Request, exc: Exception):
+    """Return a JSON body for failures that escaped a route handler."""
+    logger.exception("Unhandled API error")
+    if isinstance(exc, json.JSONDecodeError):
+        return JSONResponse(
+            status_code=503,
+            content={"detail": api_errors.MARKET_DATA_UNREADABLE},
+        )
+    if api_errors.is_unavailable(exc):
+        return JSONResponse(
+            status_code=503,
+            content={"detail": api_errors.SERVICE_UNAVAILABLE},
+        )
+    return JSONResponse(
+        status_code=500,
+        content={"detail": api_errors.INTERNAL_ERROR},
+    )
 
 
 class ExploreParams(BaseModel):
@@ -232,185 +428,22 @@ class ExploreParams(BaseModel):
 
 
 # System/Cache Endpoints
-@app.get("/api/health")
-def health_endpoint():
-    """Health check endpoint."""
-    return {"status": "ok", "service": "OOBIR Stock Analysis API"}
+
+app.include_router(system_router)
 
 
-@app.get("/api/cache-info")
-def cache_info():
-    """Get cache information."""
-    return db.get_cache_stats()
-
-
-@app.post("/api/cache-flush")
-def flush_cache(endpoint: str | None = None, symbol: str | None = None):
-    """
-    Clear cache entries.
-
-    Query Parameters:
-        endpoint: Optional endpoint name to clear (e.g., 'price-history')
-        symbol: Optional stock symbol to clear (e.g., 'AAPL')
-
-    If both are omitted, entire cache is cleared.
-    """
-    count = db.clear_cache(endpoint=endpoint, symbol=symbol)
-    return {"cleared": count, "message": f"Cleared {count} cache entries"}
-
-
-@app.get("/")
-def root():
-    """API root endpoint."""
-    return {
-        "message": "OOBIR Stock Analysis API",
-        "docs": "/docs",
-        "redoc": "/redoc",
-        "ollama_host": OLLAMA_HOST,
-    }
-
-
-@app.get("/health")
-def health_check():
-    """Basic health check endpoint."""
-    logger.info("Health check requested")
-    return {
-        "status": "healthy",
-        "service": "oobir-api",
-        "ollama_configured": OLLAMA_HOST,
-    }
-
-
-@app.get("/health/ollama")
-def health_check_ollama():
-    """Health check endpoint that tests Ollama connectivity."""
-    logger.info("Ollama health check requested")
-    try:
-        import requests  # pylint: disable=import-outside-toplevel
-
-        response = requests.get(f"{OLLAMA_HOST}/api/tags", timeout=5)
-        if response.status_code == 200:
-            logger.info("Ollama health check: OK")
-            return {
-                "status": "healthy",
-                "ollama_host": OLLAMA_HOST,
-                "ollama_reachable": True,
-                "ollama_response_code": 200,
-            }
-        logger.warning("Ollama returned non-200: %s", response.status_code)
-        return JSONResponse(
-            status_code=503,
-            content={
-                "status": "degraded",
-                "ollama_host": OLLAMA_HOST,
-                "ollama_reachable": True,
-                "ollama_response_code": response.status_code,
-                "error": "Ollama returned unexpected status code",
-            },
-        )
-    except requests.exceptions.Timeout:  # pylint: disable=broad-except
-        logger.error("Ollama health check timeout: %s", OLLAMA_HOST)
-        return JSONResponse(
-            status_code=503,
-            content={
-                "status": "unhealthy",
-                "ollama_host": OLLAMA_HOST,
-                "ollama_reachable": False,
-                "error": "Timeout connecting to Ollama",
-            },
-        )
-    except requests.exceptions.ConnectionError as exc:
-        logger.error("Ollama health check connection error: %s", str(exc))
-        return JSONResponse(
-            status_code=503,
-            content={
-                "status": "unhealthy",
-                "ollama_host": OLLAMA_HOST,
-                "ollama_reachable": False,
-                "error": f"Cannot connect to Ollama: {exc!s}",
-            },
-        )
-    except Exception as exc:  # pylint: disable=broad-except
-        logger.error("Ollama health check failed: %s", str(exc))
-        return JSONResponse(
-            status_code=503,
-            content={
-                "status": "unhealthy",
-                "ollama_host": OLLAMA_HOST,
-                "error": str(exc),
-            },
-        )
-
-
-@app.get("/health/deps")
-def health_check_deps(request: Request):
-    """
-    Detailed health check for all dependencies.
-
-    Returns status of:
-    - yfinance (Yahoo Finance API)
-    - TimescaleDB (PostgreSQL)
-    - Ollama (LLM service)
-    - SQLite cache
-    """
-    import requests
-
-    deps: dict[str, Any] = {}
-    all_healthy = True
-
-    ollama_status = "unhealthy"
-    try:
-        response = requests.get(f"{OLLAMA_HOST}/api/tags", timeout=5)
-        if response.status_code == 200:
-            ollama_status = "healthy"
-        else:
-            all_healthy = False
-    except Exception:
-        all_healthy = False
-    deps["ollama"] = {"status": ollama_status, "host": OLLAMA_HOST}
-
-    cache_status = "healthy"
-    try:
-        stats = db.get_cache_stats()
-        deps["cache"] = {"status": cache_status, "stats": stats}
-    except Exception:
-        deps["cache"] = {"status": "unhealthy", "error": str(Exception)}
-        all_healthy = False
-
-    timescale_status = "unhealthy"
-    try:
-        conn = db_timescale.get_conn()
-        try:
-            cur = conn.cursor()
-            cur.execute("SELECT 1")
-            cur.close()
-            timescale_status = "healthy"
-        finally:
-            conn.close()
-    except Exception:
-        all_healthy = False
-    deps["timescale"] = {"status": timescale_status}
-
-    yfinance_status = "healthy"
-    try:
-        test_ticker = yf.Ticker("AAPL")
-        _ = test_ticker.fast_info
-        deps["yfinance"] = {"status": yfinance_status}
-    except Exception:
-        yfinance_status = "degraded"
-        deps["yfinance"] = {
-            "status": yfinance_status,
-            "note": "May still work but Yahoo Finance is slow/unavailable",
-        }
-
-    status_code = 200 if all_healthy else 503
-    return JSONResponse(
-        status_code=status_code,
-        content={
-            "status": "healthy" if all_healthy else "degraded",
-            "dependencies": deps,
-        },
+@app.get("/metrics")
+def metrics_endpoint() -> PlainTextResponse:
+    """Expose in-process request metrics in Prometheus text format."""
+    return PlainTextResponse(
+        REQUEST_METRICS.render(), media_type=PROMETHEUS_CONTENT_TYPE
     )
+
+
+def _call_flow(flow_function, *args, **kwargs):
+    """Call a flow helper and let genuine yfinance failures propagate."""
+    with flow.raise_market_data_errors():
+        return flow_function(*args, **kwargs)
 
 
 def with_cache(endpoint: str, symbol: str, flow_function, *args, **kwargs):
@@ -434,7 +467,18 @@ def with_cache(endpoint: str, symbol: str, flow_function, *args, **kwargs):
 
     # Cache miss - call the actual function
     logger.info(f"Cache miss for {endpoint}/{symbol}, fetching fresh data")
-    result = flow_function(symbol, *args, **kwargs)
+    try:
+        result = _call_flow(flow_function, symbol, *args, **kwargs)
+    except flow.MarketDataError:
+        stale = db.get_stale_cached_data(endpoint, symbol)
+        if stale is not None:
+            logger.warning(
+                "Serving stale cache for %s/%s after market data failure",
+                endpoint,
+                symbol,
+            )
+            return stale
+        raise
 
     # Parse JSON string if needed
     if isinstance(result, str):
@@ -497,7 +541,28 @@ def get_price_history_payload(symbol: str):
         db.set_cached_data("price-history", payload, symbol)
         return payload
 
-    result = flow.get_price_history(symbol)
+    try:
+        result = _call_flow(flow.get_price_history, symbol)
+    except flow.MarketDataError:
+        stale = db.get_stale_cached_data("price-history", symbol)
+        if stale is not None:
+            logger.warning(
+                "Serving stale price history for %s after market data failure",
+                symbol,
+            )
+            return normalize_price_history_payload(stale)
+        fallback_rows = market_data_fallback.fetch_price_history(
+            symbol, max_rows=PRICE_HISTORY_WINDOW
+        )
+        if fallback_rows:
+            logger.warning(
+                "Serving fallback price history for %s after market data failure",
+                symbol,
+            )
+            payload = normalize_price_history_payload({"data": fallback_rows})
+            db.set_cached_data("price-history", payload, symbol)
+            return payload
+        raise
     if isinstance(result, str):
         result = json.loads(result)
     result = normalize_price_history_payload(result)
@@ -507,7 +572,16 @@ def get_price_history_payload(symbol: str):
 
 
 def with_ai_cache(endpoint: str, symbol: str, flow_function, *args, **kwargs):
-    """Wrapper to cache AI responses while ensuring Ollama is available."""
+    """Wrapper to cache AI responses while ensuring a backend is available."""
+    if not llm_backends.ai_enabled():
+        raise HTTPException(status_code=503, detail=llm_backends.AI_DISABLED_DETAIL)
+
+    if llm_backends.selected_backend_name() != "ollama":
+        try:
+            flow.ensure_ai_backend()
+        except flow.AIUnavailableError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
     cached_data = db.get_cached_data(endpoint, symbol)
     if cached_data is not None:
         logger.info("Returning cached AI data for %s/%s", endpoint, symbol)
@@ -515,16 +589,13 @@ def with_ai_cache(endpoint: str, symbol: str, flow_function, *args, **kwargs):
 
     logger.info("Cache miss for %s/%s, calling AI model", endpoint, symbol)
 
-    # Ensure Ollama is reachable before invoking
-    flow.ensure_ollama(OLLAMA_HOST)
-
-    result = flow_function(symbol, *args, **kwargs)
+    result = _call_flow(flow_function, symbol, *args, **kwargs)
     if result is None:
         logger.error("AI endpoint %s returned None for %s", endpoint, symbol)
-        raise HTTPException(
-            status_code=503,
-            detail="AI service unavailable - Ollama connection failed or returned no response",
-        ) from None
+        detail = flow.ai_backend_error() or (
+            "AI analysis is unavailable: no usable backend returned a response."
+        )
+        raise HTTPException(status_code=503, detail=detail) from None
 
     # AI functions return plain strings, not JSON strings
     # Only attempt JSON parsing if it looks like JSON (starts with { or [)
@@ -744,7 +815,7 @@ def get_related_stocks_payload(symbol: str, limit: int, exclude: str):
 
         # If base ticker lacks fundamentals, fallback to flow data.
         if base_features["price"] <= 0:
-            raw = flow.get_fundamentals(symbol)
+            raw = _call_flow(flow.get_fundamentals, symbol)
             parsed = json.loads(raw) if isinstance(raw, str) else (raw or {})
             base_payload = parsed if isinstance(parsed, dict) else {"symbol": symbol}
             base_features = _feature_vector(base_payload)
@@ -812,8 +883,38 @@ def _compute_rsi(closes: list[float], period: int = 14) -> float | None:
     return 100.0 - (100.0 / (1.0 + rs))
 
 
+def _normalize_batch_symbols(symbols: list[str]) -> list[str]:
+    """Validate and normalize ticker symbols from a batch request body."""
+    if not symbols:
+        raise HTTPException(
+            status_code=422, detail="At least one ticker symbol is required"
+        )
+    if len(symbols) > MAX_BATCH_SYMBOLS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"At most {MAX_BATCH_SYMBOLS} ticker symbols are allowed",
+        )
+
+    normalized = []
+    for index, symbol in enumerate(symbols):
+        if not isinstance(symbol, str):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Ticker symbol at index {index} must be a string",
+            )
+        candidate = symbol.strip().upper()
+        if not _SYMBOL_PATTERN.fullmatch(candidate):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Ticker symbol at index {index} is not valid",
+            )
+        normalized.append(candidate)
+    return normalized
+
+
 def _parse_portfolio_tickers(portfolio: str, symbol: str) -> list[str]:
     """Parse comma-separated portfolio tickers and exclude current symbol."""
+    api_errors.require_symbol_list(portfolio)
     values = [
         item.strip().upper() for item in (portfolio or "").split(",") if item.strip()
     ]
@@ -1118,9 +1219,11 @@ def get_fundamentals(symbol: str):
     try:
         result = get_fundamentals_payload(symbol)
         return JSONResponse(content=result)
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching fundamentals for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 # ── ML Prediction Endpoints ─────────────────────────────────────────────────
@@ -1183,6 +1286,17 @@ def get_ml_price_history_payload(symbol: str):
             history = ticker.history(period="5y")
             payload = serialize_value(json.loads(history.to_json(orient="table")))
         except Exception as exc:  # pylint: disable=broad-except
+            mapped = flow.market_data_error_for(exc)
+            if mapped is not None:
+                stale = db.get_stale_cached_data("ml-price-history", symbol)
+                if stale is not None:
+                    logger.warning(
+                        "Serving stale ML price history for %s after market data "
+                        "failure",
+                        symbol,
+                    )
+                    return stale
+                raise mapped from exc
             logger.warning("ML yfinance history failed for %s: %s", symbol, str(exc))
             return None
 
@@ -1263,9 +1377,11 @@ def predict_symbol(symbol: str, horizon: int | None = None):
         )
     except HTTPException:
         raise
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("ML predict error for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/predict/{symbol}/backtest")
@@ -1295,13 +1411,17 @@ def predict_backtest(symbol: str, horizon: int | None = None):
         return JSONResponse(content=metrics)
     except HTTPException:
         raise
+    except flow.MarketDataError:
+        raise
+    except ml.limits.HeavyJobBusy as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("ML backtest error for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/predict/{symbol}/explore")
-def predict_explore(symbol: str, params: ExploreParams = Depends()):
+def predict_explore(symbol: str, params: Annotated[ExploreParams, Depends()]):
     """Run an interactive model-lab experiment for a symbol from UI knobs.
 
     Trains a fresh model for the requested configuration and returns the live
@@ -1363,9 +1483,11 @@ def predict_explore(symbol: str, params: ExploreParams = Depends()):
         raise
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ml.limits.HeavyJobBusy as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("ML explore error for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/predict/{symbol}/features")
@@ -1385,9 +1507,45 @@ def predict_features(symbol: str, top_n: int = 5):
         )
     except HTTPException:
         raise
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("ML features error for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
+
+
+def _price_row_date(row: dict) -> str:
+    """Return the YYYY-MM-DD prefix of a price-history row."""
+    raw_date = row.get("Date", "")
+    if raw_date is None:
+        return ""
+    return str(raw_date)[:10]
+
+
+def _filter_price_rows(rows: list, start: str | None, end: str | None) -> list:
+    """Keep dict rows whose date falls inside the optional window."""
+    filtered = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        row_date = _price_row_date(row)
+        if start and row_date < start:
+            continue
+        if end and row_date > end:
+            continue
+        filtered.append(row)
+    return filtered
+
+
+def _apply_price_history_window(result, start: str | None, end: str | None):
+    """Filter price history without assuming every payload is a dict."""
+    if not start and not end:
+        return result
+    if isinstance(result, dict) and isinstance(result.get("data"), list):
+        return {"data": _filter_price_rows(result["data"], start, end)}
+    if isinstance(result, list):
+        return _filter_price_rows(result, start, end)
+    return result
 
 
 @app.get("/api/price-history/{symbol}")
@@ -1397,18 +1555,13 @@ def get_price_history(symbol: str, start: str | None = None, end: str | None = N
     logger.info("Fetching price history for %s (start=%s, end=%s)", symbol, start, end)
     try:
         result = get_price_history_payload(symbol)
-        if start or end:
-            data = result.get("data") or result
-            if isinstance(data, list):
-                if start:
-                    data = [r for r in data if r.get("Date", "")[:10] >= start]
-                if end:
-                    data = [r for r in data if r.get("Date", "")[:10] <= end]
-            result = {"data": data} if "data" in result else data
+        result = _apply_price_history_window(result, start, end)
         return JSONResponse(content=result)
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching price history for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/analyst-targets/{symbol}")
@@ -1418,9 +1571,11 @@ def get_analyst_targets(symbol: str):
     try:
         result = with_cache("analyst-targets", symbol, flow.get_analyst_price_targets)
         return JSONResponse(content=result)
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching analyst targets for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/calendar/{symbol}")
@@ -1430,9 +1585,11 @@ def get_calendar(symbol: str):
     try:
         result = with_cache("calendar", symbol, flow.get_calendar)
         return JSONResponse(content=result)
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching calendar for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/balance-sheet/{symbol}")
@@ -1442,9 +1599,11 @@ def get_balance_sheet(symbol: str):
     try:
         result = with_cache("balance-sheet", symbol, flow.get_balance_sheet)
         return JSONResponse(content=result)
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching balance sheet for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/income-stmt/{symbol}")
@@ -1454,9 +1613,11 @@ def get_income_stmt(symbol: str):
     try:
         result = with_cache("income-stmt", symbol, flow.get_quarterly_income_stmt)
         return JSONResponse(content=result)
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching income statement for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/news/{symbol}")
@@ -1466,9 +1627,11 @@ def get_news(symbol: str):
     try:
         result = with_cache("news", symbol, flow.get_news)
         return JSONResponse(content=result)
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching news for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/option-chain/{symbol}")
@@ -1479,9 +1642,11 @@ def get_option_chain(symbol: str):
         result = with_cache("option-chain", symbol, flow.get_option_chain)
         result = serialize_value(result)
         return JSONResponse(content=result)
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching option chain for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/recommendations/{symbol}")
@@ -1496,9 +1661,11 @@ def get_recommendations(symbol: str):
         return JSONResponse(content=serialize_value(result))
     except HTTPException:
         raise
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching recommendations for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/institutional-holders/{symbol}")
@@ -1517,11 +1684,13 @@ def get_institutional_holders(symbol: str):
         return JSONResponse(content=serialize_value(result))
     except HTTPException:
         raise
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error(
             "Error fetching institutional holders for %s: %s", symbol, str(exc)
         )
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/insider-transactions/{symbol}")
@@ -1540,9 +1709,11 @@ def get_insider_transactions(symbol: str):
         return JSONResponse(content=serialize_value(result))
     except HTTPException:
         raise
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching insider transactions for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/analyst-upgrades/{symbol}")
@@ -1559,9 +1730,11 @@ def get_analyst_upgrades(symbol: str):
         return JSONResponse(content=serialize_value(result))
     except HTTPException:
         raise
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching analyst upgrades for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/related-stocks/{symbol}")
@@ -1576,13 +1749,16 @@ def get_related_stocks(
     and dividend profile similarity.
     """
     symbol = symbol.upper()
+    api_errors.require_symbol_list(exclude)
     logger.info("Fetching related stocks for %s", symbol)
     try:
         result = get_related_stocks_payload(symbol, limit, exclude)
         return JSONResponse(content=result)
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching related stocks for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/stock-snapshot/{symbol}")
@@ -1594,6 +1770,7 @@ def get_stock_snapshot(
 ):
     """Return a single payload for initial stock page rendering."""
     symbol = symbol.upper()
+    api_errors.require_symbol_list(exclude)
     logger.info("Fetching stock snapshot for %s", symbol)
     portfolio_tickers = _parse_portfolio_tickers(portfolio, symbol)
 
@@ -1634,6 +1811,8 @@ def get_stock_snapshot(
     for section, getter in section_getters.items():
         try:
             snapshot[section] = getter()
+        except flow.MarketDataError:
+            raise
         except Exception as exc:  # pylint: disable=broad-except
             logger.warning(
                 "Snapshot section failed for %s/%s: %s",
@@ -1641,7 +1820,7 @@ def get_stock_snapshot(
                 section,
                 str(exc),
             )
-            snapshot["section_errors"][section] = str(exc)  # type: ignore[index]
+            snapshot["section_errors"][section] = api_errors.client_message(exc)  # type: ignore[index]
 
     return JSONResponse(content=snapshot)
 
@@ -1659,15 +1838,17 @@ def get_screen_undervalued_large_caps():
 
         # Cache miss - fetch fresh data
         logger.info("Cache miss for screen-undervalued, fetching fresh data")
-        result = flow.get_screen_undervalued_large_caps()
+        result = _call_flow(flow.get_screen_undervalued_large_caps)
 
         # Cache the result
         db.set_cached_data("screen-undervalued", result, "ALL")
 
         return JSONResponse(content=result)
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error fetching undervalued screen: %s", str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/screener/money-flow")
@@ -1692,6 +1873,16 @@ def get_money_flow_screener(
     - period: 'day' (today), 'week' (5d), 'month' (1m), '3month' (3m), '6month' (6m), 'year' (1y)
     - direction: 'in' = top gainers by dollar volume, 'out' = top losers by dollar volume
     """
+    period = period.strip().lower()
+    direction = direction.strip().lower()
+    if period not in MONEY_FLOW_PERIODS:
+        raise HTTPException(
+            status_code=400,
+            detail=("period must be one of: " + ", ".join(MONEY_FLOW_PERIODS)),
+        )
+    if direction not in MONEY_FLOW_DIRECTIONS:
+        raise HTTPException(status_code=400, detail="direction must be 'in' or 'out'")
+
     logger.info(
         "Money flow screener requested: period=%s, direction=%s, limit=%d",
         period,
@@ -1706,66 +1897,22 @@ def get_money_flow_screener(
             logger.info("Returning cached money-flow data")
             return JSONResponse(content=cached_data)
 
-        flow.ensure_ollama(OLLAMA_HOST)
-        result = flow.get_money_flow_stocks(period, direction, limit)
+        result = _call_flow(flow.get_money_flow_stocks, period, direction, limit)
 
         db.set_cached_data("money-flow", result, cached_key)
         return JSONResponse(content=result)
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error in money-flow screener: %s", str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 # ============================================================================
 # Cache Management Endpoints
 # ============================================================================
 
-
-@app.get("/api/cache/stats")
-def get_cache_stats():
-    """Get cache statistics."""
-    logger.info("Cache stats requested")
-    try:
-        stats = db.get_cache_stats()
-        return JSONResponse(content=stats)
-    except Exception as exc:  # pylint: disable=broad-except
-        logger.error("Error getting cache stats: %s", str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
-
-
-@app.delete("/api/cache/{symbol}")
-def clear_symbol_cache(symbol: str):
-    """Clear cache for a specific symbol."""
-    logger.info("Clearing cache for %s", symbol)
-    try:
-        deleted_count = db.clear_symbol_cache(symbol)
-        return JSONResponse(
-            content={
-                "symbol": symbol,
-                "deleted_entries": deleted_count,
-                "message": f"Cleared {deleted_count} cache entries for {symbol}",
-            }
-        )
-    except Exception as exc:  # pylint: disable=broad-except
-        logger.error("Error clearing cache for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
-
-
-@app.delete("/api/cache/expired")
-def clear_expired_cache():
-    """Clear all expired cache entries."""
-    logger.info("Clearing expired cache entries")
-    try:
-        deleted_count = db.clear_expired_cache()
-        return JSONResponse(
-            content={
-                "deleted_entries": deleted_count,
-                "message": f"Cleared {deleted_count} expired cache entries",
-            }
-        )
-    except Exception as exc:  # pylint: disable=broad-except
-        logger.error("Error clearing expired cache: %s", str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+app.include_router(cache_router)
 
 
 # ============================================================================
@@ -1785,9 +1932,11 @@ def get_ai_fundamental_analysis(symbol: str):
         return JSONResponse(content=result)
     except HTTPException:
         raise
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error in AI fundamental analysis for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/ai/balance-sheet-analysis/{symbol}")
@@ -1802,9 +1951,11 @@ def get_ai_balance_sheet_analysis(symbol: str):
         return JSONResponse(content=result)
     except HTTPException:
         raise
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error in AI balance sheet analysis for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/ai/income-stmt-analysis/{symbol}")
@@ -1821,11 +1972,13 @@ def get_ai_quarterly_income_stm_analysis(symbol: str):
         return JSONResponse(content=result)
     except HTTPException:
         raise
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error(
             "Error in AI income statement analysis for %s: %s", symbol, str(exc)
         )
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/ai/technical-analysis/{symbol}")
@@ -1840,9 +1993,11 @@ def get_ai_technical_analysis(symbol: str):
         return JSONResponse(content=result)
     except HTTPException:
         raise
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error in AI technical analysis for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/ai/action-recommendation/{symbol}")
@@ -1857,9 +2012,11 @@ def get_ai_action_recommendation(symbol: str):
         return JSONResponse(content=result)
     except HTTPException:
         raise
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error in AI action recommendation for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/ai/action-recommendation-sentence/{symbol}")
@@ -1878,11 +2035,13 @@ def get_ai_action_recommendation_sentence(symbol: str):
         return JSONResponse(content=result)
     except HTTPException:
         raise
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error(
             "Error in AI action recommendation sentence for %s: %s", symbol, str(exc)
         )
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/ai/action-recommendation-word/{symbol}")
@@ -1901,11 +2060,13 @@ def get_ai_action_recommendation_single_word(symbol: str):
         return JSONResponse(content=result)
     except HTTPException:
         raise
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error(
             "Error in AI action recommendation word for %s: %s", symbol, str(exc)
         )
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/ai/news-sentiment/{symbol}")
@@ -1934,9 +2095,11 @@ def get_ai_news_sentiment(symbol: str):
                 ) from None
     except HTTPException:
         raise
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error in AI news sentiment for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/ai/full-report/{symbol}")
@@ -1949,9 +2112,11 @@ def get_ai_full_report(symbol: str):
         return JSONResponse(content=result)
     except HTTPException:
         raise
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error in AI full report for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/trading-strategy/{symbol}")
@@ -1962,9 +2127,11 @@ def get_trading_strategy(symbol: str):
         result = with_cache("trading-strategy", symbol, flow.get_trading_strategy)
         logger.info("Successfully generated trading strategy for %s", symbol)
         return JSONResponse(content=result)
+    except flow.MarketDataError:
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error generating trading strategy for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        api_errors.raise_for_unexpected(exc)
 
 
 @app.get("/api/decision-engine/{symbol}")
@@ -1978,263 +2145,16 @@ def get_decision_engine(symbol: str, portfolio: str = ""):
             _parse_portfolio_tickers(portfolio, symbol),
         )
         return JSONResponse(content=payload)
-    except Exception as exc:  # pylint: disable=broad-except
-        logger.error("Decision engine error for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
-
-
-# ── Fundamental Screener Endpoints ──────────────────────────────────────────
-
-
-@app.get("/api/fundamentals-db")
-def list_fundamentals_db(
-    sector: str | None = None,
-    min_market_cap: float | None = None,
-    max_pe: float | None = None,
-    min_dividend_yield: float | None = None,
-    min_roe: float | None = None,
-    max_debt_to_equity: float | None = None,
-    sort_by: str = "market_cap",
-    sort_dir: str = "desc",
-    limit: int = 100,
-):
-    """Search and filter stocks by fundamental metrics stored in the database."""
-    logger.info("Fundamental screener query: sector=%s sort=%s", sector, sort_by)
-
-    allowed_sort_cols = {
-        "market_cap",
-        "trailing_pe",
-        "forward_pe",
-        "dividend_yield",
-        "return_on_equity",
-        "profit_margins",
-        "revenue_growth",
-        "debt_to_equity",
-        "current_price",
-        "ticker",
-        "peg_ratio",
-        "price_to_book",
-        "earnings_growth",
-        "free_cashflow",
-    }
-    if sort_by not in allowed_sort_cols:
-        sort_by = "market_cap"
-    if sort_dir not in ("asc", "desc"):
-        sort_dir = "desc"
-    if limit < 1 or limit > 500:
-        limit = 100
-
-    # Build query with filters
-    conditions = []
-    params: list = []
-
-    if sector:
-        conditions.append("sector = %s")
-        params.append(sector)
-    if min_market_cap is not None:
-        conditions.append("market_cap >= %s")
-        params.append(min_market_cap)
-    if max_pe is not None:
-        conditions.append("trailing_pe <= %s AND trailing_pe > 0")
-        params.append(max_pe)
-    if min_dividend_yield is not None:
-        conditions.append("dividend_yield >= %s")
-        params.append(min_dividend_yield)
-    if min_roe is not None:
-        conditions.append("return_on_equity >= %s")
-        params.append(min_roe)
-    if max_debt_to_equity is not None:
-        conditions.append("debt_to_equity <= %s")
-        params.append(max_debt_to_equity)
-
-    base_sql = """
-        WITH latest AS (
-            SELECT DISTINCT ON (ticker)
-                ticker, short_name, long_name, sector, industry, exchange, currency,
-                market_cap, enterprise_value,
-                trailing_pe, forward_pe, peg_ratio, price_to_book, price_to_sales,
-                trailing_eps, forward_eps,
-                profit_margins, operating_margins, gross_margins,
-                return_on_equity, return_on_assets,
-                total_revenue, revenue_growth, earnings_growth,
-                ebitda, free_cashflow,
-                total_cash, total_debt, current_ratio, debt_to_equity,
-                dividend_yield, dividend_rate, payout_ratio,
-                current_price, previous_close,
-                fifty_two_week_high, fifty_two_week_low,
-                fifty_day_average, two_hundred_day_average,
-                target_mean_price, recommendation_key, number_of_analyst_opinions,
-                fetched_at
-            FROM fundamentals
-            WHERE ticker IS NOT NULL
-    """
-
-    try:
-        conn = db_timescale.get_conn()
-        try:
-            from psycopg2 import sql as psql  # pylint: disable=import-outside-toplevel
-            from psycopg2.extras import (
-                RealDictCursor,
-            )  # pylint: disable=import-outside-toplevel
-
-            query = psql.SQL(base_sql)
-            if conditions:
-                query += psql.SQL(" AND ") + psql.SQL(" AND ").join(
-                    psql.SQL(condition) for condition in conditions
-                )
-            query += psql.SQL("""
-                    ORDER BY ticker, fetched_at DESC
-                )
-                SELECT * FROM latest
-                ORDER BY {sort_col} {sort_dir} NULLS LAST
-                LIMIT %s
-                """).format(
-                sort_col=psql.Identifier(sort_by),
-                sort_dir=psql.SQL(sort_dir.upper()),
-            )
-
-            query_params = [*params, limit]
-
-            with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                cur.execute(query, query_params)
-                rows = cur.fetchall()
-
-            results = []
-            for row in rows:
-                d = dict(row)
-                for k, v in d.items():
-                    if isinstance(v, datetime):
-                        d[k] = v.isoformat()
-                    elif isinstance(v, (float, np.floating)) and pd.isna(v):
-                        d[k] = None
-                results.append(d)
-
-            return JSONResponse(content={"count": len(results), "results": results})
-        finally:
-            conn.close()
-    except Exception as exc:  # pylint: disable=broad-except
-        logger.error("Fundamental screener error: %s", str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
-
-
-@app.get("/api/fundamentals-db/sectors")
-def list_sectors():
-    """Return distinct sectors from the fundamentals database."""
-    try:
-        conn = db_timescale.get_conn()
-        try:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT DISTINCT sector FROM fundamentals WHERE sector IS NOT NULL ORDER BY sector"
-                )
-                sectors = [r[0] for r in cur.fetchall()]
-            return JSONResponse(content={"sectors": sectors})
-        finally:
-            conn.close()
-    except Exception as exc:  # pylint: disable=broad-except
-        logger.error("Error listing sectors: %s", str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
-
-
-@app.get("/api/fundamentals-db/{symbol}")
-def get_fundamentals_db(symbol: str):
-    """Get stored fundamental data for a specific ticker."""
-    logger.info("DB fundamentals requested for %s", symbol)
-    try:
-        conn = db_timescale.get_conn()
-        try:
-            result = db_timescale.fetch_latest_fundamentals(conn, symbol.upper())
-            if result is None:
-                raise HTTPException(
-                    status_code=404, detail=f"No fundamental data for {symbol}"
-                )
-            return JSONResponse(content=result)
-        finally:
-            conn.close()
-    except HTTPException:
+    except flow.MarketDataError:
         raise
     except Exception as exc:  # pylint: disable=broad-except
-        logger.error("Error fetching DB fundamentals for %s: %s", symbol, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        logger.error("Decision engine error for %s: %s", symbol, str(exc))
+        api_errors.raise_for_unexpected(exc)
 
 
-@app.get("/api/db/stats")
-def get_db_stats():
-    """Return data freshness and row counts for all TimescaleDB tables."""
-    try:
-        conn = db_timescale.get_conn()
-        try:
-            from psycopg2.extras import (
-                RealDictCursor,
-            )  # pylint: disable=import-outside-toplevel
+# ── Fundamental Screener and Database Endpoints ─────────────────────────────
 
-            with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                cur.execute("""
-                    SELECT
-                        COUNT(*) AS total_rows,
-                        COUNT(DISTINCT ticker) AS tickers,
-                        MAX(date)::date AS most_recent_date,
-                        MIN(date)::date AS oldest_date
-                    FROM price_history
-                """)
-                ph = dict(cur.fetchone())
-
-                cur.execute("""
-                    SELECT
-                        COUNT(*) AS total_rows,
-                        COUNT(DISTINCT ticker) AS tickers,
-                        MAX(fetched_at) AS last_fetched
-                    FROM fundamentals
-                """)
-                fu = dict(cur.fetchone())
-
-                cur.execute("""
-                    SELECT
-                        COUNT(*) AS total_rows,
-                        COUNT(DISTINCT ticker) AS tickers,
-                        MAX(date)::date AS most_recent_date
-                    FROM technical_indicators
-                """)
-                ti = dict(cur.fetchone())
-
-                cur.execute("""
-                    SELECT ticker, MAX(date)::date AS last_date
-                    FROM price_history
-                    GROUP BY ticker
-                    ORDER BY last_date ASC
-                    LIMIT 5
-                """)
-                stale = [dict(r) for r in cur.fetchall()]
-
-            # Serialize datetimes
-            for d in [ph, fu, ti]:
-                for k, v in d.items():
-                    if isinstance(v, datetime) or hasattr(v, "isoformat"):
-                        d[k] = v.isoformat()
-            for row in stale:
-                for k, v in row.items():
-                    if hasattr(v, "isoformat"):
-                        row[k] = v.isoformat()
-
-            return JSONResponse(
-                content={
-                    "price_history": {
-                        k: int(v) if isinstance(v, int) else v for k, v in ph.items()
-                    },
-                    "fundamentals": {
-                        k: int(v) if isinstance(v, int) else v for k, v in fu.items()
-                    },
-                    "technical_indicators": {
-                        k: int(v) if isinstance(v, int) else v for k, v in ti.items()
-                    },
-                    "stalest_tickers": stale,
-                }
-            )
-        finally:
-            conn.close()
-    except Exception as exc:  # pylint: disable=broad-except
-        logger.error("DB stats error: %s", str(exc))
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+app.include_router(database_router)
 
 
 @limiter.limit("10/minute")
@@ -2243,18 +2163,21 @@ def get_batch_fundamentals(request: Request, symbols: list[str]):
     """
     Get fundamentals for multiple tickers efficiently.
 
-    Request body: JSON array of ticker symbols, e.g. ["AAPL", "GOOGL", "MSFT"]
+    Request body: JSON array of ticker symbols, e.g. ["AAPL", "GOOGL", "MSFT"].
+    Up to 500 symbols per request; each must match a US ticker pattern.
 
     Returns:
         Dict mapping each symbol to its fundamentals payload
     """
-    symbols = [s.upper() for s in symbols]
+    symbols = _normalize_batch_symbols(symbols)
     results = {}
     for symbol in symbols:
         try:
             results[symbol] = get_fundamentals_payload(symbol)
         except Exception as exc:
-            results[symbol] = {"error": str(exc)}
+            logger.error("Batch fundamentals failed for %s: %s", symbol, exc)
+            message = api_errors.client_message(exc)
+            results[symbol] = {"error": message, "detail": message}
     return JSONResponse(content=results)
 
 
@@ -2264,18 +2187,21 @@ def get_batch_price_history(request: Request, symbols: list[str]):
     """
     Get price history for multiple tickers efficiently.
 
-    Request body: JSON array of ticker symbols, e.g. ["AAPL", "GOOGL", "MSFT"]
+    Request body: JSON array of ticker symbols, e.g. ["AAPL", "GOOGL", "MSFT"].
+    Up to 500 symbols per request; each must match a US ticker pattern.
 
     Returns:
         Dict mapping each symbol to its price history payload
     """
-    symbols = [s.upper() for s in symbols]
+    symbols = _normalize_batch_symbols(symbols)
     results = {}
     for symbol in symbols:
         try:
             results[symbol] = get_price_history_payload(symbol)
         except Exception as exc:
-            results[symbol] = {"error": str(exc)}
+            logger.error("Batch price history failed for %s: %s", symbol, exc)
+            message = api_errors.client_message(exc)
+            results[symbol] = {"error": message, "detail": message}
     return JSONResponse(content=results)
 
 
@@ -2293,7 +2219,11 @@ def export_fundamentals(request: Request, symbol: str, format: str = "csv"):
     if format not in ("csv", "json"):
         raise HTTPException(status_code=400, detail="Format must be 'csv' or 'json'")
 
-    data = get_fundamentals_payload(symbol)
+    try:
+        data = get_fundamentals_payload(symbol)
+    except Exception as exc:  # pylint: disable=broad-except
+        logger.error("Error exporting fundamentals for %s: %s", symbol, exc)
+        api_errors.raise_for_unexpected(exc)
 
     if format == "json":
         return JSONResponse(content=data)
@@ -2306,11 +2236,10 @@ def export_fundamentals(request: Request, symbol: str, format: str = "csv"):
         writer = csv.DictWriter(output, fieldnames=data.keys())
         writer.writeheader()
         writer.writerow(data)
-    elif isinstance(data, list):
-        if data and isinstance(data[0], dict):
-            writer = csv.DictWriter(output, fieldnames=data[0].keys())
-            writer.writeheader()
-            writer.writerows(data)
+    elif isinstance(data, list) and data and isinstance(data[0], dict):
+        writer = csv.DictWriter(output, fieldnames=data[0].keys())
+        writer.writeheader()
+        writer.writerows(data)
 
     output.seek(0)
     return StreamingResponse(
@@ -2336,7 +2265,11 @@ def export_price_history(request: Request, symbol: str, format: str = "csv"):
     if format not in ("csv", "json"):
         raise HTTPException(status_code=400, detail="Format must be 'csv' or 'json'")
 
-    data = get_price_history_payload(symbol)
+    try:
+        data = get_price_history_payload(symbol)
+    except Exception as exc:  # pylint: disable=broad-except
+        logger.error("Error exporting price history for %s: %s", symbol, exc)
+        api_errors.raise_for_unexpected(exc)
 
     if format == "json":
         return JSONResponse(content=data)
@@ -2351,11 +2284,10 @@ def export_price_history(request: Request, symbol: str, format: str = "csv"):
             writer = csv.DictWriter(output, fieldnames=rows[0].keys())
             writer.writeheader()
             writer.writerows(rows)
-    elif isinstance(data, list):
-        if data and isinstance(data[0], dict):
-            writer = csv.DictWriter(output, fieldnames=data[0].keys())
-            writer.writeheader()
-            writer.writerows(data)
+    elif isinstance(data, list) and data and isinstance(data[0], dict):
+        writer = csv.DictWriter(output, fieldnames=data[0].keys())
+        writer.writeheader()
+        writer.writerows(data)
 
     output.seek(0)
     return StreamingResponse(
@@ -2407,6 +2339,14 @@ async def price_websocket(websocket: WebSocket, symbol: str):
     that accepts connections but does not yet push live price updates
     (requires a background task to poll yfinance and broadcast).
     """
+    if not api_errors.is_valid_symbol(symbol):
+        await websocket.send_denial_response(
+            JSONResponse(
+                status_code=400,
+                content={"detail": api_errors.INVALID_SYMBOL_DETAIL},
+            )
+        )
+        return
     symbol = symbol.upper()
     await manager.connect(websocket, symbol)
     try:

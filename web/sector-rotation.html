@@ -10,7 +10,7 @@
         :root {
             --bg-primary: #0d1117; --bg-secondary: #161b22; --bg-card: #1c2128;
             --bg-input: #0d1117; --border: #30363d; --text-primary: #e6edf3;
-            --text-secondary: #8b949e; --text-muted: #484f58; --accent: #58a6ff;
+            --text-secondary: #8b949e; --text-muted: #848d97; --accent: #58a6ff;
             --accent-dim: #1f3a5c; --green: #3fb950; --green-dim: #0f2a1a;
             --red: #f85149; --red-dim: #2a1214; --yellow: #d29922; --yellow-dim: #2a200a;
             --purple: #bc8cff;
@@ -24,10 +24,6 @@
         .sr-topbar h1 { font-size: 0.95rem; font-weight: 700; color: var(--text-primary); flex: 1; }
         .sr-topbar .theme-toggle { background: none; border: 1px solid var(--border); color: var(--text-secondary); border-radius: 6px; padding: 5px 10px; cursor: pointer; font-size: 0.9rem; }
 
-        .app-nav { background: var(--bg-secondary); border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 24px; position: sticky; top: 56px; z-index: 199; }
-        .app-nav a { color: var(--text-secondary); text-decoration: none; font-size: 0.82rem; padding: 4px 8px; border-radius: 4px; transition: all 0.15s; }
-        .app-nav a:hover { color: var(--text-primary); background: var(--bg-card); }
-        .app-nav a.active { color: var(--accent); font-weight: 600; }
 
         .sr-content { padding: 28px 24px; }
 
@@ -37,7 +33,7 @@
         .sr-header p { color: var(--text-muted); font-size: 0.82rem; margin-top: 4px; }
         .sr-controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
         .sr-controls select { padding: 8px 12px; background: var(--bg-input); border: 1px solid var(--border); color: var(--text-primary); border-radius: 6px; font-size: 0.85rem; }
-        .sr-controls button { padding: 8px 16px; background: var(--accent); color: white; border: none; border-radius: 6px; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
+        .sr-controls button { padding: 8px 16px; background: #1557b0; color: #fff; border: none; border-radius: 6px; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
         .sr-controls button:hover { opacity: 0.9; }
 
         /* Signal banner */
@@ -61,7 +57,7 @@
         .heatmap-period { font-size: 0.65rem; color: var(--text-muted); text-align: center; margin-bottom: 4px; }
 
         /* Performance table */
-        .perf-table-wrap { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-bottom: 28px; }
+        .perf-table-wrap { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; overflow: auto; margin-bottom: 28px; }
         .perf-table { width: 100%; border-collapse: collapse; }
         .perf-table th { background: var(--bg-secondary); padding: 10px 14px; text-align: left; font-size: 0.7rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; white-space: nowrap; cursor: pointer; user-select: none; }
         .perf-table th:hover { color: var(--text-primary); }
@@ -105,44 +101,19 @@
     <div class="sr-page">
         <div class="sr-topbar">
             <a class="sr-topbar-brand" href="search.html">OOBIR</a>
-            <h1>🔄 Sector Rotation</h1>
-            <button id="theme-toggle" class="theme-toggle">🌙</button>
+            <span class="app-page-label">Sector Rotation</span>
+            <button id="theme-toggle" class="theme-toggle" aria-label="Toggle dark mode">🌙</button>
         </div>
-        <nav class="app-nav" aria-label="Primary navigation">
-            <a href="search.html">Search</a>
-            <a href="index.html">Stock Screen</a>
-            <a href="screener.html">Fundamentals</a>
-            <a href="markets.html">Markets</a>
-            <a href="sectors.html">Sectors</a>
-            <a href="stocks.html">AI Picks</a>
-            <a href="predictions.html">AI Predictions</a>
-            <a href="money-flow.html">Money Flow</a>
-            <a href="dividends.html">Dividends</a>
-            <a href="crypto.html">Crypto</a>
-            <a href="metals.html">Metals</a>
-            <a href="commodities.html">Commodities</a>
-            <a href="portfolio.html">Portfolio</a>
-            <a href="watchlist.html">Watchlist</a>
-            <a href="options.html">Options</a>
-            <a href="backtest.html">Backtest</a>
-            <a href="correlations.html">Correlations</a>
-            <a href="compare-sectors.html" class="active">Compare</a>
-            <a href="news-timeline.html">News</a>
-            <a href="calendar.html">Calendar</a>
-            <a href="optimizer.html">Optimizer</a>
-            <a href="correlation-matrix.html">Corr Matrix</a>
-            <a href="volatility.html">Volatility</a>
-            <a href="dashboard.html">Briefing</a>
-        </nav>
+        <nav class="app-nav" data-nav aria-label="Primary navigation"></nav>
 
         <div class="sr-content">
             <div class="sr-header">
                 <div>
-                    <h1>Sector Rotation Dashboard</h1>
+                    <h1 class="page-title">Sector Rotation Dashboard</h1>
                     <p>Track sector ETFs and identify rotation signals based on relative performance</p>
                 </div>
                 <div class="sr-controls">
-                    <select id="period-select">
+                    <select id="period-select" aria-label="Performance period">
                         <option value="1mo">1 Month</option>
                         <option value="3mo">3 Months</option>
                         <option value="6mo">6 Months</option>
@@ -162,7 +133,7 @@
 
             <div class="sr-chart-card">
                 <h3>Relative Performance — <span id="chart-period-label">YTD</span></h3>
-                <canvas id="sr-chart" class="sr-chart-canvas"></canvas>
+                <canvas id="sr-chart" class="sr-chart-canvas" role="img" aria-label="Sector rotation chart"></canvas>
             </div>
 
             <div class="perf-table-wrap">
@@ -194,7 +165,7 @@
 
     const SECTORS = [
         { ticker: 'XLK', name: 'Technology', color: '#3b82f6' },
-        { ticker: 'XLF', name: 'Financials', color: '#10b981' },
+        { ticker: 'XLF', name: 'Financials', color: '#047857' },
         { ticker: 'XLV', name: 'Healthcare', color: '#f59e0b' },
         { ticker: 'XLE', name: 'Energy', color: '#f97316' },
         { ticker: 'XLY', name: 'Consumer Disc.', color: '#ec4899' },
@@ -242,14 +213,12 @@
     }
 
     function getHeatmapColor(val) {
-        if (val > 15) return '#15803d';
-        if (val > 8) return '#22c55e';
-        if (val > 3) return '#4ade80';
-        if (val > 0) return '#86efac';
-        if (val > -3) return '#fca5a5';
-        if (val > -8) return '#f87171';
-        if (val > -15) return '#ef4444';
-        return '#b91c1c';
+        if (val > 8) return '#166534';
+        if (val > 3) return '#15803d';
+        if (val > 0) return '#bbf7d0';
+        if (val > -3) return '#fecaca';
+        if (val > -8) return '#b91c1c';
+        return '#991b1b';
     }
 
     function renderSignals() {
@@ -290,7 +259,7 @@
             periods.forEach(p => {
                 const val = d[p] || 0;
                 const color = getHeatmapColor(val);
-                const textColor = val > 5 ? 'white' : val < -5 ? 'white' : 'inherit';
+                const textColor = Math.abs(val) > 3 ? '#ffffff' : '#0d1117';
                 html += `<div class="heatmap-cell" style="background:${color};color:${textColor}" data-ticker="${s.ticker}" data-period="${p}" data-val="${val.toFixed(1)}">${val >= 0 ? '+' : ''}${val.toFixed(1)}%</div>`;
             });
             html += '</div>';
@@ -437,5 +406,6 @@
         applyTheme(getPreferredTheme());
     })();
     </script>
+    <script src="nav.js"></script>
 </body>
 </html>

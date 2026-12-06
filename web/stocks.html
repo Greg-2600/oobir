@@ -3,7 +3,7 @@
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Stock Screener - OOBIR</title>
+        <title>Stock Screener — OOBIR</title>
         <link rel="stylesheet" href="styles.css">
         <link rel="icon" href="favicon.svg" type="image/svg+xml">
         <style>
@@ -100,11 +100,11 @@
         }
 
         .metric-value.positive {
-            color: #10b981;
+            color: #047857;
         }
 
         .metric-value.negative {
-            color: #ef4444;
+            color: #b91c1c;
         }
 
         .mini-chart {
@@ -136,7 +136,7 @@
             display: inline-flex;
             align-items: center;
             gap: 4px;
-            background: #10b981;
+            background: #047857;
             color: white;
             padding: 4px 8px;
             border-radius: 4px;
@@ -170,7 +170,7 @@
             align-items: center;
             justify-content: center;
             height: 100px;
-            color: #9ca3af;
+            color: #4b5563;
             font-size: 0.85em;
         }
         </style>
@@ -183,40 +183,12 @@
                         <a class="app-brand" href="search.html">OOBIR</a>
                         <span class="app-page-label">AI Picks</span>
                     </div>
-                    <nav class="app-nav" aria-label="Primary navigation">
-                        <a href="search.html">Search</a>
-                        <a href="index.html">Stock Screen</a>
-                        <a href="screener.html">Fundamentals</a>
-                        <a href="markets.html">Markets</a>
-                        <a href="sectors.html">Sectors</a>
-                        <a href="stocks.html" class="active">AI Picks</a>
-                        <a href="predictions.html">AI Predictions</a>
-                        <a href="money-flow.html">Money Flow</a>
-                        <a href="dividends.html">Dividends</a>
-                        <a href="crypto.html">Crypto</a>
-                        <a href="metals.html">Metals</a>
-                        <a href="portfolio.html">Portfolio</a>
-                        <a href="watchlist.html">Watchlist</a>
-                        <a href="options.html">Options</a>
-                        <a href="backtest.html">Backtest</a>
-                          <a href="correlations.html">Correlations</a>
-                        <a href="compare-sectors.html">Compare</a>
-                        <a href="optimizer.html">Optimizer</a>
-                        <a href="correlation-matrix.html">Corr Matrix</a>
-                        <a href="volatility.html">Volatility</a>
-                        <a href="news-timeline.html">News</a>
-                        <a href="calendar.html">Calendar</a>
-                        <a href="predictions.html">AI</a>
-                        <a href="news-timeline.html">News</a>
-                        <a href="calendar.html">Calendar</a>
-                        <a href="commodities.html">Commodities</a>
-                        <a href="dashboard.html">Briefing</a>
-                    </nav>
+                    <nav class="app-nav" data-nav aria-label="Primary navigation"></nav>
                     <button id="theme-toggle" class="theme-toggle" aria-label="Toggle dark mode">🌙</button>
                 </div>
             </header>
             <div style="margin-top: 16px; margin-bottom: 12px;">
-                <h1>📊 AI Selected Stocks</h1>
+                <h1 class="page-title">📊 AI Selected Stocks</h1>
             </div>
             <div id="stocks-container">
                 <div class="loading-state">
@@ -469,7 +441,7 @@
 
                 <div class="mini-chart" id="${chartContainerId}">
                     ${priceHistory.data && priceHistory.data.length > 0 
-                        ? '<div style="color: #9ca3af; font-size: 0.85em; text-align: center;">Loading chart...</div>' 
+                        ? '<div style="color: #4b5563; font-size: 0.85em; text-align: center;">Loading chart...</div>' 
                         : '<div class="chart-loading">No chart data</div>'}
                 </div>
 
@@ -656,5 +628,6 @@
             applyTheme(getPreferredTheme());
         })();
     </script>
+    <script src="nav.js"></script>
 </body>
 </html>

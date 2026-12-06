@@ -3,7 +3,7 @@
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Markets - OOBIR</title>
+        <title>Markets — OOBIR</title>
         <link rel="stylesheet" href="styles.css">
         <link rel="icon" href="favicon.svg" type="image/svg+xml">
         <style>
@@ -130,7 +130,7 @@
         .stock-meta .country { color:#6b7280 }
         .flag-large { display:block; font-size:20px; line-height:1; margin-bottom:6px }
 
-        .stock-price { font-size: 1.1em; font-weight: 700; color: #1a73e8; }
+        .stock-price { font-size: 1.1em; font-weight: 700; color: #1557b0; }
         /* Trend color helpers: color whole card background for clearer signal */
         .stock-card.trend-up { background: linear-gradient(180deg, rgba(16,185,129,0.06), rgba(16,185,129,0.02)); border-color: rgba(16,185,129,0.2); box-shadow: 0 8px 24px rgba(16,185,129,0.06); }
         .stock-card.trend-down { background: linear-gradient(180deg, rgba(239,68,68,0.06), rgba(239,68,68,0.02)); border-color: rgba(239,68,68,0.2); box-shadow: 0 8px 24px rgba(239,68,68,0.06); }
@@ -157,7 +157,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            color: #9ca3af;
+            color: #4b5563;
             font-size: 0.85em;
             border: 1px solid #e5e7eb;
             position: relative;
@@ -188,37 +188,12 @@
                         <a class="app-brand" href="search.html">OOBIR</a>
                         <span class="app-page-label">Markets</span>
                     </div>
-                    <nav class="app-nav" aria-label="Primary navigation">
-                        <a href="search.html">Search</a>
-                        <a href="index.html">Stock Screen</a>
-                        <a href="screener.html">Fundamentals</a>
-                        <a href="markets.html" class="active">Markets</a>
-                        <a href="sectors.html">Sectors</a>
-                        <a href="stocks.html">AI Picks</a>
-                        <a href="predictions.html">AI Predictions</a>
-                        <a href="money-flow.html">Money Flow</a>
-                        <a href="dividends.html">Dividends</a>
-                        <a href="crypto.html">Crypto</a>
-                        <a href="metals.html">Metals</a>
-                        <a href="portfolio.html">Portfolio</a>
-                        <a href="watchlist.html">Watchlist</a>
-                        <a href="options.html">Options</a>
-                        <a href="backtest.html">Backtest</a>
-                          <a href="correlations.html">Correlations</a>
-                        <a href="compare-sectors.html">Compare</a>
-                        <a href="news-timeline.html">News</a>
-                        <a href="calendar.html">Calendar</a>
-                        <a href="commodities.html">Commodities</a>
-                        <a href="optimizer.html">Optimizer</a>
-                        <a href="correlation-matrix.html">Corr Matrix</a>
-                        <a href="volatility.html">Volatility</a>
-                        <a href="dashboard.html">Briefing</a>
-                    </nav>
+                    <nav class="app-nav" data-nav aria-label="Primary navigation"></nav>
                     <button id="theme-toggle" class="theme-toggle" aria-label="Toggle dark mode">🌙</button>
                 </div>
             </header>
             <div class="stocks-header-left" style="margin: 16px 0 10px 0;">
-                <h1>🌐 International Market Indexes</h1>
+                <h1 class="page-title">🌐 International Market Indexes</h1>
                 <p class="hero-subtitle">30-day mini candlesticks with trend tinting by region</p>
                 <div class="hero-tags">
                     <span class="pill">Live OHLC mini charts</span>
@@ -778,5 +753,6 @@
             applyTheme(getPreferredTheme());
         })();        </script>
     </script>
+    <script src="nav.js"></script>
 </body>
 </html>

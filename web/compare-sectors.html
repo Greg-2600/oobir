@@ -31,11 +31,11 @@
         .compare-table .up { color: #15803d; font-weight: 700; }
         .compare-table .down { color: #b91c1c; font-weight: 700; }
         .compare-table .neutral { color: #64748b; }
-        .empty-state { text-align: center; padding: 40px; color: #94a3b8; }
+        .empty-state { text-align: center; padding: 40px; color: #4b5563; }
         .compare-section-title { font-size: 0.9rem; font-weight: 700; color: #1f2937; margin: 20px 0 12px; }
         [data-theme="dark"] .compare-header h1 { color: #f1f5f9; }
         [data-theme="dark"] .compare-chart, [data-theme="dark"] .compare-table { background: #1e293b; border-color: #334155; }
-        [data-theme="dark"] .compare-table th { background: #0f172a; color: #94a3b8; }
+        [data-theme="dark"] .compare-table th { background: #0f172a; color: #9aa0a6; }
         [data-theme="dark"] .compare-table td { border-color: #334155; }
         [data-theme="dark"] .compare-table tr:hover td { background: #0f172a; }
         [data-theme="dark"] .compare-table .ticker-cell { color: #f1f5f9; }
@@ -49,32 +49,14 @@
                 <a class="app-brand" href="search.html">OOBIR</a>
                 <span class="app-page-label">Compare Sectors</span>
             </div>
-            <nav class="app-nav" aria-label="Primary navigation">
-                <a href="search.html">Search</a><a href="index.html">Stock Screen</a>
-                <a href="screener.html">Fundamentals</a><a href="markets.html">Markets</a>
-                <a href="sectors.html">Sectors</a><a href="stocks.html">AI Picks</a>
-                <a href="predictions.html">AI Predictions</a><a href="money-flow.html">Money Flow</a>
-                <a href="watchlist.html">Watchlist</a><a href="portfolio.html">Portfolio</a>
-                <a href="dividends.html">Dividends</a><a href="options.html">Options</a>
-                <a href="backtest.html">Backtest</a><a href="correlations.html">Correlations</a>
-                        <a href="compare-sectors.html">Compare</a>
-                        <a href="news-timeline.html">News</a>
-                        <a href="calendar.html">Calendar</a>
-                <a href="commodities.html">Commodities</a>
-                <a href="crypto.html">Crypto</a>
-                <a href="metals.html">Metals</a>
-                        <a href="optimizer.html">Optimizer</a>
-                        <a href="correlation-matrix.html">Corr Matrix</a>
-                        <a href="volatility.html">Volatility</a>
-                        <a href="dashboard.html">Briefing</a>
-            </nav>
+            <nav class="app-nav" data-nav aria-label="Primary navigation"></nav>
             <button id="theme-toggle" class="theme-toggle" aria-label="Toggle dark mode">🌙</button>
         </div>
     </header>
 
     <div class="compare-page">
         <div class="compare-header">
-            <h1>📊 Sector Compare</h1>
+            <h1 class="page-title">📊 Sector Compare</h1>
             <p>Select 2-4 sectors to compare performance, valuation, and momentum</p>
         </div>
 
@@ -82,7 +64,7 @@
         <div id="compare-results" style="display:none">
             <div class="compare-chart">
                 <h3>📈 Normalized Performance (From Start Date)</h3>
-                <canvas id="compare-canvas" class="compare-canvas"></canvas>
+                <canvas id="compare-canvas" class="compare-canvas" role="img" aria-label="Sector comparison chart"></canvas>
             </div>
             <div class="compare-section-title">📋 Comparison Metrics</div>
             <table class="compare-table" id="compare-table"></table>
@@ -98,7 +80,7 @@
         { ticker: 'XLF',  name: 'Financials',      color: '#3b82f6' },
         { ticker: 'XLK',  name: 'Technology',       color: '#8b5cf6' },
         { ticker: 'XLE',  name: 'Energy',           color: '#f59e0b' },
-        { ticker: 'XLV',  name: 'Healthcare',       color: '#10b981' },
+        { ticker: 'XLV',  name: 'Healthcare',       color: '#047857' },
         { ticker: 'XLY',  name: 'Consumer Disc.',   color: '#ec4899' },
         { ticker: 'XLP',  name: 'Consumer Staples', color: '#14b8a6' },
         { ticker: 'XLI',  name: 'Industrials',      color: '#f97316' },
@@ -219,7 +201,7 @@
             const y = pad.t + (i / 4) * ch;
             ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + cw, y); ctx.stroke();
             const val = maxV - (i / 4) * range;
-            ctx.fillStyle = '#94a3b8'; ctx.font = '18px system-ui'; ctx.textAlign = 'right';
+            ctx.fillStyle = '#4b5563'; ctx.font = '18px system-ui'; ctx.textAlign = 'right';
             ctx.fillText(val.toFixed(1) + '%', pad.l - 6, y + 5);
         }
         // Zero line
@@ -292,5 +274,6 @@
     window.addEventListener('resize', () => { if (selectedSectors.size >= 2) drawCompareChart(); });
     init();
     </script>
+    <script src="nav.js"></script>
 </body>
 </html>

@@ -11,9 +11,11 @@ import numpy as np
 import pandas as pd
 
 from . import config, features
+from .limits import guarded
 from .model import build_estimator, fast_estimator
 
 
+@guarded("backtest")
 def run_backtest(
     frame: pd.DataFrame,
     horizon: int | None = None,

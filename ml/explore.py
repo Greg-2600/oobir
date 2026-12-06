@@ -15,6 +15,7 @@ import pandas as pd
 from . import backtest as backtest_mod
 from . import config, dataset, features, labels, model
 from .features import FEATURE_GROUPS, resolve_feature_columns
+from .limits import guarded
 
 # Bounds enforced server-side so the lab cannot request unbounded work.
 HORIZON_MIN, HORIZON_MAX = 1, 60
@@ -94,6 +95,7 @@ def normalize_knobs(raw: dict | None) -> dict:
     }
 
 
+@guarded("explore")
 def explore(price_payload, knobs: dict | None = None) -> dict:
     """Run a full prediction + backtest experiment for one ticker.
 

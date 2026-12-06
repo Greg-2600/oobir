@@ -27,18 +27,18 @@
         .news-article .article-sentiment.pos { background: #f0fdf4; color: #15803d; }
         .news-article .article-sentiment.neg { background: #fef2f2; color: #b91c1c; }
         .news-article .article-sentiment.neu { background: #f8fafc; color: #64748b; }
-        .news-article .article-meta { font-size: 0.75rem; color: #94a3b8; margin-top: 4px; }
+        .news-article .article-meta { font-size: 0.75rem; color: #4b5563; margin-top: 4px; }
         .news-article .article-summary { font-size: 0.82rem; color: #475569; line-height: 1.5; margin-top: 8px; }
-        .empty-state { text-align: center; padding: 60px; color: #94a3b8; }
+        .empty-state { text-align: center; padding: 60px; color: #4b5563; }
         .empty-state h3 { font-size: 1rem; color: #64748b; }
-        .loading-state { text-align: center; padding: 40px; color: #94a3b8; }
+        .loading-state { text-align: center; padding: 40px; color: #4b5563; }
         .sentiment-legend { display: flex; gap: 16px; justify-content: center; margin-bottom: 14px; font-size: 0.78rem; }
         .sentiment-legend span { display: flex; align-items: center; gap: 6px; }
         .sentiment-legend .dot { width: 10px; height: 10px; border-radius: 50%; }
         [data-theme="dark"] .news-header h1 { color: #f1f5f9; }
         [data-theme="dark"] .news-chart-card, [data-theme="dark"] .news-article { background: #1e293b; border-color: #334155; }
         [data-theme="dark"] .news-article .article-title { color: #f1f5f9; }
-        [data-theme="dark"] .news-article .article-summary { color: #94a3b8; }
+        [data-theme="dark"] .news-article .article-summary { color: #9aa0a6; }
         [data-theme="dark"] .news-article .article-meta { color: #64748b; }
     </style>
 </head>
@@ -49,26 +49,16 @@
                 <a class="app-brand" href="search.html">OOBIR</a>
                 <span class="app-page-label">News Sentiment</span>
             </div>
-            <nav class="app-nav" aria-label="Primary navigation">
-                <a href="search.html">Search</a><a href="index.html">Stock Screen</a>
-                <a href="screener.html">Fundamentals</a><a href="markets.html">Markets</a>
-                <a href="sectors.html">Sectors</a><a href="stocks.html">AI Picks</a>
-                <a href="predictions.html">AI Predictions</a><a href="money-flow.html">Money Flow</a>
-                <a href="watchlist.html">Watchlist</a><a href="portfolio.html">Portfolio</a>
-                <a href="dividends.html">Dividends</a><a href="options.html">Options</a>
-                <a href="backtest.html">Backtest</a><a href="correlations.html">Correlations</a>
-                <a href="compare-sectors.html">Compare</a><a href="commodities.html">Commodities</a>
-                <a href="dashboard.html">Briefing</a>
-            </nav>
-            <button id="theme-toggle" class="theme-toggle">🌙</button>
+            <nav class="app-nav" data-nav aria-label="Primary navigation"></nav>
+            <button id="theme-toggle" class="theme-toggle" aria-label="Toggle dark mode">🌙</button>
         </div>
     </header>
 
     <div class="news-page">
         <div class="news-header">
-            <h1>📰 News Sentiment Timeline</h1>
+            <h1 class="page-title">📰 News Sentiment Timeline</h1>
             <div class="news-lookup">
-                <input type="text" id="news-ticker" placeholder="TICKER" value="AAPL">
+                <input type="text" id="news-ticker" placeholder="TICKER" value="AAPL" aria-label="Ticker">
                 <button class="btn-primary" onclick="loadNews()">Load News</button>
             </div>
         </div>
@@ -82,7 +72,7 @@
                     <span><div class="dot" style="background:#10b981"></div> Bullish articles</span>
                     <span><div class="dot" style="background:#ef4444"></div> Bearish articles</span>
                 </div>
-                <canvas id="news-canvas" class="news-canvas"></canvas>
+                <canvas id="news-canvas" class="news-canvas" role="img" aria-label="News sentiment chart"></canvas>
             </div>
             <div class="news-chart-card">
                 <h3>📋 Recent Articles</h3>
@@ -209,7 +199,7 @@
             const y = pad.t + (i / 4) * ch;
             ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + cw, y); ctx.stroke();
             const val = maxV - (i / 4) * range;
-            ctx.fillStyle = '#94a3b8'; ctx.font = '18px system-ui'; ctx.textAlign = 'right';
+            ctx.fillStyle = '#4b5563'; ctx.font = '18px system-ui'; ctx.textAlign = 'right';
             ctx.fillText(val.toFixed(1) + '%', pad.l - 6, y + 5);
         }
         // Zero
@@ -285,5 +275,6 @@
         if (input && input.value) loadNews();
     });
     </script>
+    <script src="nav.js"></script>
 </body>
 </html>

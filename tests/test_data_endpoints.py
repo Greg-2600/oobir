@@ -790,6 +790,43 @@ class TestDataEndpoints(unittest.TestCase):
 
         self.assertEqual(response.status_code, 500)
 
+    @patch("flow.get_money_flow_stocks")
+    def test_money_flow_screener_rejects_invalid_period(self, mock_get_money_flow):
+        """Invalid periods are rejected before any market-data call."""
+        response = self.client.get(
+            "/api/screener/money-flow?period=decade&direction=in"
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("period", response.json()["detail"])
+        mock_get_money_flow.assert_not_called()
+
+    @patch("flow.get_money_flow_stocks")
+    def test_money_flow_screener_rejects_invalid_direction(self, mock_get_money_flow):
+        """Invalid directions are rejected before any market-data call."""
+        response = self.client.get(
+            "/api/screener/money-flow?period=day&direction=sideways"
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("direction", response.json()["detail"])
+        mock_get_money_flow.assert_not_called()
+
+    @patch("db.get_cached_data", return_value=None)
+    @patch("db.set_cached_data")
+    @patch("flow.ensure_ollama")
+    @patch("flow.get_money_flow_stocks")
+    def test_money_flow_screener_normalizes_case(
+        self, mock_get_money_flow, mock_ensure_ollama, mock_set_cache, mock_get_cache
+    ):
+        """Period and direction are normalized to lowercase."""
+        mock_get_money_flow.return_value = []
+
+        response = self.client.get("/api/screener/money-flow?period=DAY&direction=IN")
+
+        self.assertEqual(response.status_code, 200)
+        mock_get_money_flow.assert_called_once_with("day", "in", 25)
+
     @patch("db.get_cached_data", return_value=None)
     @patch("db.set_cached_data")
     @patch("flow_api.get_fundamentals_payload")
@@ -989,12 +1026,12 @@ class TestDataEndpoints(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("csv", response.json()["detail"])
 
-    def test_export_fundamentals_invalid_format(self):
+    def test_export_fundamentals_invalid_format_simple(self):
         """Test export fundamentals returns 400 for invalid format."""
         response = self.client.get("/api/export/fundamentals/AAPL?format=xml")
         self.assertEqual(response.status_code, 400)
 
-    def test_export_price_history_invalid_format(self):
+    def test_export_price_history_invalid_format_simple(self):
         """Test export price history returns 400 for invalid format."""
         response = self.client.get("/api/export/price-history/AAPL?format=xml")
         self.assertEqual(response.status_code, 400)

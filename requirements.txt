@@ -2,8 +2,8 @@
 yfinance>=1.8.0
 
 # Data processing and numerical computing
-pandas>=3.0.0
-numpy>=2.5.4
+pandas>=3.1.1
+numpy>=2.5.5
 
 # Machine learning (prediction models and backtesting)
 scikit-learn>=1.9.1
@@ -11,15 +11,15 @@ scikit-learn>=1.9.1
 # HTTP requests and utilities
 requests>=2.32.0
 python-dateutil>=4.0.0
-pytz>=2025.0
+pytz>=2026.6
 
 # AI/LLM integration
 ollama>=0.6.3
 
 # Web framework and server
-fastapi>=0.128.0
+fastapi>=0.165.0
 uvicorn>=0.54.0
-pydantic>=2.12.0
+pydantic>=2.14.4
 starlette>=1.10.0
 
 # Rate limiting

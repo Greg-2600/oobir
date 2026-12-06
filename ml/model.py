@@ -24,7 +24,8 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-from . import config, features
+from . import config, features, registry
+from .limits import guarded
 
 _LOCK = threading.Lock()
 
@@ -222,8 +223,10 @@ class Predictor:
             "meta": self.meta,
         }
         joblib.dump(artifact, path)
+        os.makedirs(os.path.dirname(metadata_path()), exist_ok=True)
         with open(metadata_path(), "w", encoding="utf-8") as fh:
             json.dump(self.meta, fh, indent=2)
+        registry.register_model(self, path)
         return path
 
     @staticmethod
@@ -242,6 +245,7 @@ class Predictor:
         )
 
 
+@guarded("train")
 def train_on_frame(
     frame,
     horizon: int | None = None,

@@ -1,0 +1,163 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: oobir-db-init
+  namespace: oobir
+  labels:
+    app.kubernetes.io/name: oobir
+    app.kubernetes.io/component: postgres
+data:
+  00_tuning.sql: |
+    -- Increase lock resources to avoid "out of shared memory" during large queries
+    ALTER SYSTEM SET max_locks_per_transaction = 512;
+  01_price_history_schema.sql: |
+    CREATE EXTENSION IF NOT EXISTS timescaledb;
+
+    CREATE TABLE IF NOT EXISTS price_history (
+        ticker TEXT NOT NULL,
+        date TIMESTAMPTZ NOT NULL,
+        open DOUBLE PRECISION,
+        high DOUBLE PRECISION,
+        low DOUBLE PRECISION,
+        close DOUBLE PRECISION,
+        volume BIGINT,
+        dividends DOUBLE PRECISION,
+        stock_splits DOUBLE PRECISION,
+        PRIMARY KEY (ticker, date)
+    );
+
+    SELECT create_hypertable('price_history', 'date', if_not_exists => TRUE);
+
+    CREATE INDEX IF NOT EXISTS idx_price_history_ticker_date
+        ON price_history (ticker, date DESC);
+  02_fundamentals_schema.sql: |
+    CREATE TABLE IF NOT EXISTS fundamentals (
+        ticker      TEXT        NOT NULL,
+        fetched_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        -- Identification
+        short_name          TEXT,
+        long_name           TEXT,
+        sector              TEXT,
+        industry            TEXT,
+        exchange            TEXT,
+        currency            TEXT,
+        -- Valuation
+        market_cap          BIGINT,
+        enterprise_value    BIGINT,
+        trailing_pe         DOUBLE PRECISION,
+        forward_pe          DOUBLE PRECISION,
+        peg_ratio           DOUBLE PRECISION,
+        price_to_book       DOUBLE PRECISION,
+        price_to_sales      DOUBLE PRECISION,
+        enterprise_to_ebitda DOUBLE PRECISION,
+        -- Earnings & profitability
+        trailing_eps        DOUBLE PRECISION,
+        forward_eps         DOUBLE PRECISION,
+        profit_margins      DOUBLE PRECISION,
+        operating_margins   DOUBLE PRECISION,
+        gross_margins       DOUBLE PRECISION,
+        return_on_equity    DOUBLE PRECISION,
+        return_on_assets    DOUBLE PRECISION,
+        -- Revenue & income
+        total_revenue       BIGINT,
+        revenue_per_share   DOUBLE PRECISION,
+        revenue_growth      DOUBLE PRECISION,
+        earnings_growth     DOUBLE PRECISION,
+        ebitda              BIGINT,
+        net_income          BIGINT,
+        free_cashflow       BIGINT,
+        operating_cashflow  BIGINT,
+        -- Balance sheet
+        total_cash          BIGINT,
+        total_debt          BIGINT,
+        total_assets        BIGINT,
+        book_value          DOUBLE PRECISION,
+        current_ratio       DOUBLE PRECISION,
+        debt_to_equity      DOUBLE PRECISION,
+        -- Dividends
+        dividend_yield      DOUBLE PRECISION,
+        dividend_rate       DOUBLE PRECISION,
+        payout_ratio        DOUBLE PRECISION,
+        ex_dividend_date    TIMESTAMPTZ,
+        -- Price context at fetch time
+        current_price       DOUBLE PRECISION,
+        previous_close      DOUBLE PRECISION,
+        fifty_two_week_high DOUBLE PRECISION,
+        fifty_two_week_low  DOUBLE PRECISION,
+        fifty_day_average   DOUBLE PRECISION,
+        two_hundred_day_average DOUBLE PRECISION,
+        -- Analyst
+        target_high_price   DOUBLE PRECISION,
+        target_low_price    DOUBLE PRECISION,
+        target_mean_price   DOUBLE PRECISION,
+        target_median_price DOUBLE PRECISION,
+        recommendation_key  TEXT,
+        number_of_analyst_opinions INTEGER,
+        -- Full raw data for anything not captured above
+        raw_info            JSONB,
+        PRIMARY KEY (ticker, fetched_at)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_fundamentals_ticker
+        ON fundamentals (ticker, fetched_at DESC);
+  03_technical_indicators_schema.sql: |
+    CREATE TABLE IF NOT EXISTS technical_indicators (
+        ticker          TEXT             NOT NULL,
+        date            TIMESTAMPTZ      NOT NULL,
+        -- Moving averages
+        sma_20          DOUBLE PRECISION,
+        sma_50          DOUBLE PRECISION,
+        -- RSI
+        rsi_14          DOUBLE PRECISION,
+        -- MACD
+        macd            DOUBLE PRECISION,
+        macd_signal     DOUBLE PRECISION,
+        macd_histogram  DOUBLE PRECISION,
+        -- Bollinger Bands
+        bb_upper        DOUBLE PRECISION,
+        bb_middle       DOUBLE PRECISION,
+        bb_lower        DOUBLE PRECISION,
+        -- Volume
+        volume_avg_20   DOUBLE PRECISION,
+        volume_ratio    DOUBLE PRECISION,
+        PRIMARY KEY (ticker, date)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_technical_indicators_ticker_date
+        ON technical_indicators (ticker, date DESC);
+  04_fundamentals_perf_indexes.sql: |
+    -- Additional fundamentals indexes for production query patterns.
+    -- Safe to run multiple times.
+
+    -- Latest-row access pattern: fast newest snapshot lookups per ticker.
+    CREATE INDEX IF NOT EXISTS idx_fundamentals_ticker_fetched_covering
+        ON fundamentals (ticker, fetched_at DESC)
+        INCLUDE (
+            sector,
+            market_cap,
+            trailing_pe,
+            dividend_yield,
+            return_on_equity,
+            debt_to_equity,
+            current_price
+        );
+
+    -- Sector and distinct-sector queries.
+    CREATE INDEX IF NOT EXISTS idx_fundamentals_sector_only
+        ON fundamentals (sector)
+        WHERE sector IS NOT NULL;
+  05_fundamentals_index_cleanup.sql: |
+    -- Remove redundant fundamentals indexes unused by current query plans.
+    -- Safe to run multiple times.
+
+    DROP INDEX IF EXISTS idx_fundamentals_sector_ticker_fetched;
+    DROP INDEX IF EXISTS idx_fundamentals_market_cap;
+    DROP INDEX IF EXISTS idx_fundamentals_trailing_pe_pos;
+    DROP INDEX IF EXISTS idx_fundamentals_dividend_yield;
+    DROP INDEX IF EXISTS idx_fundamentals_return_on_equity;
+    DROP INDEX IF EXISTS idx_fundamentals_debt_to_equity;
+    DROP INDEX IF EXISTS idx_fundamentals_market_cap_ticker_fetched;
+    DROP INDEX IF EXISTS idx_fundamentals_trailing_pe_ticker_fetched;
+    DROP INDEX IF EXISTS idx_fundamentals_dividend_ticker_fetched;
+    DROP INDEX IF EXISTS idx_fundamentals_roe_ticker_fetched;
+    DROP INDEX IF EXISTS idx_fundamentals_dte_ticker_fetched;

@@ -283,7 +283,7 @@
         const entries = Object.entries(balance || {});
         if (!entries.length) { setHtml('ml-balance', '<div class="ml-empty">No class balance available</div>'); return; }
         const total = entries.reduce((a, [, v]) => a + v, 0) || 1;
-        const colors = { UP: '#10b981', DOWN: '#ef4444', FLAT: '#94a3b8' };
+        const colors = { UP: '#047857', DOWN: '#b91c1c', FLAT: '#4b5563' };
         setHtml('ml-balance',
             '<div class="class-balance">' + entries.map(([k, v]) =>
                 '<span><b style="color:' + (colors[k] || '#1f2937') + ';">' +
@@ -318,8 +318,8 @@
     // ── Rendering ────────────────────────────────────────────────────────────
 
     function dirMeta(dir) {
-        if (dir === 'UP') return { icon: '📈', color: '#10b981', words: 'Bullish bias' };
-        if (dir === 'DOWN') return { icon: '📉', color: '#ef4444', words: 'Bearish bias' };
+        if (dir === 'UP') return { icon: '📈', color: '#047857', words: 'Bullish bias' };
+        if (dir === 'DOWN') return { icon: '📉', color: '#b91c1c', words: 'Bearish bias' };
         return { icon: '↔️', color: '#64748b', words: 'Range-bound' };
     }
 
@@ -424,13 +424,13 @@
             '<div style="display:flex; gap:18px; flex-wrap:wrap; align-items:center;">' +
             '<div>' +
               '<div style="font-size:.78rem; color:#64748b; font-weight:700;">HEURISTIC RSI/MACD</div>' +
-              '<div style="font-size:1.4rem; font-weight:900; color:' + (heur === 'BULLISH' ? '#10b981' : heur === 'BEARISH' ? '#ef4444' : '#64748b') + ';">' + heur + '</div>' +
+              '<div style="font-size:1.4rem; font-weight:900; color:' + (heur === 'BULLISH' ? '#047857' : heur === 'BEARISH' ? '#b91c1c' : '#64748b') + ';">' + heur + '</div>' +
               '<div style="font-size:.78rem; color:#64748b;">RSI ' + rsiVal.toFixed(1) + ' · MACD ' + (macdVal > 0 ? '+' : '') + macdVal.toFixed(2) + '</div>' +
             '</div>' +
             '<div style="font-size:2rem;color:#cbd5e1;">vs</div>' +
             '<div>' +
               '<div style="font-size:.78rem; color:#64748b; font-weight:700;">MACHINE LEARNING</div>' +
-              '<div style="font-size:1.4rem; font-weight:900; color:' + (mlDir === 'UP' ? '#10b981' : mlDir === 'DOWN' ? '#ef4444' : '#64748b') + ';">' + mlDir + '</div>' +
+              '<div style="font-size:1.4rem; font-weight:900; color:' + (mlDir === 'UP' ? '#047857' : mlDir === 'DOWN' ? '#b91c1c' : '#64748b') + ';">' + mlDir + '</div>' +
               '<div style="font-size:.78rem; color:#64748b;">' + ((prediction && prediction.confidence) || '') + ' confidence</div>' +
             '</div>' +
             '<div style="margin-left:auto; text-align:center; background:' + (agree ? '#f0fdf4' : '#fef2f2') + '; color:' + (agree ? '#15803d' : '#b91c1c') + '; border-radius:999px; padding:8px 14px; font-weight:800; font-size:.85rem;">' +
@@ -532,7 +532,7 @@
             ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(cssW - padR, yy); ctx.stroke();
         }
         // Price axis labels.
-        ctx.fillStyle = '#94a3b8';
+        ctx.fillStyle = '#4b5563';
         ctx.font = '600 10px system-ui, sans-serif';
         ctx.textAlign = 'right';
         for (let g = 0; g <= 4; g++) {
@@ -576,7 +576,7 @@
             const hi = Number(data[i].High), lo = Number(data[i].Low);
             if (isNaN(o) || isNaN(c)) continue;
             const up = c >= o;
-            const color = up ? '#10b981' : '#ef4444';
+            const color = up ? '#047857' : '#b91c1c';
             ctx.strokeStyle = color; ctx.fillStyle = color;
             const xi = x(i);
             // wick
@@ -641,8 +641,8 @@
             const xEnd = cssW - padR + 8;
             const deltaBand = Math.abs(delta) * (1 - confidence) * 1.5;
 
-            const color = prediction.direction === 'UP' ? '#10b981'
-                : prediction.direction === 'DOWN' ? '#ef4444' : '#94a3b8';
+            const color = prediction.direction === 'UP' ? '#047857'
+                : prediction.direction === 'DOWN' ? '#b91c1c' : '#4b5563';
 
             // Show legend.
             const legProj = el('legend-proj');
@@ -740,12 +740,12 @@
             const change = ((Number(d.Close) - Number(d.Open)) / Number(d.Open) * 100).toFixed(2);
 
             tooltip.innerHTML =
-                '<div style="color:#94a3b8;margin-bottom:4px;">' + (d.Date ? d.Date.split('T')[0] : '—') + '</div>' +
-                '<div>O <span style="color:' + (up ? '#10b981' : '#ef4444') + ';">' + Number(d.Open).toFixed(2) + '</span>  ' +
-                'H <span style="color:#10b981">' + Number(d.High).toFixed(2) + '</span></div>' +
-                '<div>L <span style="color:#ef4444">' + Number(d.Low).toFixed(2) + '</span>  ' +
-                'C <span style="color:' + (up ? '#10b981' : '#ef4444') + ';">' + Number(d.Close).toFixed(2) + '</span>  ' +
-                '<span style="color:' + (up ? '#10b981' : '#ef4444') + ';">(' + (change > 0 ? '+' : '') + change + '%)</span></div>';
+                '<div style="color:#4b5563;margin-bottom:4px;">' + (d.Date ? d.Date.split('T')[0] : '—') + '</div>' +
+                '<div>O <span style="color:' + (up ? '#047857' : '#b91c1c') + ';">' + Number(d.Open).toFixed(2) + '</span>  ' +
+                'H <span style="color:#047857">' + Number(d.High).toFixed(2) + '</span></div>' +
+                '<div>L <span style="color:#b91c1c">' + Number(d.Low).toFixed(2) + '</span>  ' +
+                'C <span style="color:' + (up ? '#047857' : '#b91c1c') + ';">' + Number(d.Close).toFixed(2) + '</span>  ' +
+                '<span style="color:' + (up ? '#047857' : '#b91c1c') + ';">(' + (change > 0 ? '+' : '') + change + '%)</span></div>';
             tooltip.style.display = 'block';
             const tx = Math.min(mx, cssW - 160);
             tooltip.style.left = tx + 'px';

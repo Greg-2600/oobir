@@ -38,14 +38,14 @@
         .div-calendar-header p { font-size: 0.78rem; color: #64748b; }
         .div-events { display: flex; flex-direction: column; gap: 8px; }
         .div-event { display: flex; gap: 12px; align-items: center; padding: 10px 12px; background: #f8fafc; border-radius: 8px; border-left: 3px solid #10b981; }
-        .div-event .date-badge { background: #10b981; color: white; padding: 4px 8px; border-radius: 6px; font-size: 0.72rem; font-weight: 700; min-width: 64px; text-align: center; }
+        .div-event .date-badge { background: #047857; color: white; padding: 4px 8px; border-radius: 6px; font-size: 0.72rem; font-weight: 700; min-width: 64px; text-align: center; }
         .div-event .date-badge.ex-dividend { background: #f59e0b; border-color: #f59e0b; }
         .div-event .event-info { flex: 1; }
         .div-event .event-ticker { font-weight: 800; font-size: 0.85rem; }
         .div-event .event-type { font-size: 0.75rem; color: #64748b; }
         .div-event .event-amount { font-weight: 700; color: #15803d; font-size: 0.85rem; }
-        .div-event.empty { color: #94a3b8; font-size: 0.82rem; border-left-color: #e5e7eb; background: none; }
-        .empty-state { text-align: center; padding: 40px; color: #94a3b8; }
+        .div-event.empty { color: #4b5563; font-size: 0.82rem; border-left-color: #e5e7eb; background: none; }
+        .empty-state { text-align: center; padding: 40px; color: #4b5563; }
         .empty-state h3 { font-size: 1rem; color: #64748b; }
         .modal-overlay { position: fixed; inset: 0; background: rgba(15,23,42,.4); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; z-index: 1000; }
         .modal-overlay.hidden { display: none; }
@@ -61,12 +61,12 @@
         .modal-actions button { flex: 1; }
         [data-theme="dark"] .sum-card, [data-theme="dark"] .div-table-wrap, [data-theme="dark"] .div-calendar { background: #1e293b; border-color: #334155; }
         [data-theme="dark"] .div-header h1 { color: #f1f5f9; }
-        [data-theme="dark"] .div-table th { background: #0f172a; color: #94a3b8; }
+        [data-theme="dark"] .div-table th { background: #0f172a; color: #9aa0a6; }
         [data-theme="dark"] .div-table td { border-color: #334155; }
         [data-theme="dark"] .div-table tr:hover td { background: #0f172a; }
         [data-theme="dark"] .div-event { background: #0f172a; }
         [data-theme="dark"] .modal-card { background: #1e293b; }
-        [data-theme="dark"] .form-group label { color: #94a3b8; }
+        [data-theme="dark"] .form-group label { color: #9aa0a6; }
         [data-theme="dark"] .form-group input { background: #0f172a; border-color: #334155; color: #f1f5f9; }
         [data-theme="dark"] .div-table .ticker { color: #f1f5f9; }
     </style>
@@ -78,32 +78,7 @@
                 <a class="app-brand" href="search.html">OOBIR</a>
                 <span class="app-page-label">Dividends</span>
             </div>
-            <nav class="app-nav" aria-label="Primary navigation">
-                <a href="search.html">Search</a>
-                <a href="index.html">Stock Screen</a>
-                <a href="screener.html">Fundamentals</a>
-                <a href="markets.html">Markets</a>
-                <a href="sectors.html">Sectors</a>
-                <a href="stocks.html">AI Picks</a>
-                <a href="predictions.html">AI Predictions</a>
-                <a href="money-flow.html">Money Flow</a>
-                <a href="dividends.html">Dividends</a>
-                <a href="crypto.html">Crypto</a>
-                <a href="metals.html">Metals</a>
-                <a href="portfolio.html">Portfolio</a>
-                <a href="watchlist.html">Watchlist</a>
-                <a href="options.html">Options</a>
-                <a href="backtest.html">Backtest</a>
-                <a href="correlations.html">Correlations</a>
-                <a href="compare-sectors.html">Compare</a>
-                <a href="news-timeline.html">News</a>
-                <a href="calendar.html">Calendar</a>
-                <a href="commodities.html">Commodities</a>
-                <a href="optimizer.html">Optimizer</a>
-                <a href="correlation-matrix.html">Corr Matrix</a>
-                <a href="volatility.html">Volatility</a>
-                <a href="dashboard.html">Briefing</a>
-            </nav>
+            <nav class="app-nav" data-nav aria-label="Primary navigation"></nav>
             <button id="theme-toggle" class="theme-toggle" aria-label="Toggle dark mode">🌙</button>
         </div>
     </header>
@@ -111,7 +86,7 @@
     <div class="div-page">
         <div class="div-header">
             <div>
-                <h1>💰 Dividend Tracker</h1>
+                <h1 class="page-title">💰 Dividend Tracker</h1>
                 <p>Projected dividend income, yield-on-cost, and upcoming dividend dates</p>
             </div>
             <div class="div-actions">
@@ -141,20 +116,20 @@
             <h3>Add Dividend Holding</h3>
             <p>Track dividend income from a stock you own</p>
             <div class="form-group">
-                <label>Ticker Symbol</label>
+                <label for="div-ticker">Ticker Symbol</label>
                 <input type="text" id="div-ticker" placeholder="e.g. AAPL, JNJ, KO" style="text-transform:uppercase">
             </div>
             <div class="form-row">
                 <div class="form-group">
-                    <label>Shares Owned</label>
+                    <label for="div-shares">Shares Owned</label>
                     <input type="number" id="div-shares" placeholder="100" step="any" min="0">
                 </div>
                 <div class="form-group">
-                    <label>Cost Basis (per share)</label>
+                    <label for="div-cost">Cost Basis (per share)</label>
                     <input type="number" id="div-cost" placeholder="150.00" step="any" min="0">
                 </div>
             </div>
-            <div id="add-div-error" style="color:#ef4444;font-size:0.78rem;margin-bottom:8px;display:none;"></div>
+            <div id="add-div-error" style="color:#b91c1c;font-size:0.78rem;margin-bottom:8px;display:none;"></div>
             <div class="modal-actions">
                 <button class="btn-secondary" onclick="closeAddDividend()">Cancel</button>
                 <button class="btn-primary" onclick="confirmAddDividend()">Add</button>
@@ -493,5 +468,6 @@
 
     init();
     </script>
+    <script src="nav.js"></script>
 </body>
 </html>

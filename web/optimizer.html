@@ -10,7 +10,7 @@
         :root {
             --bg-primary: #0d1117; --bg-secondary: #161b22; --bg-card: #1c2128;
             --bg-input: #0d1117; --border: #30363d; --text-primary: #e6edf3;
-            --text-secondary: #8b949e; --text-muted: #484f58; --accent: #58a6ff;
+            --text-secondary: #8b949e; --text-muted: #848d97; --accent: #58a6ff;
             --accent-dim: #1f3a5c; --green: #3fb950; --green-dim: #0f2a1a;
             --red: #f85149; --red-dim: #2a1214; --yellow: #d29922; --yellow-dim: #2a200a;
             --purple: #bc8cff; --radius: 8px;
@@ -92,7 +92,7 @@
         .form-group input:focus, .form-group select:focus { border-color: var(--accent); }
 
         .btn-optimize {
-            background: var(--green);
+            background: #137333;
             color: #fff;
             border: none;
             border-radius: 6px;
@@ -210,47 +210,18 @@
             .opt-main { grid-template-columns: 1fr; }
             .opt-sidebar { height: auto; position: static; border-right: none; border-bottom: 1px solid var(--border); }
         }
-        .opt-topbar .app-nav { display: flex; flex-wrap: wrap; gap: 4px; margin-left: 16px; }
-        .opt-topbar .app-nav a { color: var(--text-secondary); text-decoration: none; font-size: 0.8rem; padding: 4px 8px; border-radius: 4px; transition: all 0.15s; }
-        .opt-topbar .app-nav a:hover { color: var(--text-primary); background: var(--bg-card); }
-        .opt-topbar .app-nav a.active { color: var(--accent); font-weight: 600; }
     </style>
 </head>
 <body>
     <div class="opt-page">
         <div class="opt-topbar">
             <a href="index.html" class="opt-topbar-brand">OOBIR</a>
-            <nav class="app-nav" aria-label="Primary navigation">
-                <a href="search.html">Search</a>
-                <a href="index.html">Stock Screen</a>
-                <a href="screener.html">Fundamentals</a>
-                <a href="markets.html">Markets</a>
-                <a href="sectors.html">Sectors</a>
-                <a href="stocks.html">AI Picks</a>
-                <a href="predictions.html">AI Predictions</a>
-                <a href="money-flow.html">Money Flow</a>
-                <a href="dividends.html">Dividends</a>
-                <a href="crypto.html">Crypto</a>
-                <a href="metals.html">Metals</a>
-                <a href="portfolio.html">Portfolio</a>
-                <a href="watchlist.html">Watchlist</a>
-                <a href="options.html">Options</a>
-                <a href="backtest.html">Backtest</a>
-                <a href="correlations.html">Correlations</a>
-                <a href="compare-sectors.html">Compare</a>
-                <a href="news-timeline.html">News</a>
-                <a href="calendar.html">Calendar</a>
-                <a href="commodities.html">Commodities</a>
-                <a href="optimizer.html" class="active">Optimizer</a>
-                <a href="correlation-matrix.html">Corr Matrix</a>
-                <a href="volatility.html">Volatility</a>
-                <a href="dashboard.html">Briefing</a>
-            </nav>
-            <h1>Portfolio Optimizer</h1>
+            <nav class="app-nav" data-nav aria-label="Primary navigation"></nav>
+            <h1 class="topbar-title">Portfolio Optimizer</h1>
             <div class="opt-topbar-controls">
-                <input type="date" id="opt-start" value="2026-04-29">
-                <input type="date" id="opt-end" value="2026-10-22">
-                <button class="btn-optimize" id="optimize-btn" onclick="runOptimization()" style="background:var(--green);border:none;color:#fff;padding:7px 16px;border-radius:6px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px;font-size:0.82rem;">
+                <input type="date" id="opt-start" value="2026-04-29" aria-label="Start date">
+                <input type="date" id="opt-end" value="2026-10-22" aria-label="End date">
+                <button class="btn-optimize" id="optimize-btn" onclick="runOptimization()" style="background:#137333;border:none;color:#fff;padding:7px 16px;border-radius:6px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px;font-size:0.82rem;">
                     ▶ Optimize
                 </button>
             </div>
@@ -261,18 +232,18 @@
                 <div class="opt-panel">
                     <div class="opt-panel-title">Tickers</div>
                     <div class="form-group">
-                        <input type="text" id="opt-tickers" value="AAPL,MSFT,GOOGL,NVDA,AMZN,META,JPM,JNJ,UNH,XOM" placeholder="AAPL,MSFT,GOOGL...">
+                        <input type="text" id="opt-tickers" value="AAPL,MSFT,GOOGL,NVDA,AMZN,META,JPM,JNJ,UNH,XOM" placeholder="AAPL,MSFT,GOOGL..." aria-label="Tickers">
                     </div>
                 </div>
 
                 <div class="opt-panel">
                     <div class="opt-panel-title">Parameters</div>
                     <div class="form-group">
-                        <label>Risk-Free Rate</label>
+                        <label for="opt-rf">Risk-Free Rate</label>
                         <input type="number" id="opt-rf" value="0.04" step="0.001" min="0" max="1">
                     </div>
                     <div class="form-group">
-                        <label>Optimization Target</label>
+                        <label for="opt-target">Optimization Target</label>
                         <select id="opt-target">
                             <option value="sharpe" selected>Max Sharpe Ratio</option>
                             <option value="minvol">Min Volatility</option>
@@ -280,7 +251,7 @@
                         </select>
                     </div>
                     <div class="form-group">
-                        <label>Monte Carlo Portfolios</label>
+                        <label for="opt-portfolios">Monte Carlo Portfolios</label>
                         <select id="opt-portfolios">
                             <option value="5">5</option>
                             <option value="10">10</option>
@@ -316,7 +287,7 @@
                             <span>Efficient Frontier</span>
                             <span id="frontier-info" style="font-size:0.68rem;color:var(--text-muted)"></span>
                         </div>
-                        <canvas id="frontier-canvas" class="chart-canvas" style="height:500px"></canvas>
+                        <canvas id="frontier-canvas" class="chart-canvas" style="height:500px" role="img" aria-label="Efficient frontier chart"></canvas>
                     </div>
 
                     <div class="portfolio-card" id="optimal-card">
@@ -754,5 +725,6 @@ window.addEventListener('resize', () => {
     if (state.portfolios) drawFrontier();
 });
 </script>
+    <script src="nav.js"></script>
 </body>
 </html>

@@ -3,7 +3,7 @@
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Crypto - OOBIR</title>
+        <title>Crypto — OOBIR</title>
         <link rel="stylesheet" href="styles.css">
         <link rel="icon" href="favicon.svg" type="image/svg+xml">
         <style>
@@ -105,8 +105,8 @@
         .stock-card.trend-up   { border-left: 3px solid #10b981; }
         .stock-card.trend-down { border-left: 3px solid #ef4444; }
         .stock-card.trend-neutral { background: white; border-color: #e5e7eb; }
-        .stock-card.trend-up .stock-price   { color: #059669; }
-        .stock-card.trend-down .stock-price { color: #dc2626; }
+        .stock-card.trend-up .stock-price   { color: #065f46; }
+        .stock-card.trend-down .stock-price { color: #b91c1c; }
         .stock-card.trend-up:hover, .stock-card.trend-down:hover { transform: translateY(-2px); }
 
         .stock-card-header {
@@ -139,7 +139,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            color: #9ca3af;
+            color: #4b5563;
             font-size: 0.85em;
             border: 1px solid #e5e7eb;
             position: relative;
@@ -170,40 +170,13 @@
                         <a class="app-brand" href="search.html">OOBIR</a>
                         <span class="app-page-label">Crypto</span>
                     </div>
-                    <nav class="app-nav" aria-label="Primary navigation">
-                        <a href="search.html">Search</a>
-                        <a href="index.html">Stock Screen</a>
-                        <a href="screener.html">Fundamentals</a>
-                        <a href="markets.html">Markets</a>
-                        <a href="sectors.html">Sectors</a>
-                        <a href="stocks.html">AI Picks</a>
-                        <a href="predictions.html">AI Predictions</a>
-                        <a href="money-flow.html">Money Flow</a>
-                        <a href="crypto.html" class="active">Crypto</a>
-                        <a href="metals.html">Metals</a>
-                        <a href="portfolio.html">Portfolio</a>
-                        <a href="watchlist.html">Watchlist</a>
-                        <a href="options.html">Options</a>
-                        <a href="backtest.html">Backtest</a>
-                          <a href="correlations.html">Correlations</a>
-                        <a href="compare-sectors.html">Compare</a>
-                        <a href="optimizer.html">Optimizer</a>
-                        <a href="correlation-matrix.html">Corr Matrix</a>
-                        <a href="volatility.html">Volatility</a>
-                        <a href="news-timeline.html">News</a>
-                        <a href="calendar.html">Calendar</a>
-                        <a href="predictions.html">AI</a>
-                        <a href="news-timeline.html">News</a>
-                        <a href="calendar.html">Calendar</a>
-                        <a href="commodities.html">Commodities</a>
-                        <a href="dashboard.html">Briefing</a>
-                    </nav>
+                    <nav class="app-nav" data-nav aria-label="Primary navigation"></nav>
                     <button id="theme-toggle" class="theme-toggle" aria-label="Toggle dark mode">🌙</button>
                 </div>
             </header>
 
             <div class="crypto-header-section">
-                <h1>₿ Crypto Dashboard</h1>
+                <h1 class="page-title">₿ Crypto Dashboard</h1>
                 <p class="hero-subtitle">30-day mini candlesticks with 5-day trend signals</p>
                 <div class="hero-tags">
                     <span class="pill">Live OHLC mini charts</span>
@@ -731,5 +704,6 @@
             applyTheme(getPreferredTheme());
         })();        </script>
     </script>
+    <script src="nav.js"></script>
 </body>
 </html>
