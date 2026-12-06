@@ -52,6 +52,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - FastAPI's native telemetry is skipped when OpenTelemetry's `get_logger` would
   raise a `TypeError` (#146).
 - A hardcoded API key was removed from two web pages (#133).
+- Portfolio, watchlist, and dividend pages load batch fundamentals through the
+  read-only `GET /api/batch/fundamentals?symbols=` route, and the stocks pages
+  no longer call unregistered screener or featured-ticker routes.
 - `ml.dataset` no longer reorders rows when sorting the index (#120).
 
 ### Security

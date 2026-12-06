@@ -1371,21 +1371,11 @@ async function loadAllStocks() {
     try {
         let aiStocks = [];
         try {
-            const [undervaluedRes, growthRes] = await Promise.all([
-                fetch(`${API_BASE_URL}/api/screen-undervalued`),
-                fetch(`${API_BASE_URL}/api/screen-undervalued-growth`)
-            ]);
+            const undervaluedRes = await fetch(`${API_BASE_URL}/api/screen-undervalued`);
 
             const allRecommendations = [];
             if (undervaluedRes.ok) {
                 const data = await undervaluedRes.json();
-                const tickers = Array.isArray(data) ? data :
-                               data.stocks ? data.stocks :
-                               data.data ? data.data : [];
-                allRecommendations.push(...tickers);
-            }
-            if (growthRes.ok) {
-                const data = await growthRes.json();
                 const tickers = Array.isArray(data) ? data :
                                data.stocks ? data.stocks :
                                data.data ? data.data : [];
@@ -3767,31 +3757,14 @@ async function loadAIBuys() {
     if (!container) return;
 
     try {
-        // Fetch both undervalued and growth stocks
-        const [undervaluedResponse, growthResponse] = await Promise.all([
-            fetch(`${API_BASE_URL}/api/screen-undervalued`),
-            fetch(`${API_BASE_URL}/api/screen-undervalued-growth`)
-        ]);
+        // Fetch undervalued stock recommendations from the route the proxy serves
+        const undervaluedResponse = await fetch(`${API_BASE_URL}/api/screen-undervalued`);
 
         let stocks = [];
 
         // Process undervalued stocks
         if (undervaluedResponse.ok) {
             const data = await undervaluedResponse.json();
-            if (Array.isArray(data)) {
-                stocks.push(...data);
-            } else if (data.stocks && Array.isArray(data.stocks)) {
-                stocks.push(...data.stocks);
-            } else if (data.data && Array.isArray(data.data)) {
-                stocks.push(...data.data);
-            } else if (typeof data === 'object' && data !== null) {
-                stocks.push(...Object.keys(data).slice(0, 10));
-            }
-        }
-
-        // Process growth stocks
-        if (growthResponse.ok) {
-            const data = await growthResponse.json();
             if (Array.isArray(data)) {
                 stocks.push(...data);
             } else if (data.stocks && Array.isArray(data.stocks)) {

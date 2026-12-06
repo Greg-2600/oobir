@@ -454,7 +454,7 @@ The dashboard needs no API key configuration of its own: it calls the same-origi
 - **TimescaleDB** (PostgreSQL extension) as the primary time-series store for price history and technical indicators
 - **Hypertable partitioning** on `price_history` and `technical_indicators` tables for fast queries on large datasets
 - **Chunk pruning** on date-bounded fetches — ML price history queries avoid scanning expired chunks
-- **Batch fundamentals API** (`POST /api/batch/fundamentals`) for bulk-loading S&P 500+ tickers in a single call
+- **Batch fundamentals API** (`GET`/`POST /api/batch/fundamentals`) for bulk-loading S&P 500+ tickers in a single call; the GET form accepts `?symbols=AAPL,MSFT` and works through the read-only web proxy
 - **Incremental sync** via `daily-sync` container that runs on weekdays at 6 PM ET
 
 ## 🏗️ Architecture
@@ -1010,6 +1010,7 @@ docker compose up -d
 - `GET /api/option-chain/{symbol}` - Options data
 - `GET /api/news/{symbol}` - Recent news articles
 - `GET /api/screen-undervalued` - Stock screener
+- `GET /api/batch/fundamentals?symbols=AAPL,MSFT` - Bulk fundamentals for browser callers (comma-separated query, up to 500 symbols)
 - `POST /api/batch/fundamentals` - Bulk fundamentals for multiple tickers (body: JSON array, e.g. `["AAPL","MSFT"]`; up to 500 symbols per request)
 - `POST /api/batch/price-history` - Bulk price history for multiple tickers (body: JSON array, e.g. `["AAPL","MSFT"]`; up to 500 symbols per request)
 

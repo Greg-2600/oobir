@@ -174,11 +174,8 @@
         if (!dividends.length) return;
         const tickers = dividends.map(d => d.ticker);
         try {
-            const res = await fetch(`${API}/api/batch/fundamentals`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(tickers),
-            });
+            const query = encodeURIComponent(tickers.join(','));
+            const res = await fetch(`${API}/api/batch/fundamentals?symbols=${query}`);
             if (!res.ok) return;
             const data = await res.json();
             Object.entries(data).forEach(([symbol, s]) => {
@@ -203,11 +200,8 @@
 
     async function fetchMarketDividends() {
         try {
-            const res = await fetch(`${API}/api/batch/fundamentals`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(MARKET_DIV_TICKERS),
-            });
+            const query = encodeURIComponent(MARKET_DIV_TICKERS.join(','));
+            const res = await fetch(`${API}/api/batch/fundamentals?symbols=${query}`);
             if (!res.ok) return;
             const data = await res.json();
             Object.entries(data).forEach(([symbol, s]) => {

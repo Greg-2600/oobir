@@ -368,6 +368,13 @@
     "name": "get_batch_fundamentals"
   },
   {
+    "path": "/api/batch/fundamentals",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_batch_fundamentals_query"
+  },
+  {
     "path": "/api/batch/price-history",
     "methods": [
       "POST"

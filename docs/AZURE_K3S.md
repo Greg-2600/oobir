@@ -132,8 +132,10 @@ reads through this proxy, but they cannot inject or clear data. The write routes
 `POST /api/cache-flush`, `DELETE /api/cache/{symbol}`, and
 `DELETE /api/cache/expired` are blocked by the method rule even though the app
 middleware exempts `/api/cache*` from key checks. `POST /api/batch/fundamentals`
-and `POST /api/batch/price-history` are also blocked by the same rule. No write
-route can be reached with `GET`; the app also rejects those methods.
+and `POST /api/batch/price-history` are also blocked by the same rule. The
+read-only `GET /api/batch/fundamentals?symbols=AAPL,MSFT` form is available for
+the browser portfolio, watchlist, and dividend pages. No write route can be
+reached with `GET`; the app also rejects those methods.
 
 The key never reaches the browser. It is added only inside nginx, after the
 template is rendered at container start. The template under

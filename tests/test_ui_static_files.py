@@ -110,12 +110,18 @@ class TestAppJsContracts(unittest.TestCase):
         self.assertIn("exploration-rail", js)
         self.assertIn("recentTickers", js)
 
-    def test_stocks_page_has_dynamic_featured_tickers(self):
-        """The stock page should source featured tickers dynamically from the API."""
+    def test_stocks_page_uses_registered_screener_route(self):
+        """The stock page must call routes the GET-only web proxy can serve."""
         html = (WEB_DIR / "stocks.html").read_text(encoding="utf-8")
-        self.assertNotIn("const FEATURED_TICKERS", html)
-        self.assertNotIn("const fallbackTickers = ['SI=F'", html)
-        self.assertIn("const fallbackTickers = []", html)
+        self.assertNotIn("/api/featured-tickers", html)
+        self.assertNotIn("/api/screen-undervalued-growth", html)
+        self.assertIn("/api/screen-undervalued`", html)
+
+    def test_app_js_uses_registered_screener_route(self):
+        """The shared app script must not call routes that are not registered."""
+        js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+        self.assertNotIn("/api/screen-undervalued-growth", js)
+        self.assertIn("/api/screen-undervalued`", js)
 
     def test_keyboard_shortcuts_present(self):
         """Keyboard shortcuts should support fast search focus."""
@@ -124,6 +130,18 @@ class TestAppJsContracts(unittest.TestCase):
         self.assertIn("event.key === '/'", js)
         self.assertIn("event.key.toLowerCase() === 'k'", js)
         self.assertIn("event.ctrlKey || event.metaKey", js)
+
+
+class TestBrowserApiContracts(unittest.TestCase):
+    """Browser calls must use GET routes the web proxy can forward."""
+
+    def test_holdings_pages_use_get_batch_fundamentals(self):
+        for page in ("portfolio.html", "watchlist.html", "dividends.html"):
+            with self.subTest(page=page):
+                html = (WEB_DIR / page).read_text(encoding="utf-8")
+                self.assertIn("/api/batch/fundamentals?symbols=", html)
+                self.assertNotIn("method: 'POST'", html)
+                self.assertNotIn('method: "POST"', html)
 
 
 class TestSearchPageContracts(unittest.TestCase):

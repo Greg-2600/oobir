@@ -35,6 +35,21 @@ class TestBatchEndpoints(unittest.TestCase):
         self.assertIn("AAPL", data)
         self.assertIn("GOOGL", data)
 
+    @patch("flow_api.get_fundamentals_payload")
+    def test_batch_fundamentals_get_query(self, mock_payload):
+        """GET batch fundamentals is the read-only form used by browser pages."""
+        mock_payload.side_effect = lambda s: {"symbol": s, "pe_ratio": 25.5}
+
+        response = self.client.get(
+            "/api/batch/fundamentals?symbols=AAPL,GOOGL",
+            headers={"X-API-Key": self.api_key},
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(set(data), {"AAPL", "GOOGL"})
+        self.assertEqual(mock_payload.call_args_list[0].args[0], "AAPL")
+        self.assertEqual(mock_payload.call_args_list[1].args[0], "GOOGL")
+
     @patch("flow_api.get_price_history_payload")
     def test_batch_price_history(self, mock_payload):
         """Test batch price history endpoint."""
@@ -68,6 +83,21 @@ class TestBatchSymbolValidation(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("not valid", response.json()["detail"])
         mock_payload.assert_not_called()
+
+    def test_batch_fundamentals_get_rejects_invalid_symbol(self):
+        response = self.client.get(
+            "/api/batch/fundamentals?symbols=AAPL,%2E%2E%2Fetc%2Fpasswd",
+            headers={"X-API-Key": self.api_key},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("not valid", response.json()["detail"])
+
+    def test_batch_fundamentals_get_rejects_empty_symbols(self):
+        response = self.client.get(
+            "/api/batch/fundamentals?symbols=,,",
+            headers={"X-API-Key": self.api_key},
+        )
+        self.assertEqual(response.status_code, 422)
 
     @patch("flow_api.get_price_history_payload")
     def test_batch_price_history_rejects_invalid_symbol(self, mock_payload):
