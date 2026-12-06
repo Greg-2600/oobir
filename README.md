@@ -1180,6 +1180,7 @@ Key knobs can be set via environment variables (defaults in `ml/config.py`):
 | `OOOBIR_ML_WINDOW` | `250` | Trailing window used per feature vector |
 | `OOOBIR_ML_MIN_HISTORY` | `120` | Minimum history rows for a usable prediction |
 | `OOOBIR_ML_MODEL_DIR` | `models/` | Where model artifacts live |
+| `OOOBIR_ML_BT_MIN_TRAIN` | `60` | Minimum walk-forward training rows |
 | `OOOBIR_ML_BT_FOLDS` | `3` | Default walk-forward folds |
 | `OOOBIR_ML_BT_MAX_TRAIN` | `200` | Cap on each fold's training window |
 | `OOOBIR_ML_MAX_CONCURRENT` | `1` | Heavy train/backtest jobs allowed at once in-process |
