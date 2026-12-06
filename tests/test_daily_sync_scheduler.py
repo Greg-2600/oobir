@@ -1,6 +1,7 @@
 """Offline unit tests for scripts/daily_sync_scheduler.py."""
 
 import os
+import runpy
 import sys
 import tempfile
 import unittest
@@ -123,6 +124,20 @@ class TestMain(unittest.TestCase):
         ):
             scheduler.main()
         run_sync.assert_not_called()
+
+
+class TestModuleEntrypoint(unittest.TestCase):
+    def test_script_entrypoint_starts_the_scheduler(self):
+        stop = RuntimeError("stop scheduling")
+        with (
+            patch.dict(os.environ, {"SYNC_ON_STARTUP": "0"}, clear=False),
+            patch.object(scheduler.time, "sleep", side_effect=stop),
+            redirect_stdout(StringIO()) as output,
+            self.assertRaises(RuntimeError),
+        ):
+            runpy.run_path(scheduler.__file__, run_name="__main__")
+
+        self.assertIn("daily-sync scheduler started", output.getvalue())
 
 
 if __name__ == "__main__":
