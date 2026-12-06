@@ -6,7 +6,7 @@ import os
 import sys
 import unittest
 from datetime import date, datetime
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pandas as pd
 import pytest
@@ -842,54 +842,6 @@ class TestExportListBranches(unittest.TestCase):
         response = self.client.get("/api/export/price-history/AAPL?format=csv")
         self.assertEqual(response.status_code, 200)
         self.assertIn("2024-01-02", response.text)
-
-
-class TestConnectionManager(unittest.IsolatedAsyncioTestCase):
-    """Cover websocket connection bookkeeping and broadcast failures."""
-
-    async def test_connect_disconnect_and_broadcast(self):
-        manager = flow_api.ConnectionManager()
-        websocket = MagicMock()
-        websocket.accept = AsyncMock()
-        websocket.send_text = AsyncMock()
-
-        await manager.connect(websocket, "aapl")
-        self.assertIn("AAPL", manager.active_connections)
-
-        manager.disconnect(websocket, "AAPL")
-        self.assertEqual(manager.active_connections["AAPL"], [])
-
-        manager.disconnect(websocket, "MISSING")
-
-        good = MagicMock()
-        good.send_text = AsyncMock()
-        bad = MagicMock()
-        bad.send_text = AsyncMock(side_effect=RuntimeError("closed"))
-        manager.active_connections["AAPL"] = [good, bad]
-        await manager.broadcast("aapl", "hello")
-        good.send_text.assert_awaited_once_with("hello")
-
-    async def test_connect_existing_symbol_appends(self):
-        manager = flow_api.ConnectionManager()
-        first = MagicMock()
-        first.accept = AsyncMock()
-        second = MagicMock()
-        second.accept = AsyncMock()
-        await manager.connect(first, "AAPL")
-        await manager.connect(second, "AAPL")
-        self.assertEqual(manager.active_connections["AAPL"], [first, second])
-
-
-class TestPriceWebSocket(unittest.TestCase):
-    """Cover the demonstration price websocket endpoint."""
-
-    def test_ping_pong_and_disconnect(self):
-        with (
-            TestClient(flow_api.app) as client,
-            client.websocket_connect("/ws/prices/aapl") as websocket,
-        ):
-            websocket.send_text("ping")
-            self.assertEqual(websocket.receive_text(), "pong")
 
 
 if __name__ == "__main__":

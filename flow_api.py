@@ -24,8 +24,6 @@ from fastapi import (
     HTTPException,
     Query,
     Request,
-    WebSocket,
-    WebSocketDisconnect,
 )
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -2320,65 +2318,6 @@ def export_price_history(request: Request, symbol: str, format: str = "csv"):
             "Content-Disposition": f"attachment; filename={symbol}_price_history.csv"
         },
     )
-
-
-class ConnectionManager:
-    """Manage WebSocket connections for real-time price updates."""
-
-    def __init__(self):
-        self.active_connections: dict[str, list[WebSocket]] = {}
-
-    async def connect(self, websocket: WebSocket, symbol: str):
-        await websocket.accept()
-        if symbol.upper() not in self.active_connections:
-            self.active_connections[symbol.upper()] = []
-        self.active_connections[symbol.upper()].append(websocket)
-
-    def disconnect(self, websocket: WebSocket, symbol: str):
-        if symbol.upper() in self.active_connections:
-            self.active_connections[symbol.upper()].remove(websocket)
-
-    async def broadcast(self, symbol: str, message: str):
-        if symbol.upper() in self.active_connections:
-            for connection in self.active_connections[symbol.upper()]:
-                try:
-                    await connection.send_text(message)
-                except Exception:  # nosec: B110
-                    pass
-
-
-manager = ConnectionManager()
-
-
-@app.websocket("/ws/prices/{symbol}")
-async def price_websocket(websocket: WebSocket, symbol: str):
-    """
-    WebSocket endpoint for real-time price updates.
-
-    Connect via: ws://host/ws/prices/AAPL
-
-    The server will broadcast price updates to all connected clients
-    for the specified symbol. Note: This is a demonstration endpoint
-    that accepts connections but does not yet push live price updates
-    (requires a background task to poll yfinance and broadcast).
-    """
-    if not api_errors.is_valid_symbol(symbol):
-        await websocket.send_denial_response(
-            JSONResponse(
-                status_code=400,
-                content={"detail": api_errors.INVALID_SYMBOL_DETAIL},
-            )
-        )
-        return
-    symbol = symbol.upper()
-    await manager.connect(websocket, symbol)
-    try:
-        while True:
-            data = await websocket.receive_text()
-            if data == "ping":
-                await websocket.send_text("pong")
-    except WebSocketDisconnect:
-        manager.disconnect(websocket, symbol)
 
 
 if __name__ == "__main__":
