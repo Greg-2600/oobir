@@ -350,7 +350,7 @@ can be matched to a server-side log line.
 
 | Path | Location | Notes |
 | ---- | -------- | ----- |
-| SQLite response cache | `cache.db` beside `db.py`; in the app container `/home/app/oobir/cache.db` | Auto-created by `db.py`, gitignored, with a 500-entry in-memory LRU in front of it. Compose does not mount it as a volume. |
+| SQLite response cache | `cache.db` beside `db.py`; in the app container `/home/app/oobir/cache.db` | Auto-created by `db.py`, gitignored, with a 500-entry, 16 MiB in-memory LRU in front of it. Compose does not mount it as a volume. |
 | ML model artifacts | `OOOBIR_ML_MODEL_DIR`, default `models/` under the working directory | `model.joblib` and `meta.json`; gitignored and not mounted by Compose. |
 | Historical data staging | `historical_data/` at the repository root | Used by the fetch/load scripts; gitignored and excluded from the Docker build context. |
 | Ollama models | Named volume `ollama_data` mounted at `/var/lib/ollama` | Persists downloaded models when the optional `ollama` profile is enabled. |

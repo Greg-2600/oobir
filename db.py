@@ -19,12 +19,31 @@ DB_FILE = Path(__file__).parent / "cache.db"
 MARKET_OPEN_TIME = time(9, 30)
 MARKET_CLOSE_TIME = time(16, 0)
 
-# In-memory LRU cache to avoid SQLite hits for hot entries
+# In-memory LRU cache to avoid SQLite hits for hot entries. Entry count alone
+# does not bound memory: a few option-chain or price-history payloads can dwarf
+# hundreds of small metadata entries, so cap the retained JSON bytes too.
 _LRU_MAX_SIZE = 500
+_LRU_MAX_BYTES = 16 * 1024 * 1024
 _lru_cache: OrderedDict[str, tuple[str, str]] = (
     OrderedDict()
 )  # key -> (data_str, cached_at)
 _lru_lock = threading.RLock()
+
+
+def _lru_payload_bytes() -> int:
+    """Return the retained JSON payload size, in bytes, of the LRU cache."""
+    return sum(len(data_str) for data_str, _ in _lru_cache.values())
+
+
+def _lru_evict_locked() -> None:
+    """Drop least-recently-used entries until the entry and byte caps hold."""
+    total_bytes = _lru_payload_bytes()
+    while _lru_cache and (
+        len(_lru_cache) > _LRU_MAX_SIZE or total_bytes > _LRU_MAX_BYTES
+    ):
+        _, (data_str, _) = _lru_cache.popitem(last=False)
+        total_bytes -= len(data_str)
+
 
 # Persistent SQLite connection (thread-safe via lock)
 _conn_lock = threading.RLock()
@@ -137,8 +156,7 @@ def _get_cached_data(endpoint: str, symbol: str, allow_expired: bool):
             # Populate LRU
             with _lru_lock:
                 _lru_cache[cache_key] = (data_str, cached_at)
-                if len(_lru_cache) > _LRU_MAX_SIZE:
-                    _lru_cache.popitem(last=False)
+                _lru_evict_locked()
 
             return json.loads(data_str)
 
@@ -185,8 +203,7 @@ def set_cached_data(
         # Update LRU
         with _lru_lock:
             _lru_cache[cache_key] = (data_str, datetime.now().isoformat())
-            if len(_lru_cache) > _LRU_MAX_SIZE:
-                _lru_cache.popitem(last=False)
+            _lru_evict_locked()
 
         return True
     except Exception as e:
