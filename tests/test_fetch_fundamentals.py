@@ -142,6 +142,22 @@ class TestMain(unittest.TestCase):
         self.assertTrue(self.output_dir.is_dir())
         self.assertEqual(list(self.output_dir.iterdir()), [])
 
+    def test_rejects_tickers_that_could_escape_the_output_directory(self):
+        def fake_fetch(ticker):
+            raise AssertionError(f"fetch must not run for unsafe ticker {ticker}")
+
+        result, printed = self.run_main(["prog", "../../etc/passwd"], fake_fetch)
+
+        self.assertEqual(result, 1)
+        self.assertEqual(
+            printed,
+            [
+                "Error fetching ../../ETC/PASSWD: invalid ticker symbol",
+                "Fundamentals fetch summary: 0 success, 1 errors",
+            ],
+        )
+        self.assertEqual(list(self.output_dir.iterdir()), [])
+
     def test_script_entrypoint_exits_nonzero_when_fetch_fails(self):
         with (
             patch.object(sys, "argv", ["prog", "aapl"]),

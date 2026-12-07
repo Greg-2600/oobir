@@ -10,10 +10,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
 import yfinance as yf
+
+# Tickers become part of the output filename, so reject anything that could
+# contain a path separator or escape the historical_data directory.
+_SYMBOL_RE = re.compile(r"^[A-Z0-9^][A-Z0-9.\-=^]{0,14}$")
+INVALID_TICKER = "invalid ticker symbol"
 
 
 def fetch_fundamentals(ticker: str) -> dict:
@@ -43,6 +49,10 @@ def main() -> int:
     for raw in args.tickers:
         ticker = raw.strip().upper()
         if not ticker:
+            continue
+        if not _SYMBOL_RE.fullmatch(ticker):
+            print(f"Error fetching {ticker}: {INVALID_TICKER}")
+            errors += 1
             continue
         try:
             payload = fetch_fundamentals(ticker)
