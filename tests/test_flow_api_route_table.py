@@ -120,6 +120,49 @@ def test_ai_routes_are_served_from_the_ai_router():
     assert {route.endpoint.__module__ for route in ai_routes} == {"routers.ai"}
 
 
+def test_market_data_routes_are_served_from_the_market_data_router():
+    market_data_paths = {
+        "/api/fundamentals/{symbol}",
+        "/api/price-history/{symbol}",
+        "/api/analyst-targets/{symbol}",
+        "/api/calendar/{symbol}",
+        "/api/balance-sheet/{symbol}",
+        "/api/income-stmt/{symbol}",
+        "/api/news/{symbol}",
+        "/api/option-chain/{symbol}",
+        "/api/recommendations/{symbol}",
+        "/api/institutional-holders/{symbol}",
+        "/api/insider-transactions/{symbol}",
+        "/api/analyst-upgrades/{symbol}",
+        "/api/related-stocks/{symbol}",
+        "/api/stock-snapshot/{symbol}",
+    }
+    market_data_routes = [
+        route
+        for route in _iter_registered_routes(flow_api.app.routes)
+        if getattr(route, "path", None) in market_data_paths
+    ]
+    assert [route.path for route in market_data_routes] == [
+        "/api/fundamentals/{symbol}",
+        "/api/price-history/{symbol}",
+        "/api/analyst-targets/{symbol}",
+        "/api/calendar/{symbol}",
+        "/api/balance-sheet/{symbol}",
+        "/api/income-stmt/{symbol}",
+        "/api/news/{symbol}",
+        "/api/option-chain/{symbol}",
+        "/api/recommendations/{symbol}",
+        "/api/institutional-holders/{symbol}",
+        "/api/insider-transactions/{symbol}",
+        "/api/analyst-upgrades/{symbol}",
+        "/api/related-stocks/{symbol}",
+        "/api/stock-snapshot/{symbol}",
+    ]
+    assert {route.endpoint.__module__ for route in market_data_routes} == {
+        "routers.market_data"
+    }
+
+
 def test_ml_routes_are_served_from_the_ml_router():
     ml_paths = {
         "/api/ml/options",

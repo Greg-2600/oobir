@@ -15,6 +15,7 @@ import flow_api
 
 README = (ROOT / "README.md").read_text(encoding="utf-8")
 FLOW_API = (ROOT / "flow_api.py").read_text(encoding="utf-8")
+MARKET_DATA_ROUTER = (ROOT / "routers" / "market_data.py").read_text(encoding="utf-8")
 
 
 def _readme_api_endpoints():
@@ -24,7 +25,9 @@ def _readme_api_endpoints():
 
 
 def _related_stocks_signature():
-    match = re.search(r"def get_related_stocks\((.*?)\):", FLOW_API, re.DOTALL)
+    match = re.search(
+        r"def get_related_stocks\((.*?)\):", MARKET_DATA_ROUTER, re.DOTALL
+    )
     assert match is not None
     return match.group(1)
 
@@ -43,7 +46,8 @@ class TestRelatedStocksDocs(unittest.TestCase):
     """Keep the README contract for /api/related-stocks aligned with the app."""
 
     def test_route_is_registered_and_documented(self):
-        self.assertIn('@app.get("/api/related-stocks/{symbol}")', FLOW_API)
+        self.assertIn('@router.get("/api/related-stocks/{symbol}")', MARKET_DATA_ROUTER)
+        self.assertIn("market_data_router", FLOW_API)
         self.assertIn(
             "`GET /api/related-stocks/{symbol}`",
             _readme_api_endpoints(),

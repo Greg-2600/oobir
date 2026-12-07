@@ -95,41 +95,6 @@
     "name": "get_fundamentals"
   },
   {
-    "path": "/api/ml/options",
-    "methods": [
-      "GET"
-    ],
-    "name": "ml_options"
-  },
-  {
-    "path": "/api/predict/{symbol}",
-    "methods": [
-      "GET"
-    ],
-    "name": "predict_symbol"
-  },
-  {
-    "path": "/api/predict/{symbol}/backtest",
-    "methods": [
-      "GET"
-    ],
-    "name": "predict_backtest"
-  },
-  {
-    "path": "/api/predict/{symbol}/explore",
-    "methods": [
-      "GET"
-    ],
-    "name": "predict_explore"
-  },
-  {
-    "path": "/api/predict/{symbol}/features",
-    "methods": [
-      "GET"
-    ],
-    "name": "predict_features"
-  },
-  {
     "path": "/api/price-history/{symbol}",
     "methods": [
       "GET"
@@ -219,6 +184,41 @@
       "GET"
     ],
     "name": "get_stock_snapshot"
+  },
+  {
+    "path": "/api/ml/options",
+    "methods": [
+      "GET"
+    ],
+    "name": "ml_options"
+  },
+  {
+    "path": "/api/predict/{symbol}",
+    "methods": [
+      "GET"
+    ],
+    "name": "predict_symbol"
+  },
+  {
+    "path": "/api/predict/{symbol}/backtest",
+    "methods": [
+      "GET"
+    ],
+    "name": "predict_backtest"
+  },
+  {
+    "path": "/api/predict/{symbol}/explore",
+    "methods": [
+      "GET"
+    ],
+    "name": "predict_explore"
+  },
+  {
+    "path": "/api/predict/{symbol}/features",
+    "methods": [
+      "GET"
+    ],
+    "name": "predict_features"
   },
   {
     "path": "/api/screen-undervalued",
