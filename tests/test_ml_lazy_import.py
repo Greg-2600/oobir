@@ -76,6 +76,22 @@ def test_dir_lists_submodules_without_importing_them():
     assert output == "ok"
 
 
+def test_dir_lists_public_submodules_in_process_without_importing(monkeypatch):
+    """``__dir__`` powers shell completion without importing any submodule."""
+    monkeypatch.setattr(
+        ml.importlib,
+        "import_module",
+        lambda name, *args, **kwargs: pytest.fail(f"__dir__ imported {name}"),
+    )
+
+    names = ml.__dir__()
+
+    assert names == sorted(set(names))
+    assert set(ml.__all__) <= set(names)
+    assert "not_a_module" not in names
+    assert dir(ml) == names
+
+
 def test_all_declared_submodules_are_available():
     for name in ml.__all__:
         module = getattr(ml, name)
