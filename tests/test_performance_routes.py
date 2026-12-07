@@ -54,15 +54,26 @@ class TestBatchRoutePerformance(unittest.TestCase):
         self.assertEqual(mock_payload.call_count, len(symbols))
         self.assertEqual(set(response.json()), set(symbols))
 
-    @patch("flow_api.get_price_history_payload")
-    def test_batch_price_history_calls_payload_once_per_symbol(self, mock_payload):
-        mock_payload.side_effect = lambda symbol: {"symbol": symbol, "data": []}
-
+    @patch("flow_api.db.set_cached_data")
+    @patch("flow_api.db_timescale.fetch_price_history_bulk")
+    @patch("flow_api.db_timescale.get_conn")
+    @patch("flow_api.db.get_cached_data", return_value=None)
+    def test_batch_price_history_uses_one_database_query(
+        self, _mock_get, mock_conn, mock_bulk, _mock_set
+    ):
         symbols = [f"SYM{i}" for i in range(50)]
+        rows = [{"Date": "2024-01-01", "Close": 10.0}]
+        mock_bulk.return_value = {symbol: rows for symbol in symbols}
+
         response = self.client.post("/api/batch/price-history", json=symbols)
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(mock_payload.call_count, len(symbols))
+        self.assertEqual(mock_conn.call_count, 1)
+        mock_bulk.assert_called_once_with(
+            mock_conn.return_value,
+            symbols,
+            limit=flow_api.PRICE_HISTORY_WINDOW,
+        )
         self.assertEqual(set(response.json()), set(symbols))
 
     @patch("flow_api.get_fundamentals_payload")

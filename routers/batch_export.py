@@ -59,16 +59,7 @@ def get_batch_price_history(request: Request, symbols: list[str]):
     Returns:
         Dict mapping each symbol to its price history payload
     """
-    symbols = flow_api._normalize_batch_symbols(symbols)
-    results = {}
-    for symbol in symbols:
-        try:
-            results[symbol] = flow_api.get_price_history_payload(symbol)
-        except Exception as exc:  # pylint: disable=broad-except
-            logger.error("Batch price history failed for %s: %s", symbol, exc)
-            message = api_errors.client_message(exc)
-            results[symbol] = {"error": message, "detail": message}
-    return JSONResponse(content=results)
+    return flow_api._batch_price_history_response(symbols)
 
 
 @limiter.limit("30/minute")

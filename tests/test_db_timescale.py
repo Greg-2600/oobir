@@ -150,6 +150,86 @@ class TestDbTimescale(unittest.TestCase):
         result = fetch_price_history(mock_conn, "AAPL", since_days=30)
         self.assertIsInstance(result, list)
 
+    def test_fetch_price_history_bulk_empty_tickers(self):
+        from db_timescale import fetch_price_history_bulk
+
+        mock_conn = self._mock_conn()
+        self.assertEqual(fetch_price_history_bulk(mock_conn, []), {})
+        self.assertEqual(fetch_price_history_bulk(mock_conn, ["", None, "  "]), {})
+
+    def test_fetch_price_history_bulk_groups_and_orders_per_ticker(self):
+        from db_timescale import fetch_price_history_bulk
+
+        mock_conn = self._mock_conn()
+        mock_cursor = MagicMock()
+        mock_conn.cursor.return_value.__enter__ = MagicMock(return_value=mock_cursor)
+        mock_conn.cursor.return_value.__exit__ = MagicMock(return_value=False)
+        mock_cursor.fetchall.return_value = [
+            {
+                "ticker": "aapl",
+                "date": datetime(2024, 1, 2, tzinfo=UTC),
+                "open": 101.0,
+                "high": 102.0,
+                "low": 100.0,
+                "close": 101.5,
+                "volume": 1000,
+                "dividends": 0.0,
+                "stock_splits": 0.0,
+            },
+            {
+                "ticker": "MSFT",
+                "date": datetime(2024, 1, 2, tzinfo=UTC),
+                "open": 201.0,
+                "high": 202.0,
+                "low": 200.0,
+                "close": 201.5,
+                "volume": 2000,
+                "dividends": 0.0,
+                "stock_splits": 0.0,
+            },
+            {
+                "ticker": "AAPL",
+                "date": datetime(2024, 1, 1, tzinfo=UTC),
+                "open": 100.0,
+                "high": 101.0,
+                "low": 99.0,
+                "close": 100.5,
+                "volume": 900,
+                "dividends": 0.0,
+                "stock_splits": 0.0,
+            },
+        ]
+
+        result = fetch_price_history_bulk(
+            mock_conn, ["MSFT", "aapl", "AAPL"], limit=121
+        )
+
+        self.assertEqual(set(result), {"AAPL", "MSFT"})
+        self.assertEqual(
+            [row["Date"] for row in result["AAPL"]],
+            ["2024-01-01T00:00:00+00:00", "2024-01-02T00:00:00+00:00"],
+        )
+        self.assertEqual(result["AAPL"][-1]["Close"], 101.5)
+        self.assertEqual(result["MSFT"][0]["Close"], 201.5)
+        sql, params = mock_cursor.execute.call_args.args
+        self.assertIn("ROW_NUMBER() OVER", sql)
+        self.assertIn("PARTITION BY ticker", sql)
+        self.assertEqual(params, [["AAPL", "MSFT"], 121])
+
+    def test_fetch_price_history_bulk_without_limit(self):
+        from db_timescale import fetch_price_history_bulk
+
+        mock_conn = self._mock_conn()
+        mock_cursor = MagicMock()
+        mock_conn.cursor.return_value.__enter__ = MagicMock(return_value=mock_cursor)
+        mock_conn.cursor.return_value.__exit__ = MagicMock(return_value=False)
+        mock_cursor.fetchall.return_value = []
+
+        self.assertEqual(fetch_price_history_bulk(mock_conn, ["AAPL"]), {})
+        sql, params = mock_cursor.execute.call_args.args
+        self.assertNotIn("ROW_NUMBER", sql)
+        self.assertEqual(params, [["AAPL"]])
+
     def test_fetch_latest_fundamentals_not_found(self):
         from db_timescale import fetch_latest_fundamentals
 
