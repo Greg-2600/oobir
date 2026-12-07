@@ -725,6 +725,29 @@ def _similarity_reason(base: dict, candidate: dict) -> str:
     return ", ".join(reasons[:2])
 
 
+def _fundamentals_payload_from_db_row(db_result: dict, symbol: str):
+    """Normalize a stored fundamentals row into the API payload."""
+    payload = db_result
+    if isinstance(db_result, dict) and isinstance(db_result.get("raw_info"), dict):
+        payload = db_result["raw_info"]
+
+    if isinstance(payload, dict) and "symbol" not in payload:
+        payload = {**payload, "symbol": symbol}
+
+    # Preserve legacy field aliases expected by existing clients/tests.
+    if isinstance(payload, dict):
+        if "pe_ratio" not in payload:
+            payload["pe_ratio"] = payload.get("trailingPE") or payload.get(
+                "trailing_pe"
+            )
+        if "market_cap" not in payload:
+            payload["market_cap"] = payload.get("marketCap") or payload.get(
+                "market_cap"
+            )
+
+    return payload
+
+
 def get_fundamentals_payload(symbol: str):
     """Return fundamentals payload with DB-first strategy and cache."""
     cached = db.get_cached_data("fundamentals", symbol)
@@ -747,24 +770,7 @@ def get_fundamentals_payload(symbol: str):
         db_result = None
 
     if db_result is not None:
-        payload = db_result
-        if isinstance(db_result, dict) and isinstance(db_result.get("raw_info"), dict):
-            payload = db_result["raw_info"]
-
-        if isinstance(payload, dict) and "symbol" not in payload:
-            payload = {**payload, "symbol": symbol}
-
-        # Preserve legacy field aliases expected by existing clients/tests.
-        if isinstance(payload, dict):
-            if "pe_ratio" not in payload:
-                payload["pe_ratio"] = payload.get("trailingPE") or payload.get(
-                    "trailing_pe"
-                )
-            if "market_cap" not in payload:
-                payload["market_cap"] = payload.get("marketCap") or payload.get(
-                    "market_cap"
-                )
-
+        payload = _fundamentals_payload_from_db_row(db_result, symbol)
         serialized = serialize_value(payload)
         db.set_cached_data("fundamentals", serialized, symbol)
         return serialized
@@ -886,16 +892,62 @@ def _normalize_batch_symbols(symbols: list[str]) -> list[str]:
 
 
 def _batch_fundamentals_response(symbols: list[str]) -> JSONResponse:
-    """Build a fundamentals payload for a validated batch of ticker symbols."""
+    """Build a fundamentals payload for a validated batch of ticker symbols.
+
+    Warm cache entries are served directly. Cold symbols are looked up in one
+    TimescaleDB query instead of opening a connection per ticker, then only the
+    symbols still missing fall back to the single-symbol path (and yfinance).
+    """
     symbols = _normalize_batch_symbols(symbols)
-    results = {}
+    cached_results = {}
+    missing = []
     for symbol in symbols:
+        cached = db.get_cached_data("fundamentals", symbol)
+        if cached is not None:
+            cached_results[symbol] = cached
+        else:
+            missing.append(symbol)
+
+    bulk_rows = {}
+    if missing:
+        try:
+            conn = db_timescale.get_conn()
+            try:
+                bulk_rows = db_timescale.fetch_latest_fundamentals_bulk(conn, missing)
+            finally:
+                conn.close()
+        except Exception as exc:  # pylint: disable=broad-except
+            logger.warning(
+                "Batch fundamentals lookup failed, falling back per symbol: %s", exc
+            )
+
+    results = dict(cached_results)
+    for symbol in missing:
+        row = bulk_rows.get(symbol)
+        if row is not None:
+            try:
+                payload = _fundamentals_payload_from_db_row(row, symbol)
+                serialized = serialize_value(payload)
+                db.set_cached_data("fundamentals", serialized, symbol)
+                results[symbol] = serialized
+                continue
+            except Exception as exc:  # pylint: disable=broad-except
+                logger.error("Batch fundamentals failed for %s: %s", symbol, exc)
+                message = api_errors.client_message(exc)
+                results[symbol] = {"error": message, "detail": message}
+                continue
+
         try:
             results[symbol] = get_fundamentals_payload(symbol)
         except Exception as exc:  # pylint: disable=broad-except
             logger.error("Batch fundamentals failed for %s: %s", symbol, exc)
             message = api_errors.client_message(exc)
             results[symbol] = {"error": message, "detail": message}
+
+    # Keep the response keyed in request order when cache hits and misses are
+    # resolved on different paths. A fully cold batch already has that order.
+    if cached_results:
+        results = {symbol: results[symbol] for symbol in symbols if symbol in results}
     return JSONResponse(content=results)
 
 
