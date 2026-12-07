@@ -3,18 +3,22 @@
 import logging
 from datetime import datetime
 
-import numpy as np
-import pandas as pd
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 
 import api_errors
 import db_timescale
 import flow
+from lazy_import import LazyModule
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+# The DB screener is the only route here that inspects numeric cells, so defer
+# numpy/pandas until that route is actually called.
+np = LazyModule("numpy")
+pd = LazyModule("pandas")
 
 
 @router.get("/api/fundamentals-db")
