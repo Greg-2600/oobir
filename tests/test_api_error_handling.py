@@ -147,6 +147,31 @@ class TestClassifiedFailures(unittest.TestCase):
                 self.assertEqual(response.status_code, 503)
                 self.assertEqual(response.json()["detail"], "provider down")
 
+    def test_predict_routes_propagate_http_exceptions(self):
+        """HTTPExceptions from the ML data helper keep their status and detail."""
+        for path in (
+            "/api/predict/AAPL",
+            "/api/predict/AAPL/backtest",
+            "/api/predict/AAPL/features",
+        ):
+            with self.subTest(path=path):
+                with (
+                    patch("db.get_cached_data", return_value=None),
+                    patch(
+                        "flow_api._ml_price_frame",
+                        side_effect=flow_api.HTTPException(
+                            status_code=422,
+                            detail="Insufficient history for AAPL",
+                        ),
+                    ),
+                ):
+                    response = self.client.get(path)
+                self.assertEqual(response.status_code, 422)
+                self.assertEqual(
+                    response.json(),
+                    {"detail": "Insufficient history for AAPL"},
+                )
+
     def test_explore_busy_job_is_429(self):
         frame = MagicMock()
         with (
