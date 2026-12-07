@@ -205,6 +205,30 @@ def test_screener_routes_are_served_from_the_screener_router():
     }
 
 
+def test_batch_and_export_routes_are_served_from_the_batch_export_router():
+    batch_export_paths = {
+        "/api/batch/fundamentals",
+        "/api/batch/price-history",
+        "/api/export/fundamentals/{symbol}",
+        "/api/export/price-history/{symbol}",
+    }
+    batch_export_routes = [
+        route
+        for route in _iter_registered_routes(flow_api.app.routes)
+        if getattr(route, "path", None) in batch_export_paths
+    ]
+    assert [route.path for route in batch_export_routes] == [
+        "/api/batch/fundamentals",
+        "/api/batch/fundamentals",
+        "/api/batch/price-history",
+        "/api/export/fundamentals/{symbol}",
+        "/api/export/price-history/{symbol}",
+    ]
+    assert {route.endpoint.__module__ for route in batch_export_routes} == {
+        "routers.batch_export"
+    }
+
+
 def test_trading_and_decision_routes_are_served_from_the_strategy_router():
     strategy_paths = {
         "/api/trading-strategy/{symbol}",

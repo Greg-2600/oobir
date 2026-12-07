@@ -19,15 +19,13 @@ import pybreaker
 from fastapi import (
     FastAPI,
     HTTPException,
-    Query,
     Request,
 )
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
-from slowapi import Limiter, _rate_limit_exceeded_handler
+from fastapi.responses import JSONResponse, PlainTextResponse
+from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from slowapi.util import get_remote_address
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.routing import Match
 
@@ -41,8 +39,10 @@ import ml
 import runtime_env
 from fastapi_app import build_fastapi
 from lazy_import import LazyModule
+from rate_limit import limiter
 from request_metrics import PROMETHEUS_CONTENT_TYPE, REQUEST_METRICS
 from routers.ai import router as ai_router
+from routers.batch_export import router as batch_export_router
 from routers.cache import router as cache_router
 from routers.database import router as database_router
 from routers.market_data import router as market_data_router
@@ -50,8 +50,6 @@ from routers.ml import router as ml_router
 from routers.screener import router as screener_router
 from routers.strategy import router as strategy_router
 from routers.system import router as system_router
-
-limiter = Limiter(key_func=get_remote_address)
 
 # Numeric libraries are imported on first use. Cached JSON and health requests
 # should not pay for numpy/pandas in every API worker.
@@ -1335,155 +1333,9 @@ app.include_router(strategy_router)
 app.include_router(database_router)
 
 
-@limiter.limit("10/minute")
-@app.post("/api/batch/fundamentals")
-def get_batch_fundamentals(request: Request, symbols: list[str]):
-    """
-    Get fundamentals for multiple tickers efficiently.
+# ── Batch and Export Endpoints ──────────────────────────────────────────────
 
-    Request body: JSON array of ticker symbols, e.g. ["AAPL", "GOOGL", "MSFT"].
-    Up to 500 symbols per request; each must match a US ticker pattern.
-
-    Returns:
-        Dict mapping each symbol to its fundamentals payload
-    """
-    return _batch_fundamentals_response(symbols)
-
-
-@limiter.limit("10/minute")
-@app.get("/api/batch/fundamentals")
-def get_batch_fundamentals_query(request: Request, symbols: str = Query(...)):
-    """
-    Get fundamentals for multiple tickers through the read-only web proxy.
-
-    Query parameter: comma-separated ticker symbols, e.g.
-    ``?symbols=AAPL,GOOGL,MSFT``. Up to 500 symbols per request; each must
-    match a US ticker pattern. This mirrors the POST route for browser callers,
-    because the web proxy forwards only GET and HEAD requests.
-
-    Returns:
-        Dict mapping each symbol to its fundamentals payload
-    """
-    requested = [symbol for symbol in symbols.split(",") if symbol.strip()]
-    return _batch_fundamentals_response(requested)
-
-
-@limiter.limit("10/minute")
-@app.post("/api/batch/price-history")
-def get_batch_price_history(request: Request, symbols: list[str]):
-    """
-    Get price history for multiple tickers efficiently.
-
-    Request body: JSON array of ticker symbols, e.g. ["AAPL", "GOOGL", "MSFT"].
-    Up to 500 symbols per request; each must match a US ticker pattern.
-
-    Returns:
-        Dict mapping each symbol to its price history payload
-    """
-    symbols = _normalize_batch_symbols(symbols)
-    results = {}
-    for symbol in symbols:
-        try:
-            results[symbol] = get_price_history_payload(symbol)
-        except Exception as exc:
-            logger.error("Batch price history failed for %s: %s", symbol, exc)
-            message = api_errors.client_message(exc)
-            results[symbol] = {"error": message, "detail": message}
-    return JSONResponse(content=results)
-
-
-@limiter.limit("30/minute")
-@app.get("/api/export/fundamentals/{symbol}")
-def export_fundamentals(request: Request, symbol: str, format: str = "csv"):
-    """
-    Export fundamentals data as CSV or JSON.
-
-    Query Parameters:
-        symbol: Stock ticker symbol
-        format: Export format - 'csv' or 'json' (default: csv)
-    """
-    symbol = symbol.upper()
-    if format not in ("csv", "json"):
-        raise HTTPException(status_code=400, detail="Format must be 'csv' or 'json'")
-
-    try:
-        data = get_fundamentals_payload(symbol)
-    except Exception as exc:  # pylint: disable=broad-except
-        logger.error("Error exporting fundamentals for %s: %s", symbol, exc)
-        api_errors.raise_for_unexpected(exc)
-
-    if format == "json":
-        return JSONResponse(content=data)
-
-    import csv
-    import io
-
-    output = io.StringIO()
-    if isinstance(data, dict):
-        writer = csv.DictWriter(output, fieldnames=data.keys())
-        writer.writeheader()
-        writer.writerow(data)
-    elif isinstance(data, list) and data and isinstance(data[0], dict):
-        writer = csv.DictWriter(output, fieldnames=data[0].keys())
-        writer.writeheader()
-        writer.writerows(data)
-
-    output.seek(0)
-    return StreamingResponse(
-        io.BytesIO(output.getvalue().encode()),
-        media_type="text/csv",
-        headers={
-            "Content-Disposition": f"attachment; filename={symbol}_fundamentals.csv"
-        },
-    )
-
-
-@limiter.limit("30/minute")
-@app.get("/api/export/price-history/{symbol}")
-def export_price_history(request: Request, symbol: str, format: str = "csv"):
-    """
-    Export price history data as CSV or JSON.
-
-    Query Parameters:
-        symbol: Stock ticker symbol
-        format: Export format - 'csv' or 'json' (default: csv)
-    """
-    symbol = symbol.upper()
-    if format not in ("csv", "json"):
-        raise HTTPException(status_code=400, detail="Format must be 'csv' or 'json'")
-
-    try:
-        data = get_price_history_payload(symbol)
-    except Exception as exc:  # pylint: disable=broad-except
-        logger.error("Error exporting price history for %s: %s", symbol, exc)
-        api_errors.raise_for_unexpected(exc)
-
-    if format == "json":
-        return JSONResponse(content=data)
-
-    import csv
-    import io
-
-    output = io.StringIO()
-    if isinstance(data, dict) and "data" in data:
-        rows = data["data"]
-        if rows and isinstance(rows[0], dict):
-            writer = csv.DictWriter(output, fieldnames=rows[0].keys())
-            writer.writeheader()
-            writer.writerows(rows)
-    elif isinstance(data, list) and data and isinstance(data[0], dict):
-        writer = csv.DictWriter(output, fieldnames=data[0].keys())
-        writer.writeheader()
-        writer.writerows(data)
-
-    output.seek(0)
-    return StreamingResponse(
-        io.BytesIO(output.getvalue().encode()),
-        media_type="text/csv",
-        headers={
-            "Content-Disposition": f"attachment; filename={symbol}_price_history.csv"
-        },
-    )
+app.include_router(batch_export_router)
 
 
 if __name__ == "__main__":
