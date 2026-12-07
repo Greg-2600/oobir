@@ -481,6 +481,38 @@ def normalize_price_history_payload(payload):
     return payload
 
 
+def _price_history_from_provider(symbol: str):
+    """Resolve price history from the market-data provider after DB misses."""
+    try:
+        result = _call_flow(flow.get_price_history, symbol)
+    except flow.MarketDataError:
+        stale = db.get_stale_cached_data("price-history", symbol)
+        if stale is not None:
+            logger.warning(
+                "Serving stale price history for %s after market data failure",
+                symbol,
+            )
+            return normalize_price_history_payload(stale)
+        fallback_rows = market_data_fallback.fetch_price_history(
+            symbol, max_rows=PRICE_HISTORY_WINDOW
+        )
+        if fallback_rows:
+            logger.warning(
+                "Serving fallback price history for %s after market data failure",
+                symbol,
+            )
+            payload = normalize_price_history_payload({"data": fallback_rows})
+            db.set_cached_data("price-history", payload, symbol)
+            return payload
+        raise
+    if isinstance(result, str):
+        result = json.loads(result)
+    result = normalize_price_history_payload(result)
+    serialized_result = serialize_value(result)
+    db.set_cached_data("price-history", serialized_result, symbol)
+    return serialized_result
+
+
 def get_price_history_payload(symbol: str):
     """Return a trimmed price-history payload, caching the trimmed response."""
     cached_data = db.get_cached_data("price-history", symbol)
@@ -514,34 +546,7 @@ def get_price_history_payload(symbol: str):
         db.set_cached_data("price-history", payload, symbol)
         return payload
 
-    try:
-        result = _call_flow(flow.get_price_history, symbol)
-    except flow.MarketDataError:
-        stale = db.get_stale_cached_data("price-history", symbol)
-        if stale is not None:
-            logger.warning(
-                "Serving stale price history for %s after market data failure",
-                symbol,
-            )
-            return normalize_price_history_payload(stale)
-        fallback_rows = market_data_fallback.fetch_price_history(
-            symbol, max_rows=PRICE_HISTORY_WINDOW
-        )
-        if fallback_rows:
-            logger.warning(
-                "Serving fallback price history for %s after market data failure",
-                symbol,
-            )
-            payload = normalize_price_history_payload({"data": fallback_rows})
-            db.set_cached_data("price-history", payload, symbol)
-            return payload
-        raise
-    if isinstance(result, str):
-        result = json.loads(result)
-    result = normalize_price_history_payload(result)
-    serialized_result = serialize_value(result)
-    db.set_cached_data("price-history", serialized_result, symbol)
-    return serialized_result
+    return _price_history_from_provider(symbol)
 
 
 def with_ai_cache(endpoint: str, symbol: str, flow_function, *args, **kwargs):
@@ -941,6 +946,72 @@ def _batch_fundamentals_response(symbols: list[str]) -> JSONResponse:
             results[symbol] = get_fundamentals_payload(symbol)
         except Exception as exc:  # pylint: disable=broad-except
             logger.error("Batch fundamentals failed for %s: %s", symbol, exc)
+            message = api_errors.client_message(exc)
+            results[symbol] = {"error": message, "detail": message}
+
+    # Keep the response keyed in request order when cache hits and misses are
+    # resolved on different paths. A fully cold batch already has that order.
+    if cached_results:
+        results = {symbol: results[symbol] for symbol in symbols if symbol in results}
+    return JSONResponse(content=results)
+
+
+def _batch_price_history_response(symbols: list[str]) -> JSONResponse:
+    """Build a price-history payload for a validated batch of ticker symbols.
+
+    Warm cache entries are served directly. Cold symbols are looked up in one
+    TimescaleDB query instead of opening a connection per ticker, then only the
+    symbols still missing fall back to the provider path.
+    """
+    symbols = _normalize_batch_symbols(symbols)
+    cached_results = {}
+    missing = []
+    for symbol in symbols:
+        cached = db.get_cached_data("price-history", symbol)
+        if cached is not None:
+            trimmed = normalize_price_history_payload(cached)
+            if trimmed != cached:
+                db.set_cached_data("price-history", trimmed, symbol)
+            cached_results[symbol] = trimmed
+        else:
+            missing.append(symbol)
+
+    bulk_rows = {}
+    bulk_failed = False
+    if missing:
+        try:
+            conn = db_timescale.get_conn()
+            try:
+                bulk_rows = db_timescale.fetch_price_history_bulk(
+                    conn, missing, limit=PRICE_HISTORY_WINDOW
+                )
+            finally:
+                conn.close()
+        except Exception as exc:  # pylint: disable=broad-except
+            bulk_failed = True
+            logger.warning(
+                "Batch price-history lookup failed, falling back per symbol: %s", exc
+            )
+
+    results = dict(cached_results)
+    for symbol in missing:
+        rows = bulk_rows.get(symbol) if not bulk_failed else None
+        try:
+            if rows:
+                payload = normalize_price_history_payload(
+                    {"data": serialize_value(rows)}
+                )
+                db.set_cached_data("price-history", payload, symbol)
+                results[symbol] = payload
+            elif bulk_failed:
+                # The bulk query failed, so let the single-symbol path retry
+                # the database before falling back to the provider.
+                results[symbol] = get_price_history_payload(symbol)
+            else:
+                # The bulk query succeeded but has no rows for this symbol.
+                results[symbol] = _price_history_from_provider(symbol)
+        except Exception as exc:  # pylint: disable=broad-except
+            logger.error("Batch price history failed for %s: %s", symbol, exc)
             message = api_errors.client_message(exc)
             results[symbol] = {"error": message, "detail": message}
 

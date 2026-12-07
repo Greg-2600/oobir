@@ -85,6 +85,20 @@ def insert_price_history_rows(conn, rows: Iterable[tuple]) -> int:
     return len(rows)
 
 
+def _map_price_history_row(row) -> dict:
+    """Map a price_history row to the UI-friendly yfinance JSON shape."""
+    return {
+        "Date": row["date"].isoformat(),
+        "Open": row["open"],
+        "High": row["high"],
+        "Low": row["low"],
+        "Close": row["close"],
+        "Volume": row["volume"],
+        "Dividends": row["dividends"],
+        "Stock Splits": row["stock_splits"],
+    }
+
+
 def fetch_price_history(
     conn,
     ticker: str,
@@ -117,23 +131,62 @@ def fetch_price_history(
         rows = cur.fetchall()
 
     rows.reverse()
+    return [_map_price_history_row(row) for row in rows]
 
-    # Map to UI-friendly keys matching yfinance JSON (table orientation)
-    mapped = []
+
+def fetch_price_history_bulk(
+    conn,
+    tickers: Iterable[str],
+    limit: int | None = None,
+) -> dict[str, list[dict]]:
+    """Fetch price history for many tickers with one query.
+
+    ``limit`` applies per ticker so a batch request keeps the same row window
+    as ``fetch_price_history``. Each ticker's rows are returned oldest first.
+    """
+    normalized = sorted({str(ticker).upper() for ticker in tickers if ticker})
+    if not normalized:
+        return {}
+
+    params: list = [normalized]
+    if limit is None:
+        sql = """
+            SELECT ticker, date, open, high, low, close, volume,
+                   dividends, stock_splits
+            FROM price_history
+            WHERE ticker = ANY(%s)
+            ORDER BY ticker, date DESC
+        """
+    else:
+        sql = """
+            SELECT ticker, date, open, high, low, close, volume,
+                   dividends, stock_splits
+            FROM (
+                SELECT ticker, date, open, high, low, close, volume,
+                       dividends, stock_splits,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY ticker ORDER BY date DESC
+                       ) AS row_num
+                FROM price_history
+                WHERE ticker = ANY(%s)
+            ) ranked
+            WHERE row_num <= %s
+            ORDER BY ticker, date DESC
+        """
+        params.append(int(limit))
+
+    with conn.cursor(cursor_factory=RealDictCursor) as cur:
+        cur.execute(sql, params)
+        rows = cur.fetchall()
+
+    grouped: dict[str, list[dict]] = {}
     for row in rows:
-        mapped.append(
-            {
-                "Date": row["date"].isoformat(),
-                "Open": row["open"],
-                "High": row["high"],
-                "Low": row["low"],
-                "Close": row["close"],
-                "Volume": row["volume"],
-                "Dividends": row["dividends"],
-                "Stock Splits": row["stock_splits"],
-            }
-        )
-    return mapped
+        ticker = str(row["ticker"]).upper()
+        grouped.setdefault(ticker, []).append(_map_price_history_row(row))
+
+    for ticker_rows in grouped.values():
+        ticker_rows.reverse()
+    return grouped
 
 
 # ── Fundamentals ────────────────────────────────────────────────────────────

@@ -870,34 +870,40 @@ class TestDataEndpoints(unittest.TestCase):
 
     @patch("db.get_cached_data", return_value=None)
     @patch("db.set_cached_data")
-    @patch("flow_api.get_price_history_payload")
+    @patch("db_timescale.fetch_price_history_bulk")
+    @patch("db_timescale.get_conn")
     def test_batch_price_history(
-        self, mock_get_price_history, mock_set_cache, mock_get_cache
+        self, mock_get_conn, mock_bulk, mock_set_cache, mock_get_cache
     ):
         """Test batch price history endpoint."""
-        mock_get_price_history.side_effect = [
-            {"data": [{"Date": "2024-01-01", "Close": 150.0}]},
-            {"data": [{"Date": "2024-01-01", "Close": 140.0}]},
-        ]
+        rows = [{"Date": "2024-01-01", "Close": 150.0}]
+        mock_bulk.return_value = {"AAPL": rows, "GOOGL": rows}
 
         response = self.client.post("/api/batch/price-history", json=["AAPL", "GOOGL"])
 
         self.assertEqual(response.status_code, 200)
         data = response.json()
-        self.assertIn("AAPL", data)
-        self.assertIn("GOOGL", data)
+        self.assertEqual(data["AAPL"], {"data": rows})
+        self.assertEqual(data["GOOGL"], {"data": rows})
+        self.assertEqual(mock_get_conn.call_count, 1)
 
     @patch("db.get_cached_data", return_value=None)
     @patch("db.set_cached_data")
-    @patch("flow_api.get_price_history_payload")
+    @patch("flow_api._price_history_from_provider")
+    @patch("db_timescale.fetch_price_history_bulk")
+    @patch("db_timescale.get_conn")
     def test_batch_price_history_partial_error(
-        self, mock_get_price_history, mock_set_cache, mock_get_cache
+        self,
+        mock_get_conn,
+        mock_bulk,
+        mock_provider,
+        mock_set_cache,
+        mock_get_cache,
     ):
         """Test batch price history handles partial errors."""
-        mock_get_price_history.side_effect = [
-            {"data": [{"Date": "2024-01-01", "Close": 150.0}]},
-            Exception("Failed to fetch"),
-        ]
+        rows = [{"Date": "2024-01-01", "Close": 150.0}]
+        mock_bulk.return_value = {"AAPL": rows}
+        mock_provider.side_effect = Exception("Failed to fetch")
 
         response = self.client.post(
             "/api/batch/price-history", json=["AAPL", "INVALID"]
@@ -908,6 +914,7 @@ class TestDataEndpoints(unittest.TestCase):
         self.assertIn("AAPL", data)
         self.assertIn("INVALID", data)
         self.assertIn("error", data["INVALID"])
+        self.assertEqual(mock_get_conn.call_count, 1)
 
     @patch("db.get_cached_data", return_value=None)
     @patch("db.set_cached_data")
