@@ -122,6 +122,47 @@ class TestLruEviction(_DbTestCase):
         with db._lru_lock:
             self.assertEqual(list(db._lru_cache), ["fundamentals:MSFT"])
 
+    def test_set_cached_data_evicts_until_payload_bytes_are_bounded(self):
+        payload = {"data": "x" * 64}
+
+        with (
+            patch.object(db, "_LRU_MAX_SIZE", 500),
+            patch.object(db, "_LRU_MAX_BYTES", 100),
+        ):
+            db.set_cached_data("fundamentals", payload, "AAPL", market_aware=False)
+            db.set_cached_data("fundamentals", payload, "MSFT", market_aware=False)
+
+        with db._lru_lock:
+            self.assertLessEqual(db._lru_payload_bytes(), 100)
+            self.assertEqual(list(db._lru_cache), ["fundamentals:MSFT"])
+
+    def test_get_cached_data_evicts_until_payload_bytes_are_bounded(self):
+        payload = {"data": "x" * 64}
+        db.set_cached_data("fundamentals", payload, "AAPL", market_aware=False)
+        db.set_cached_data("fundamentals", payload, "MSFT", market_aware=False)
+        with db._lru_lock:
+            db._lru_cache.clear()
+
+        with (
+            patch.object(db, "_LRU_MAX_SIZE", 500),
+            patch.object(db, "_LRU_MAX_BYTES", 100),
+        ):
+            self.assertEqual(db.get_cached_data("fundamentals", "AAPL"), payload)
+            self.assertEqual(db.get_cached_data("fundamentals", "MSFT"), payload)
+
+        with db._lru_lock:
+            self.assertLessEqual(db._lru_payload_bytes(), 100)
+            self.assertEqual(list(db._lru_cache), ["fundamentals:MSFT"])
+
+    def test_payload_larger_than_byte_cap_is_not_retained(self):
+        with patch.object(db, "_LRU_MAX_BYTES", 10):
+            db.set_cached_data(
+                "option-chain", {"data": "x" * 64}, "AAPL", market_aware=False
+            )
+
+        with db._lru_lock:
+            self.assertEqual(len(db._lru_cache), 0)
+
 
 class TestClearCacheBranches(_DbTestCase):
     """Cover clearing by both endpoint and symbol."""
