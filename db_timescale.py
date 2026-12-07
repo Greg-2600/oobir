@@ -243,6 +243,48 @@ def fetch_latest_fundamentals_bulk(conn, tickers: Iterable[str]) -> dict[str, di
     return by_ticker
 
 
+def fetch_related_fundamentals(conn) -> list[dict]:
+    """Return latest fundamentals rows with only related-stock fields.
+
+    Related stocks scans every stored ticker for a name, price, volume, and
+    dividend profile. Selecting the full ``raw_info`` document for hundreds of
+    tickers makes the API deserialize megabytes on each snapshot, so project
+    just the JSON keys the scoring path reads while keeping the existing row
+    shape (``raw_info`` plus the flat fallback columns).
+    """
+    sql = """
+        SELECT DISTINCT ON (ticker)
+            ticker, short_name, long_name, current_price, previous_close,
+            dividend_yield,
+            CASE
+                WHEN raw_info IS NULL THEN NULL
+                ELSE jsonb_build_object(
+                    'shortName', raw_info->'shortName',
+                    'longName', raw_info->'longName',
+                    'currentPrice', raw_info->'currentPrice',
+                    'regularMarketPrice', raw_info->'regularMarketPrice',
+                    'previousClose', raw_info->'previousClose',
+                    'regularMarketPreviousClose',
+                        raw_info->'regularMarketPreviousClose',
+                    'averageVolume', raw_info->'averageVolume',
+                    'averageDailyVolume10Day',
+                        raw_info->'averageDailyVolume10Day',
+                    'volume', raw_info->'volume',
+                    'dividendYield', raw_info->'dividendYield',
+                    'trailingAnnualDividendYield',
+                        raw_info->'trailingAnnualDividendYield'
+                )
+            END AS raw_info
+        FROM fundamentals
+        WHERE ticker IS NOT NULL
+        ORDER BY ticker, fetched_at DESC
+    """
+    with conn.cursor(cursor_factory=RealDictCursor) as cur:
+        cur.execute(sql)
+        rows = cur.fetchall()
+    return [dict(row) for row in rows]
+
+
 def list_fundamental_tickers(conn) -> list[str]:
     """Return all tickers that have fundamental data."""
     with conn.cursor() as cur:

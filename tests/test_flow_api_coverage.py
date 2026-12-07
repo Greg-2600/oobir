@@ -352,12 +352,10 @@ class TestRelatedStocksBranches(unittest.TestCase):
     """Cover fallback and filtering branches in related stocks."""
 
     @patch("flow.get_fundamentals")
-    @patch("db_timescale.fetch_latest_fundamentals_bulk", return_value={})
-    @patch("db_timescale.list_fundamental_tickers", return_value=[])
-    @patch("db_timescale.fetch_latest_fundamentals", return_value=None)
+    @patch("db_timescale.fetch_related_fundamentals", return_value=[])
     @patch("db_timescale.get_conn")
     def test_related_stocks_falls_back_to_flow_fundamentals(
-        self, _mock_conn, _mock_fetch, _mock_tickers, _mock_bulk, mock_flow
+        self, _mock_conn, _mock_related, mock_flow
     ):
         mock_flow.return_value = json.dumps(
             {
@@ -370,32 +368,79 @@ class TestRelatedStocksBranches(unittest.TestCase):
         result = flow_api.get_related_stocks_payload("AAPL", 3, "")
         self.assertEqual(result, {"symbol": "AAPL", "related": []})
 
-    @patch("db_timescale.fetch_latest_fundamentals_bulk")
-    @patch("db_timescale.list_fundamental_tickers", return_value=["ZERO", "OK"])
-    @patch("db_timescale.fetch_latest_fundamentals")
+    @patch("db_timescale.fetch_related_fundamentals")
     @patch("db_timescale.get_conn")
     def test_related_stocks_skips_candidates_without_price(
-        self, _mock_conn, mock_fetch, _mock_tickers, mock_bulk
+        self, _mock_conn, mock_related
     ):
-        mock_fetch.return_value = {
-            "symbol": "AAPL",
-            "currentPrice": 100.0,
-            "previousClose": 99.0,
-            "volume": 1000,
-        }
-        mock_bulk.return_value = {
-            "ZERO": {"symbol": "ZERO"},
-            "OK": {
-                "symbol": "OK",
-                "currentPrice": 101.0,
-                "previousClose": 100.0,
-                "volume": 2000,
+        mock_related.return_value = [
+            {
+                "ticker": "AAPL",
+                "raw_info": {
+                    "symbol": "AAPL",
+                    "currentPrice": 100.0,
+                    "previousClose": 99.0,
+                    "volume": 1000,
+                },
             },
-        }
+            {"ticker": "ZERO", "raw_info": {"symbol": "ZERO"}},
+            {
+                "ticker": "OK",
+                "raw_info": {
+                    "symbol": "OK",
+                    "currentPrice": 101.0,
+                    "previousClose": 100.0,
+                    "volume": 2000,
+                },
+            },
+        ]
         result = flow_api.get_related_stocks_payload("AAPL", 3, "")
         tickers = [row["ticker"] for row in result["related"]]
         self.assertNotIn("ZERO", tickers)
         self.assertIn("OK", tickers)
+
+    @patch("db_timescale.fetch_latest_fundamentals")
+    @patch("db_timescale.fetch_latest_fundamentals_bulk")
+    @patch("db_timescale.list_fundamental_tickers")
+    @patch("db_timescale.fetch_related_fundamentals")
+    @patch("db_timescale.get_conn")
+    def test_related_stocks_uses_one_lean_query(
+        self,
+        mock_get_conn,
+        mock_related,
+        mock_list_tickers,
+        mock_bulk,
+        mock_single,
+    ):
+        mock_related.return_value = [
+            {
+                "ticker": "AAPL",
+                "raw_info": {
+                    "symbol": "AAPL",
+                    "currentPrice": 100.0,
+                    "previousClose": 99.0,
+                    "volume": 1000,
+                },
+            },
+            {
+                "ticker": "OK",
+                "raw_info": {
+                    "symbol": "OK",
+                    "shortName": "OK Corp",
+                    "currentPrice": 101.0,
+                    "previousClose": 100.0,
+                    "volume": 2000,
+                },
+            },
+        ]
+
+        result = flow_api.get_related_stocks_payload("AAPL", 3, "")
+
+        self.assertEqual([row["ticker"] for row in result["related"]], ["OK"])
+        mock_related.assert_called_once_with(mock_get_conn.return_value)
+        mock_list_tickers.assert_not_called()
+        mock_bulk.assert_not_called()
+        mock_single.assert_not_called()
 
 
 class TestDecisionEngineBranches(unittest.TestCase):

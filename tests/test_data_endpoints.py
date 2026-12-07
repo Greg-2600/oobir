@@ -472,21 +472,15 @@ class TestDataEndpoints(unittest.TestCase):
         mock_get_decision_engine.assert_called_with("AAPL", ["MSFT", "NVDA"])
 
     @patch("db_timescale.get_conn")
-    @patch("db_timescale.list_fundamental_tickers")
-    @patch("db_timescale.fetch_latest_fundamentals_bulk")
-    @patch("db_timescale.fetch_latest_fundamentals")
+    @patch("db_timescale.fetch_related_fundamentals")
     def test_related_stocks_endpoint_returns_ranked_results(
         self,
-        mock_fetch_fundamentals,
-        mock_fetch_fundamentals_bulk,
-        mock_list_tickers,
+        mock_fetch_related,
         mock_get_conn,
     ):
         """Test related stocks endpoint returns similarity-ranked related symbols."""
         mock_conn = MagicMock()
         mock_get_conn.return_value = mock_conn
-
-        mock_list_tickers.return_value = ["TSLA", "RIVN", "NIO", "F", "GM"]
 
         fundamentals_map = {
             "TSLA": {
@@ -541,10 +535,10 @@ class TestDataEndpoints(unittest.TestCase):
             },
         }
 
-        mock_fetch_fundamentals.return_value = fundamentals_map["TSLA"]
-        mock_fetch_fundamentals_bulk.return_value = {
-            ticker: fundamentals_map[ticker] for ticker in ["RIVN", "NIO", "F", "GM"]
-        }
+        mock_fetch_related.return_value = [
+            {"ticker": ticker, "raw_info": fundamentals_map[ticker]["raw_info"]}
+            for ticker in ["TSLA", "RIVN", "NIO", "F", "GM"]
+        ]
 
         response = self.client.get("/api/related-stocks/TSLA?limit=3")
 
@@ -560,21 +554,15 @@ class TestDataEndpoints(unittest.TestCase):
         mock_conn.close.assert_called_once()
 
     @patch("db_timescale.get_conn")
-    @patch("db_timescale.list_fundamental_tickers")
-    @patch("db_timescale.fetch_latest_fundamentals_bulk")
-    @patch("db_timescale.fetch_latest_fundamentals")
+    @patch("db_timescale.fetch_related_fundamentals")
     def test_related_stocks_respects_exclude_list(
         self,
-        mock_fetch_fundamentals,
-        mock_fetch_fundamentals_bulk,
-        mock_list_tickers,
+        mock_fetch_related,
         mock_get_conn,
     ):
         """Test related stocks endpoint does not return explicitly excluded symbols."""
         mock_conn = MagicMock()
         mock_get_conn.return_value = mock_conn
-
-        mock_list_tickers.return_value = ["TSLA", "RIVN", "NIO", "F"]
 
         fundamentals = {
             "raw_info": {
@@ -586,12 +574,10 @@ class TestDataEndpoints(unittest.TestCase):
                 "dividendYield": 0.0,
             }
         }
-        mock_fetch_fundamentals.return_value = fundamentals
-        mock_fetch_fundamentals_bulk.return_value = {
-            "RIVN": fundamentals,
-            "NIO": fundamentals,
-            "F": fundamentals,
-        }
+        mock_fetch_related.return_value = [
+            {"ticker": ticker, "raw_info": fundamentals["raw_info"]}
+            for ticker in ["TSLA", "RIVN", "NIO", "F"]
+        ]
 
         response = self.client.get("/api/related-stocks/TSLA?limit=3&exclude=RIVN,NIO")
 
