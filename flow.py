@@ -16,9 +16,12 @@ import os
 import sys
 from datetime import date, datetime
 
-import pandas as pd
-
 import llm_backends
+from lazy_import import LazyModule
+
+# pandas is only needed while processing price and statement frames. Importing
+# it at module load would add its full dependency graph to every idle worker.
+pd = LazyModule("pandas")
 
 # yfinance pulls in a large dependency graph (curl_cffi, bs4, ...). Import it on
 # first use so an idle API process that never fetches market data stays small.

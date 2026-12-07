@@ -15,8 +15,6 @@ from contextlib import asynccontextmanager
 from datetime import date, datetime
 from typing import Any
 
-import numpy as np
-import pandas as pd
 import pybreaker
 from fastapi import (
     FastAPI,
@@ -42,6 +40,7 @@ import market_data_fallback
 import ml
 import runtime_env
 from fastapi_app import build_fastapi
+from lazy_import import LazyModule
 from request_metrics import PROMETHEUS_CONTENT_TYPE, REQUEST_METRICS
 from routers.ai import router as ai_router
 from routers.cache import router as cache_router
@@ -53,6 +52,11 @@ from routers.strategy import router as strategy_router
 from routers.system import router as system_router
 
 limiter = Limiter(key_func=get_remote_address)
+
+# Numeric libraries are imported on first use. Cached JSON and health requests
+# should not pay for numpy/pandas in every API worker.
+np = LazyModule("numpy")
+pd = LazyModule("pandas")
 
 breaker_ollama = pybreaker.CircuitBreaker(fail_max=5, reset_timeout=60, exclude=[])
 breaker_yfinance = pybreaker.CircuitBreaker(fail_max=5, reset_timeout=60, exclude=[])
@@ -67,18 +71,35 @@ def serialize_value(obj):  # pylint: disable=too-many-return-statements
         return [serialize_value(item) for item in obj]
     if isinstance(obj, (date, datetime)):
         return obj.isoformat()
-    if isinstance(obj, (float, np.floating)):
-        # Handle NaN and Infinity
-        if pd.isna(obj):
+    if isinstance(obj, float):
+        # Handle NaN and Infinity without importing numpy/pandas for plain JSON.
+        if math.isnan(obj):
             return None
-        if np.isinf(obj):
+        if math.isinf(obj):
             return "Infinity" if obj > 0 else "-Infinity"
-        return float(obj)  # Convert numpy floats to Python float
-    if isinstance(obj, (int, np.integer)):
-        return int(obj)  # Convert numpy ints to Python int
+        return float(obj)
+    if isinstance(obj, int):
+        return int(obj)
     if hasattr(obj, "isoformat"):  # pandas Timestamp, datetime-like
         return obj.isoformat()
-    if isinstance(obj, (pd.Timestamp, pd.Timedelta)):
+    if obj is None or isinstance(obj, str):
+        return obj
+    # Only reach for the numeric libraries when an object really is a scalar
+    # from numpy/pandas. Ordinary cached JSON never gets here.
+    obj_module = type(obj).__module__
+    if obj_module == "numpy" or obj_module.startswith("numpy."):
+        if isinstance(obj, np.floating):
+            value = float(obj)
+            if math.isnan(value):
+                return None
+            if math.isinf(value):
+                return "Infinity" if value > 0 else "-Infinity"
+            return value
+        if isinstance(obj, np.integer):
+            return int(obj)
+    if (obj_module == "pandas" or obj_module.startswith("pandas.")) and isinstance(
+        obj, (pd.Timestamp, pd.Timedelta)
+    ):
         return str(obj)
     return obj
 
