@@ -186,6 +186,25 @@ def test_ml_routes_are_served_from_the_ml_router():
     assert {route.endpoint.__module__ for route in ml_routes} == {"routers.ml"}
 
 
+def test_screener_routes_are_served_from_the_screener_router():
+    screener_paths = {
+        "/api/screen-undervalued",
+        "/api/screener/money-flow",
+    }
+    screener_routes = [
+        route
+        for route in _iter_registered_routes(flow_api.app.routes)
+        if getattr(route, "path", None) in screener_paths
+    ]
+    assert [route.path for route in screener_routes] == [
+        "/api/screen-undervalued",
+        "/api/screener/money-flow",
+    ]
+    assert {route.endpoint.__module__ for route in screener_routes} == {
+        "routers.screener"
+    }
+
+
 def test_trading_and_decision_routes_are_served_from_the_strategy_router():
     strategy_paths = {
         "/api/trading-strategy/{symbol}",
