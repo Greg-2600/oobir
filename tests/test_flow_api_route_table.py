@@ -100,6 +100,26 @@ def test_system_routes_are_served_from_the_system_router():
     assert {route.endpoint.__module__ for route in system_routes} == {"routers.system"}
 
 
+def test_ai_routes_are_served_from_the_ai_router():
+    ai_routes = [
+        route
+        for route in _iter_registered_routes(flow_api.app.routes)
+        if getattr(route, "path", "").startswith("/api/ai/")
+    ]
+    assert [route.path for route in ai_routes] == [
+        "/api/ai/fundamental-analysis/{symbol}",
+        "/api/ai/balance-sheet-analysis/{symbol}",
+        "/api/ai/income-stmt-analysis/{symbol}",
+        "/api/ai/technical-analysis/{symbol}",
+        "/api/ai/action-recommendation/{symbol}",
+        "/api/ai/action-recommendation-sentence/{symbol}",
+        "/api/ai/action-recommendation-word/{symbol}",
+        "/api/ai/news-sentiment/{symbol}",
+        "/api/ai/full-report/{symbol}",
+    ]
+    assert {route.endpoint.__module__ for route in ai_routes} == {"routers.ai"}
+
+
 def test_trading_and_decision_routes_are_served_from_the_strategy_router():
     strategy_paths = {
         "/api/trading-strategy/{symbol}",
