@@ -987,6 +987,16 @@ docker compose up -d
 # Docs: http://localhost:2010/docs
 ```
 
+### Authentication
+
+All `/api/*` routes except `/api/health*` and `/api/cache*`, plus `/metrics`,
+require an `X-API-Key` request header. Accepted keys come from the
+comma-separated `OOBIR_API_KEYS` variable; in development mode an unset or empty
+value falls back to `dev-api-key-change-in-production`, while production mode
+refuses to start without a key. Set `OOBIR_AUTH_ENABLED=false` only for a local
+run that does not need authentication. See
+[OPERATIONS.md](docs/OPERATIONS.md#environment-variables) for the full list.
+
 ### API Endpoints
 
 **Health:**
@@ -1089,16 +1099,20 @@ The dashboard (`web/dashboard.html`) is built entirely on the existing API — n
 ### Example API Calls
 
 ```bash
+# Use one of the keys in OOBIR_API_KEYS. Outside Compose in development mode,
+# an unset OOBIR_API_KEYS falls back to this key:
+export API_KEY=dev-api-key-change-in-production
+
 # Get fundamentals
-curl http://localhost:2010/api/fundamentals/AAPL
+curl -H "X-API-Key: $API_KEY" http://localhost:2010/api/fundamentals/AAPL
 # Get AI fundamental analysis
-curl http://localhost:2010/api/ai/fundamental-analysis/AAPL
+curl -H "X-API-Key: $API_KEY" http://localhost:2010/api/ai/fundamental-analysis/AAPL
 
 # Get news sentiment
-curl http://localhost:2010/api/ai/news-sentiment/CHTR
+curl -H "X-API-Key: $API_KEY" http://localhost:2010/api/ai/news-sentiment/CHTR
 
 # Get ML directional prediction
-curl "http://localhost:2010/api/predict/AAPL?horizon=5"
+curl -H "X-API-Key: $API_KEY" "http://localhost:2010/api/predict/AAPL?horizon=5"
 
 # Interactive API documentation
 open http://localhost:2010/docs
