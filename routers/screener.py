@@ -84,18 +84,36 @@ def get_money_flow_screener(
     )
 
     try:
-        cached_key = f"{period}-{direction}-{limit}"
-        cached_data = db.get_cached_data("money-flow", cached_key)
-        if cached_data is not None:
-            logger.info("Returning cached money-flow data")
-            return JSONResponse(content=cached_data)
+        if period == "day":
+            # The day screens are direction-specific and cost one provider call,
+            # so keep the historical response cache keyed by the full request.
+            cached_key = f"{period}-{direction}-{limit}"
+            cached_data = db.get_cached_data("money-flow", cached_key)
+            if cached_data is not None:
+                logger.info("Returning cached money-flow data")
+                return JSONResponse(content=cached_data)
 
-        result = flow_api._call_flow(
-            flow.get_money_flow_stocks, period, direction, limit
+            result = flow_api._call_flow(
+                flow.get_money_flow_stocks, period, direction, limit
+            )
+
+            db.set_cached_data("money-flow", result, cached_key)
+            return JSONResponse(content=result)
+
+        # Non-day periods share one most-actives snapshot and one history fetch
+        # per ticker. Cache those scored rows by period alone, then sort and
+        # slice per request so a new limit or direction does not refetch 100
+        # ticker histories.
+        cached_rows = db.get_cached_data("money-flow", period)
+        if cached_rows is None:
+            cached_rows = flow_api._call_flow(flow.get_money_flow_rows, period)
+            db.set_cached_data("money-flow", cached_rows, period)
+        if cached_rows is None:
+            return JSONResponse(content=None)
+
+        return JSONResponse(
+            content=flow.sort_money_flow_rows(cached_rows, direction, limit)
         )
-
-        db.set_cached_data("money-flow", result, cached_key)
-        return JSONResponse(content=result)
     except flow.MarketDataError:
         raise
     except Exception as exc:  # pylint: disable=broad-except

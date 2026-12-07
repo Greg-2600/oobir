@@ -838,6 +838,26 @@ def get_money_flow_stocks(period="day", direction="in", limit=25):
                 )
             return results
 
+        rows = get_money_flow_rows(period)
+        if rows is None:
+            return None
+        return sort_money_flow_rows(rows, direction, limit)
+
+    except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
+        print(f"An error occurred while fetching money flow stocks: {exc}")
+        return None
+
+
+def get_money_flow_rows(period="week"):
+    """Fetch and score money-flow rows for a non-day period, unsorted.
+
+    The provider work depends only on the period: both directions and every
+    limit share the same active-ticker snapshot and histories. Callers sort and
+    slice the returned rows per request so the expensive fetch can be cached
+    once per period.
+    """
+    try:
         period_map = {
             "week": ("5d", 5),
             "month": ("1mo", 30),
@@ -908,19 +928,22 @@ def get_money_flow_stocks(period="day", direction="in", limit=25):
                 _maybe_raise_market_data_error(exc)
                 continue
 
-        results = list(ticker_data.values())
-
-        if direction == "in":
-            results.sort(key=lambda x: x["moneyFlow"], reverse=True)
-        else:
-            results.sort(key=lambda x: x["moneyFlow"], reverse=False)
-
-        return results[:limit]
+        return list(ticker_data.values())
 
     except Exception as exc:  # pylint: disable=broad-except
         _maybe_raise_market_data_error(exc)
-        print(f"An error occurred while fetching money flow stocks: {exc}")
+        print(f"An error occurred while fetching money flow rows: {exc}")
         return None
+
+
+def sort_money_flow_rows(rows, direction, limit):
+    """Sort pre-scored money-flow rows for a direction and cap the result."""
+    results = list(rows)
+    if direction == "in":
+        results.sort(key=lambda x: x["moneyFlow"], reverse=True)
+    else:
+        results.sort(key=lambda x: x["moneyFlow"], reverse=False)
+    return results[:limit]
 
 
 def _safe_float(value):

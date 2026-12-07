@@ -167,6 +167,68 @@ class TestScreenerRoutePerformance(unittest.TestCase):
         self.assertTrue(all(t.history.call_count == 1 for t in created))
         mock_screen.assert_called_once()
 
+    @patch("flow.yf.Ticker")
+    @patch("flow.yf.screener.screen")
+    def test_money_flow_non_day_reuses_rows_across_limits_and_directions(
+        self, mock_screen, mock_ticker
+    ):
+        quotes = [_quote(symbol) for symbol in ("AAA", "BBB", "CCC")]
+        mock_screen.return_value = {"quotes": quotes}
+
+        moves = {"AAA": 1.1, "BBB": 1.2, "CCC": 1.3}
+        created = []
+
+        def make_ticker(symbol):
+            ticker = MagicMock()
+            ticker.fast_info.last_price = 100.0 * moves[symbol]
+            ticker.history.return_value = pd.DataFrame(
+                {
+                    "Close": [100.0, 100.0 * moves[symbol]],
+                    "Volume": [1_000, 1_000],
+                }
+            )
+            created.append(ticker)
+            return ticker
+
+        mock_ticker.side_effect = make_ticker
+        store = {}
+
+        def get_cached(endpoint, key):
+            return store.get((endpoint, key))
+
+        def set_cached(endpoint, data, key):
+            store[(endpoint, key)] = data
+
+        with (
+            patch("flow_api.db.get_cached_data", side_effect=get_cached),
+            patch("flow_api.db.set_cached_data", side_effect=set_cached),
+        ):
+            first = self.client.get(
+                "/api/screener/money-flow?period=month&direction=in&limit=1"
+            )
+            second = self.client.get(
+                "/api/screener/money-flow?period=month&direction=in&limit=3"
+            )
+            third = self.client.get(
+                "/api/screener/money-flow?period=month&direction=out&limit=2"
+            )
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(third.status_code, 200)
+        self.assertEqual([row["symbol"] for row in first.json()], ["CCC"])
+        self.assertEqual(
+            [row["symbol"] for row in second.json()], ["CCC", "BBB", "AAA"]
+        )
+        self.assertEqual([row["symbol"] for row in third.json()], ["AAA", "BBB"])
+
+        # One snapshot and one history fetch per ticker serves every limit and
+        # both directions for the same period.
+        mock_screen.assert_called_once_with("most_actives", count=100)
+        self.assertEqual(len(created), 3)
+        self.assertTrue(all(ticker.history.call_count == 1 for ticker in created))
+        self.assertIn(("money-flow", "month"), store)
+
     @patch("flow_api.flow.ensure_ollama")
     @patch("flow.yf.screener.screen")
     def test_money_flow_repeated_request_is_served_from_cache(

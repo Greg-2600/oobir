@@ -84,6 +84,10 @@ class TestDataRouteMarketDataErrors(unittest.TestCase):
                 "flow.get_screen_undervalued_large_caps",
             ),
             ("/api/screener/money-flow", "flow.get_money_flow_stocks"),
+            (
+                "/api/screener/money-flow?period=month",
+                "flow.get_money_flow_rows",
+            ),
         ]
         for path, target in cases:
             with self.subTest(path=path):
