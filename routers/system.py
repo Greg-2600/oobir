@@ -3,7 +3,6 @@
 import logging
 from typing import Any
 
-import yfinance as yf
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
@@ -184,6 +183,10 @@ def health_check_deps(request: Request):
 
     yfinance_status = "healthy"
     try:
+        # Imported here so the idle API process does not load yfinance until
+        # this endpoint actually probes Yahoo Finance.
+        import yfinance as yf
+
         test_ticker = yf.Ticker("AAPL")
         _ = test_ticker.fast_info
         deps["yfinance"] = {"status": yfinance_status}

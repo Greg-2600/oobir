@@ -17,9 +17,31 @@ import sys
 from datetime import date, datetime
 
 import pandas as pd
-import yfinance as yf
 
 import llm_backends
+
+# yfinance pulls in a large dependency graph (curl_cffi, bs4, ...). Import it on
+# first use so an idle API process that never fetches market data stays small.
+_YFINANCE = None
+_MARKET_DATA_ERROR_TYPES = None
+
+
+def _yfinance():
+    """Return the yfinance module, importing it on first use."""
+    global _YFINANCE
+    if _YFINANCE is None:
+        import yfinance
+
+        _YFINANCE = yfinance
+    return _YFINANCE
+
+
+def __getattr__(name):
+    """Expose ``flow.yf`` lazily without importing yfinance at module load."""
+    if name == "yf":
+        return _yfinance()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 # Point ollama client to the docker sidecar container by default.
 # Can be overridden with OLLAMA_HOST env var.
@@ -57,21 +79,6 @@ _RAISE_MARKET_DATA_ERRORS = contextvars.ContextVar(
     "oobir_raise_market_data_errors", default=False
 )
 
-try:
-    from yfinance.exceptions import YFRateLimitError as _YFRateLimitError
-except Exception:  # pylint: disable=broad-except
-    _YFRateLimitError = None
-
-try:
-    from requests import exceptions as _requests_exceptions
-except Exception:  # pylint: disable=broad-except
-    _requests_exceptions = None
-
-try:
-    from curl_cffi import requests as _curl_requests
-except Exception:  # pylint: disable=broad-except
-    _curl_requests = None
-
 
 def _exception_type(module, name):
     """Return an exception class from a module/namespace when available."""
@@ -79,33 +86,61 @@ def _exception_type(module, name):
     return exc_type if isinstance(exc_type, type) else None
 
 
-_curl_exceptions = getattr(_curl_requests, "exceptions", None)
-_RATE_LIMIT_ERROR_TYPES = tuple(
-    exc_type for exc_type in (_YFRateLimitError,) if exc_type is not None
-)
-_HTTP_ERROR_TYPES = tuple(
-    exc_type
-    for exc_type in (
-        _exception_type(_requests_exceptions, "HTTPError"),
-        _exception_type(_curl_exceptions, "HTTPError"),
+def _market_data_error_types():
+    """Resolve throttling/HTTP/transport exceptions without eager imports.
+
+    The provider exception classes live in yfinance, requests and curl_cffi.
+    Only the error path needs them, so do the imports when an exception is
+    actually classified rather than when the module is first imported.
+    """
+    global _MARKET_DATA_ERROR_TYPES
+    if _MARKET_DATA_ERROR_TYPES is not None:
+        return _MARKET_DATA_ERROR_TYPES
+
+    try:
+        from yfinance.exceptions import YFRateLimitError
+    except Exception:  # pylint: disable=broad-except
+        YFRateLimitError = None  # type: ignore[assignment, misc]
+
+    try:
+        from requests import exceptions as requests_exceptions
+    except Exception:  # pylint: disable=broad-except
+        requests_exceptions = None  # type: ignore[assignment]
+
+    try:
+        from curl_cffi import requests as curl_requests
+    except Exception:  # pylint: disable=broad-except
+        curl_requests = None  # type: ignore[assignment]
+
+    curl_exceptions = getattr(curl_requests, "exceptions", None)
+    _MARKET_DATA_ERROR_TYPES = (
+        tuple(exc_type for exc_type in (YFRateLimitError,) if exc_type is not None),
+        tuple(
+            exc_type
+            for exc_type in (
+                _exception_type(requests_exceptions, "HTTPError"),
+                _exception_type(curl_exceptions, "HTTPError"),
+            )
+            if exc_type is not None
+        ),
+        tuple(
+            exc_type
+            for exc_type in (
+                _exception_type(requests_exceptions, "ConnectionError"),
+                _exception_type(requests_exceptions, "Timeout"),
+                _exception_type(curl_exceptions, "ConnectionError"),
+                _exception_type(curl_exceptions, "Timeout"),
+            )
+            if exc_type is not None
+        ),
     )
-    if exc_type is not None
-)
-_TRANSPORT_ERROR_TYPES = tuple(
-    exc_type
-    for exc_type in (
-        _exception_type(_requests_exceptions, "ConnectionError"),
-        _exception_type(_requests_exceptions, "Timeout"),
-        _exception_type(_curl_exceptions, "ConnectionError"),
-        _exception_type(_curl_exceptions, "Timeout"),
-    )
-    if exc_type is not None
-)
+    return _MARKET_DATA_ERROR_TYPES
 
 
 def _is_http_429(exc):
     """Return True when an HTTP error carries a 429 response status."""
-    if not isinstance(exc, _HTTP_ERROR_TYPES):
+    _, http_error_types, _ = _market_data_error_types()
+    if not isinstance(exc, http_error_types):
         return False
     response = getattr(exc, "response", None)
     return getattr(response, "status_code", None) == 429
@@ -113,12 +148,13 @@ def _is_http_429(exc):
 
 def market_data_error_for(exc):
     """Map a yfinance transport/throttling exception to MarketDataError."""
-    if isinstance(exc, _RATE_LIMIT_ERROR_TYPES) or _is_http_429(exc):
+    rate_limit_types, _, transport_error_types = _market_data_error_types()
+    if isinstance(exc, rate_limit_types) or _is_http_429(exc):
         return MarketDataError(
             "Yahoo Finance is rate limiting requests. Please retry shortly.",
             retry_after=RATE_LIMIT_RETRY_AFTER,
         )
-    if isinstance(exc, _TRANSPORT_ERROR_TYPES):
+    if isinstance(exc, transport_error_types):
         return MarketDataError(
             "Yahoo Finance is unreachable right now. Please try again later."
         )
@@ -384,7 +420,7 @@ def get_fundamentals(ticker):
     - yfinance.Ticker.info performs network I/O and may return incomplete data or raise exceptions.
     """
     try:
-        yf_obj = yf.Ticker(ticker)
+        yf_obj = _yfinance().Ticker(ticker)
         fundamentals_json = json.dumps(yf_obj.info)
         return fundamentals_json
 
@@ -413,7 +449,7 @@ def get_price_history(ticker):
     - Uses yfinance.Ticker(ticker).history(period="121d") to request the last 121 days of data.
     - Calls pandas.set_option('display.max_rows', None) as a side effect.
     - On error, the function prints an error message and returns None.
-    - Requires the `yfinance` and `pandas` packages to be imported as `yf` and `pd`, respectively.
+    - Requires the `yfinance` and `pandas` packages; yfinance is imported lazily.
 
     Example
     -------
@@ -423,7 +459,7 @@ def get_price_history(ticker):
     """
     try:
         pd.set_option("display.max_rows", None)
-        yf_obj = yf.Ticker(ticker)
+        yf_obj = _yfinance().Ticker(ticker)
         price_history = yf_obj.history(period="121d")
         price_history_json = price_history.to_json(orient="table")
         return price_history_json
@@ -459,7 +495,7 @@ def get_analyst_price_targets(ticker):
     - Exceptions raised by yfinance are caught; no exceptions are propagated.
     """
     try:
-        yf_obj = yf.Ticker(ticker)
+        yf_obj = _yfinance().Ticker(ticker)
         analyst_price_targets = yf_obj.analyst_price_targets
         try:
             return dict(analyst_price_targets)
@@ -500,7 +536,7 @@ def get_calendar(ticker):
       the direct to_dict() call is not available.
     """
     try:
-        yf_obj = yf.Ticker(ticker)
+        yf_obj = _yfinance().Ticker(ticker)
         calendar = yf_obj.calendar
         try:
             return calendar.to_dict()  # pylint: disable=no-member
@@ -543,7 +579,7 @@ def get_quarterly_income_stmt(ticker):
       prints an error message on failure and returns None.
     """
     try:
-        yf_obj = yf.Ticker(ticker)
+        yf_obj = _yfinance().Ticker(ticker)
         quarterly_income_stmt = yf_obj.quarterly_income_stmt
         try:
             # Convert Timestamp index to string to make it JSON-serializable
@@ -586,7 +622,7 @@ def get_option_chain(ticker):
       are swallowed to provide a fallback value.
     """
     try:
-        yf_obj = yf.Ticker(ticker)
+        yf_obj = _yfinance().Ticker(ticker)
         option_chain = yf_obj.option_chain(yf_obj.options[0]).calls
         try:
             # Convert Timestamp index to string to make it JSON-serializable
@@ -612,7 +648,7 @@ def get_recommendations(ticker):
 
     Returns strong buy / buy / hold / sell / strong sell counts by period."""
     try:
-        yf_obj = yf.Ticker(ticker)
+        yf_obj = _yfinance().Ticker(ticker)
         df = yf_obj.recommendations
         if df is None or df.empty:
             return None
@@ -627,7 +663,7 @@ def get_recommendations(ticker):
 def get_institutional_holders(ticker):
     """Retrieve top institutional shareholders for a given ticker."""
     try:
-        yf_obj = yf.Ticker(ticker)
+        yf_obj = _yfinance().Ticker(ticker)
         df = yf_obj.institutional_holders
         if df is None or df.empty:
             return None
@@ -642,7 +678,7 @@ def get_institutional_holders(ticker):
 def get_insider_transactions(ticker):
     """Retrieve recent insider transactions for a given ticker."""
     try:
-        yf_obj = yf.Ticker(ticker)
+        yf_obj = _yfinance().Ticker(ticker)
         df = yf_obj.insider_transactions
         if df is None or df.empty:
             return None
@@ -657,7 +693,7 @@ def get_insider_transactions(ticker):
 def get_analyst_upgrades_downgrades(ticker):
     """Retrieve recent analyst upgrades, downgrades, and price target changes."""
     try:
-        yf_obj = yf.Ticker(ticker)
+        yf_obj = _yfinance().Ticker(ticker)
         df = yf_obj.upgrades_downgrades
         if df is None or df.empty:
             return None
@@ -672,7 +708,7 @@ def get_analyst_upgrades_downgrades(ticker):
 def get_news(ticker):
     """Retrieve news for a given ticker."""
     try:
-        yf_obj = yf.Ticker(ticker)
+        yf_obj = _yfinance().Ticker(ticker)
         news = yf_obj.get_news(count=5, tab="news")
         return news
 
@@ -711,7 +747,7 @@ def get_balance_sheet(ticker):
     """
     try:
         pd.set_option("display.max_rows", None)
-        yf_obj = yf.Ticker(ticker)
+        yf_obj = _yfinance().Ticker(ticker)
         balance_sheet = yf_obj.get_balance_sheet()
         try:
             # Convert Timestamp index to string to make it JSON-serializable
@@ -730,7 +766,7 @@ def get_balance_sheet(ticker):
 def get_screen_undervalued_large_caps():
     """Retrieve stock screen of undervalued large cap stocks."""
     try:
-        screen = yf.screener.screen("undervalued_large_caps")
+        screen = _yfinance().screener.screen("undervalued_large_caps")
         tickers = [quote["symbol"] for quote in screen["quotes"]]
         return tickers
 
@@ -763,7 +799,7 @@ def get_money_flow_stocks(period="day", direction="in", limit=25):
     """
     try:
         if period == "day":
-            screen = yf.screener.screen(
+            screen = _yfinance().screener.screen(
                 "day_gainers" if direction == "in" else "day_losers", count=limit
             )
             results = []
@@ -812,7 +848,7 @@ def get_money_flow_stocks(period="day", direction="in", limit=25):
 
         yf_period, _days = period_map[period]
 
-        screen = yf.screener.screen("most_actives", count=100)
+        screen = _yfinance().screener.screen("most_actives", count=100)
         tickers = [
             q["symbol"]
             for q in screen.get("quotes", [])
@@ -825,7 +861,7 @@ def get_money_flow_stocks(period="day", direction="in", limit=25):
         ticker_data = {}
         for ticker in tickers[:100]:
             try:
-                t = yf.Ticker(ticker)
+                t = _yfinance().Ticker(ticker)
                 hist = t.history(period=yf_period, auto_adjust=True)
                 if len(hist) < 2:
                     continue
