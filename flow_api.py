@@ -1056,10 +1056,102 @@ def _extract_close_series(payload) -> list[float]:
     return closes
 
 
+def _prefetch_portfolio_market_data(tickers: list[str]) -> None:
+    """Warm the fundamentals and price-history caches for portfolio holdings.
+
+    The decision engine needs both payloads for every holding. Resolving them
+    one at a time opens a TimescaleDB connection per symbol and query, so a
+    twelve-ticker portfolio can open two dozen connections for one request.
+    Fetch each collection in a single bulk query on one connection instead,
+    then store the results under the same cache keys the per-symbol helpers
+    read. Missing or failed lookups stay uncached and fall back to the existing
+    per-symbol path.
+    """
+    if not tickers or not db_timescale.is_configured():
+        return
+
+    missing_fundamentals = [
+        ticker
+        for ticker in tickers
+        if db.get_cached_data("fundamentals", ticker) is None
+    ]
+    missing_price_history = [
+        ticker
+        for ticker in tickers
+        if db.get_cached_data("price-history", ticker) is None
+    ]
+    if not missing_fundamentals and not missing_price_history:
+        return
+
+    try:
+        conn = db_timescale.get_conn()
+    except Exception as exc:  # pylint: disable=broad-except
+        logger.warning(
+            "Portfolio market-data prefetch failed, falling back per symbol: %s",
+            exc,
+        )
+        return
+
+    try:
+        if missing_fundamentals:
+            try:
+                rows = db_timescale.fetch_latest_fundamentals_bulk(
+                    conn, missing_fundamentals
+                )
+            except Exception as exc:  # pylint: disable=broad-except
+                logger.warning(
+                    "Portfolio fundamentals prefetch failed for %d symbols: %s",
+                    len(missing_fundamentals),
+                    exc,
+                )
+            else:
+                for ticker in missing_fundamentals:
+                    row = rows.get(ticker)
+                    if row is None:
+                        continue
+                    try:
+                        payload = serialize_value(
+                            _fundamentals_payload_from_db_row(row, ticker)
+                        )
+                        db.set_cached_data("fundamentals", payload, ticker)
+                    except Exception as exc:  # pylint: disable=broad-except
+                        logger.warning(
+                            "Portfolio fundamentals prefetch failed for %s: %s",
+                            ticker,
+                            exc,
+                        )
+
+        if missing_price_history:
+            try:
+                histories = db_timescale.fetch_price_history_bulk(
+                    conn,
+                    missing_price_history,
+                    limit=PRICE_HISTORY_WINDOW,
+                )
+            except Exception as exc:  # pylint: disable=broad-except
+                logger.warning(
+                    "Portfolio price-history prefetch failed for %d symbols: %s",
+                    len(missing_price_history),
+                    exc,
+                )
+            else:
+                for ticker, rows in histories.items():
+                    if not rows:
+                        continue
+                    payload = normalize_price_history_payload(
+                        {"data": serialize_value(rows)}
+                    )
+                    db.set_cached_data("price-history", payload, ticker)
+    finally:
+        conn.close()
+
+
 def get_decision_engine_payload(
     symbol: str, portfolio_tickers: list[str] | None = None
 ):
     """Build deterministic investment decision payload with risk gating."""
+    _prefetch_portfolio_market_data(portfolio_tickers or [])
+
     fundamentals = get_fundamentals_payload(symbol)
     price_payload = get_price_history_payload(symbol)
 
