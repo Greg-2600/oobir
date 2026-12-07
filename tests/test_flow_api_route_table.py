@@ -120,6 +120,29 @@ def test_ai_routes_are_served_from_the_ai_router():
     assert {route.endpoint.__module__ for route in ai_routes} == {"routers.ai"}
 
 
+def test_ml_routes_are_served_from_the_ml_router():
+    ml_paths = {
+        "/api/ml/options",
+        "/api/predict/{symbol}",
+        "/api/predict/{symbol}/backtest",
+        "/api/predict/{symbol}/explore",
+        "/api/predict/{symbol}/features",
+    }
+    ml_routes = [
+        route
+        for route in _iter_registered_routes(flow_api.app.routes)
+        if getattr(route, "path", None) in ml_paths
+    ]
+    assert [route.path for route in ml_routes] == [
+        "/api/ml/options",
+        "/api/predict/{symbol}",
+        "/api/predict/{symbol}/backtest",
+        "/api/predict/{symbol}/explore",
+        "/api/predict/{symbol}/features",
+    ]
+    assert {route.endpoint.__module__ for route in ml_routes} == {"routers.ml"}
+
+
 def test_trading_and_decision_routes_are_served_from_the_strategy_router():
     strategy_paths = {
         "/api/trading-strategy/{symbol}",
