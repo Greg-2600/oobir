@@ -48,6 +48,7 @@ from routers.cache import router as cache_router
 from routers.database import router as database_router
 from routers.market_data import router as market_data_router
 from routers.ml import router as ml_router
+from routers.screener import router as screener_router
 from routers.strategy import router as strategy_router
 from routers.system import router as system_router
 
@@ -211,8 +212,6 @@ def _ai_health_payload() -> dict[str, Any]:
 
 PRICE_HISTORY_WINDOW = 121
 MAX_BATCH_SYMBOLS = 500
-MONEY_FLOW_PERIODS = ("day", "week", "month", "3month", "6month", "year")
-MONEY_FLOW_DIRECTIONS = ("in", "out")
 _SYMBOL_PATTERN = api_errors.SYMBOL_PATTERN
 
 API_KEYS = runtime_env.resolve_api_keys()
@@ -1289,87 +1288,9 @@ def _require_predictor():
 app.include_router(ml_router)
 
 
-@app.get("/api/screen-undervalued")
-def get_screen_undervalued_large_caps():
-    """Get screen of undervalued large cap stocks."""
-    logger.info("Fetching undervalued large caps screen")
-    try:
-        # Check cache first
-        cached_data = db.get_cached_data("screen-undervalued", "ALL")
-        if cached_data is not None:
-            logger.info("Returning cached data for screen-undervalued")
-            return JSONResponse(content=cached_data)
+# ── Screener Endpoints ─────────────────────────────────────────────────────
 
-        # Cache miss - fetch fresh data
-        logger.info("Cache miss for screen-undervalued, fetching fresh data")
-        result = _call_flow(flow.get_screen_undervalued_large_caps)
-
-        # Cache the result
-        db.set_cached_data("screen-undervalued", result, "ALL")
-
-        return JSONResponse(content=result)
-    except flow.MarketDataError:
-        raise
-    except Exception as exc:  # pylint: disable=broad-except
-        logger.error("Error fetching undervalued screen: %s", str(exc))
-        api_errors.raise_for_unexpected(exc)
-
-
-@app.get("/api/screener/money-flow")
-def get_money_flow_screener(
-    period: str = Query(
-        default="day",
-        description="Time period: 'day', 'week', 'month', '3month', '6month', 'year'",
-    ),
-    direction: str = Query(
-        default="in",
-        description="Flow direction: 'in' for money in (gainers), 'out' for money out (losers)",
-    ),
-    limit: int = Query(
-        default=25, ge=1, le=100, description="Number of results to return"
-    ),
-):
-    """Get top stocks by money flow (net dollar volume) for a given period.
-
-    Money flow is calculated as price change * volume, showing where money is
-    flowing in (buying) or out (selling) of stocks.
-
-    - period: 'day' (today), 'week' (5d), 'month' (1m), '3month' (3m), '6month' (6m), 'year' (1y)
-    - direction: 'in' = top gainers by dollar volume, 'out' = top losers by dollar volume
-    """
-    period = period.strip().lower()
-    direction = direction.strip().lower()
-    if period not in MONEY_FLOW_PERIODS:
-        raise HTTPException(
-            status_code=400,
-            detail=("period must be one of: " + ", ".join(MONEY_FLOW_PERIODS)),
-        )
-    if direction not in MONEY_FLOW_DIRECTIONS:
-        raise HTTPException(status_code=400, detail="direction must be 'in' or 'out'")
-
-    logger.info(
-        "Money flow screener requested: period=%s, direction=%s, limit=%d",
-        period,
-        direction,
-        limit,
-    )
-
-    try:
-        cached_key = f"{period}-{direction}-{limit}"
-        cached_data = db.get_cached_data("money-flow", cached_key)
-        if cached_data is not None:
-            logger.info("Returning cached money-flow data")
-            return JSONResponse(content=cached_data)
-
-        result = _call_flow(flow.get_money_flow_stocks, period, direction, limit)
-
-        db.set_cached_data("money-flow", result, cached_key)
-        return JSONResponse(content=result)
-    except flow.MarketDataError:
-        raise
-    except Exception as exc:  # pylint: disable=broad-except
-        logger.error("Error in money-flow screener: %s", str(exc))
-        api_errors.raise_for_unexpected(exc)
+app.include_router(screener_router)
 
 
 # ============================================================================
