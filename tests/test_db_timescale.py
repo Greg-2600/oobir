@@ -353,6 +353,49 @@ class TestDbTimescale(unittest.TestCase):
         result = list_fundamental_tickers(mock_conn)
         self.assertEqual(result, ["AAPL", "MSFT", "GOOGL"])
 
+    def test_fetch_related_fundamentals_projects_only_scoring_fields(self):
+        from db_timescale import fetch_related_fundamentals
+
+        mock_conn = self._mock_conn()
+        mock_cursor = MagicMock()
+        mock_conn.cursor.return_value.__enter__ = MagicMock(return_value=mock_cursor)
+        mock_conn.cursor.return_value.__exit__ = MagicMock(return_value=False)
+        mock_cursor.fetchall.return_value = [
+            {
+                "ticker": "AAPL",
+                "short_name": "Apple Inc.",
+                "current_price": 100.0,
+                "raw_info": {
+                    "shortName": "Apple Inc.",
+                    "currentPrice": 100.0,
+                    "averageVolume": 1000,
+                },
+            }
+        ]
+
+        result = fetch_related_fundamentals(mock_conn)
+
+        self.assertEqual(
+            result,
+            [
+                {
+                    "ticker": "AAPL",
+                    "short_name": "Apple Inc.",
+                    "current_price": 100.0,
+                    "raw_info": {
+                        "shortName": "Apple Inc.",
+                        "currentPrice": 100.0,
+                        "averageVolume": 1000,
+                    },
+                }
+            ],
+        )
+        sql = mock_cursor.execute.call_args.args[0]
+        self.assertIn("DISTINCT ON (ticker)", sql)
+        self.assertIn("jsonb_build_object", sql)
+        self.assertIn("'averageVolume'", sql)
+        self.assertNotIn("SELECT DISTINCT ON (ticker) *", sql)
+
     def test_fetch_technical_indicators_basic(self):
         from db_timescale import fetch_technical_indicators
 

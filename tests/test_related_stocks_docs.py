@@ -75,28 +75,31 @@ class TestRelatedStocksDocs(unittest.TestCase):
     def test_documented_payload_fields_match_the_payload(self):
         with (
             patch("db_timescale.get_conn"),
-            patch("db_timescale.fetch_latest_fundamentals") as mock_fetch,
             patch(
-                "db_timescale.list_fundamental_tickers",
-                return_value=["OK"],
+                "db_timescale.fetch_related_fundamentals",
+                return_value=[
+                    {
+                        "ticker": "AAPL",
+                        "raw_info": {
+                            "symbol": "AAPL",
+                            "currentPrice": 100.0,
+                            "previousClose": 99.0,
+                            "volume": 1000,
+                        },
+                    },
+                    {
+                        "ticker": "OK",
+                        "raw_info": {
+                            "symbol": "OK",
+                            "shortName": "OK Corp",
+                            "currentPrice": 101.0,
+                            "previousClose": 100.0,
+                            "volume": 2000,
+                        },
+                    },
+                ],
             ),
-            patch("db_timescale.fetch_latest_fundamentals_bulk") as mock_bulk,
         ):
-            mock_fetch.return_value = {
-                "symbol": "AAPL",
-                "currentPrice": 100.0,
-                "previousClose": 99.0,
-                "volume": 1000,
-            }
-            mock_bulk.return_value = {
-                "OK": {
-                    "symbol": "OK",
-                    "shortName": "OK Corp",
-                    "currentPrice": 101.0,
-                    "previousClose": 100.0,
-                    "volume": 2000,
-                }
-            }
             payload = flow_api.get_related_stocks_payload("AAPL", 3, "")
 
         docs = _readme_api_endpoints()

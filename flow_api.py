@@ -793,7 +793,16 @@ def get_related_stocks_payload(symbol: str, limit: int, exclude: str):
 
     conn = db_timescale.get_conn()
     try:
-        base_row = db_timescale.fetch_latest_fundamentals(conn, symbol)
+        # One lean query serves both the base row and every candidate. The
+        # helper projects only the raw_info keys scored below, so a snapshot
+        # does not deserialize the full fundamentals document for every ticker.
+        candidate_rows = {}
+        for row in db_timescale.fetch_related_fundamentals(conn):
+            ticker = str(row.get("ticker") or "").upper()
+            if ticker:
+                candidate_rows[ticker] = row
+
+        base_row = candidate_rows.get(symbol)
         base_payload = _extract_fundamentals_payload(base_row, symbol)
         base_features = _feature_vector(base_payload)
 
@@ -804,13 +813,7 @@ def get_related_stocks_payload(symbol: str, limit: int, exclude: str):
             base_payload = parsed if isinstance(parsed, dict) else {"symbol": symbol}
             base_features = _feature_vector(base_payload)
 
-        candidate_tickers = [
-            ticker.upper() for ticker in db_timescale.list_fundamental_tickers(conn)
-        ]
-        candidate_rows = db_timescale.fetch_latest_fundamentals_bulk(
-            conn,
-            candidate_tickers,
-        )
+        candidate_tickers = sorted(candidate_rows)
         scored = []
 
         for candidate_ticker in candidate_tickers:
