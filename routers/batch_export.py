@@ -1,5 +1,6 @@
 """Batch data and CSV/JSON export endpoints."""
 
+import json
 import logging
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -104,7 +105,7 @@ def get_batch_predict_query(
     """
     # Imported lazily: routers.ml imports flow_api, which registers this router,
     # so a module-level import would create a circular dependency.
-    from routers.ml import predict_payload
+    from routers.ml import predict_payload, sanitize_prediction_payload
 
     requested = flow_api._normalize_batch_symbols(
         [symbol for symbol in symbols.split(",") if symbol.strip()]
@@ -112,7 +113,10 @@ def get_batch_predict_query(
     results = {}
     for symbol in requested:
         try:
-            results[symbol] = predict_payload(symbol, horizon)
+            payload = sanitize_prediction_payload(predict_payload(symbol, horizon))
+            # Fail for this symbol only if the payload is still not strict JSON.
+            json.dumps(payload, allow_nan=False)
+            results[symbol] = payload
         except HTTPException as exc:
             detail = exc.detail if isinstance(exc.detail, str) else "Unavailable"
             results[symbol] = {"error": detail, "detail": detail}

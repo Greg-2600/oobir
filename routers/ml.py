@@ -1,6 +1,8 @@
 """Machine-learning prediction and model-lab endpoints."""
 
 import logging
+import math
+import numbers
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -91,6 +93,38 @@ def ml_options():
     )
 
 
+def sanitize_prediction_payload(value):
+    """Recursively replace non-finite numbers so a payload is JSON compliant.
+
+    Price providers can leave an incomplete latest row whose Close is null. That
+    turns momentum and moving averages into NaN, which the standard JSON
+    encoder rejects. Returning ``None`` for those values keeps the rest of the
+    prediction usable instead of failing an entire batch request.
+    """
+    if isinstance(value, dict):
+        return {
+            str(key): sanitize_prediction_payload(item) for key, item in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        return [sanitize_prediction_payload(item) for item in value]
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, numbers.Real):
+        numeric = float(value)
+        if not math.isfinite(numeric):
+            return None
+        if isinstance(value, numbers.Integral):
+            return int(value)
+        return numeric
+    return value
+
+
+def _finite_closes(frame):
+    """Return frame Close values that are present, numeric, and finite."""
+    closes = frame["Close"].astype(float)
+    return closes[closes.map(math.isfinite)]
+
+
 def _pct_return(closes, periods: int) -> float:
     """Return the fractional return over ``periods`` rows, or zero."""
     if len(closes) <= periods:
@@ -110,7 +144,12 @@ def _bounded(value: float, scale: float) -> float:
 
 def _baseline_prediction(symbol: str, frame, horizon: int) -> dict:
     """Return a transparent 5-day trend baseline when no model is trained."""
-    closes = frame["Close"].astype(float)
+    closes = _finite_closes(frame)
+    if closes.empty:
+        raise HTTPException(
+            status_code=422,
+            detail=f"No valid close prices for {symbol}",
+        )
     latest = float(closes.iloc[-1])
     sma20 = float(closes.tail(20).mean())
     momentum_5d = _pct_return(closes, 5)
@@ -201,7 +240,8 @@ def predict_symbol(symbol: str, horizon: int | None = None):
     symbol = symbol.upper()
     logger.info("ML predict requested for %s", symbol)
     try:
-        return JSONResponse(content=predict_payload(symbol, horizon))
+        payload = sanitize_prediction_payload(predict_payload(symbol, horizon))
+        return JSONResponse(content=payload)
     except HTTPException:
         raise
     except flow.MarketDataError:
