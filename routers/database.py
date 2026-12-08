@@ -1,6 +1,8 @@
 """Read-only database browsing endpoints."""
 
 import logging
+import math
+import numbers
 from datetime import datetime
 
 from fastapi import APIRouter, HTTPException
@@ -9,16 +11,19 @@ from fastapi.responses import JSONResponse
 import api_errors
 import db_timescale
 import flow
-from lazy_import import LazyModule
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# The DB screener is the only route here that inspects numeric cells, so defer
-# numpy/pandas until that route is actually called.
-np = LazyModule("numpy")
-pd = LazyModule("pandas")
+
+def _is_nan(value) -> bool:
+    """Return True for floating-point NaN without importing numpy or pandas."""
+    return (
+        isinstance(value, numbers.Real)
+        and not isinstance(value, numbers.Integral)
+        and math.isnan(value)
+    )
 
 
 @router.get("/api/fundamentals-db")
@@ -140,7 +145,7 @@ def list_fundamentals_db(
                 for k, v in d.items():
                     if isinstance(v, datetime):
                         d[k] = v.isoformat()
-                    elif isinstance(v, (float, np.floating)) and pd.isna(v):
+                    elif _is_nan(v):
                         d[k] = None
                 results.append(d)
 
