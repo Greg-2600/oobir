@@ -221,6 +221,12 @@ class TestGetMoneyFlowStocksPeriods(unittest.TestCase):
 
         self.assertIsNone(flow.get_money_flow_stocks("day", "in"))
 
+    @patch.object(flow.yf, "screener")
+    def test_rows_screener_failure_returns_none(self, mock_screener):
+        mock_screener.screen.side_effect = RuntimeError("screener unavailable")
+
+        self.assertIsNone(flow.get_money_flow_rows("week"))
+
 
 class TestGetScreenUndervaluedLargeCaps(unittest.TestCase):
     """Cover the undervalued large-cap screener helper."""
