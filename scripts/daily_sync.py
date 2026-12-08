@@ -53,6 +53,7 @@ import os
 import sys
 import time
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import psycopg2
 import yfinance as yf
@@ -71,6 +72,24 @@ DEFAULT_SYNC_MAX_TICKERS = 0
 DEFAULT_SYNC_BATCH_PAUSE = 1.0
 DEFAULT_SP500_PRELOAD_MAX_NEW = 50
 DEFAULT_SP500_PRELOAD_PERIOD = "1y"
+
+MARKET_TIMEZONE = ZoneInfo("America/New_York")
+
+
+def market_now() -> datetime:
+    """Return the current time in the US Eastern market timezone."""
+    return datetime.now(MARKET_TIMEZONE)
+
+
+def _market_date(value: datetime):
+    """Return ``value``'s calendar date in the US Eastern market timezone.
+
+    Timezone-aware values are converted explicitly so the date does not depend
+    on the container's local timezone. Naive values are treated as-is.
+    """
+    if value.tzinfo is not None:
+        value = value.astimezone(MARKET_TIMEZONE)
+    return value.date()
 
 
 def _env_int(name: str, default: int, minimum: int = 0) -> int:
@@ -195,8 +214,9 @@ def sync_prices(conn, ticker: str, initial_period: str = "max") -> int:
     """Fetch missing price data from yfinance and insert into the DB.
 
     If no data exists yet, fetches ``initial_period`` history (period='max' by
-    default). Otherwise, fetches from the day after the last stored date to
-    today. Returns the number of new rows inserted.
+    default). Otherwise, fetches from the day after the last stored date through
+    the current US Eastern market day (inclusive). Returns the number of new
+    rows inserted.
     """
     last_date = get_last_date(conn, ticker)
 
@@ -206,17 +226,21 @@ def sync_prices(conn, ticker: str, initial_period: str = "max") -> int:
         yf_obj = yf.Ticker(ticker)
         history = yf_obj.history(period=initial_period)
     else:
-        # Fetch from day after last stored date
-        start = (last_date + timedelta(days=1)).strftime("%Y-%m-%d")
-        today = datetime.now().strftime("%Y-%m-%d")
-        if start >= today:
+        # Fetch from the day after the last stored date through today. yfinance
+        # treats ``end`` as exclusive, so request tomorrow to include today.
+        last_day = _market_date(last_date)
+        start_day = last_day + timedelta(days=1)
+        end_day = _market_date(market_now()) + timedelta(days=1)
+        if start_day >= end_day:
             print(
-                f"  {ticker}: already up to date (last: {last_date.strftime('%Y-%m-%d')})"
+                f"  {ticker}: already up to date (last: {last_day.strftime('%Y-%m-%d')})"
             )
             return 0
-        print(f"  {ticker}: fetching {start} to {today}...")
+        start = start_day.strftime("%Y-%m-%d")
+        end = end_day.strftime("%Y-%m-%d")
+        print(f"  {ticker}: fetching {start} to {end}...")
         yf_obj = yf.Ticker(ticker)
-        history = yf_obj.history(start=start, end=today)
+        history = yf_obj.history(start=start, end=end)
 
     if history is None or history.empty:
         print(f"  {ticker}: no new data returned")
