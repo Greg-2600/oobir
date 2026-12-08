@@ -32,6 +32,18 @@ class LazyModule:
         """Forward attribute access, importing the module on first use."""
         return getattr(self._resolve(), attribute)
 
+    def __setattr__(self, attribute: str, value: Any) -> None:
+        """Forward assignment so test doubles can patch the real module.
+
+        ``unittest.mock.patch`` restores a replaced attribute with ``setattr``
+        on the object it patched. Delegating writes keeps ``module.attr``
+        patches working when ``module`` is a lazy proxy.
+        """
+        if attribute in self.__slots__:
+            object.__setattr__(self, attribute, value)
+            return
+        setattr(self._resolve(), attribute, value)
+
     def __repr__(self) -> str:
         """Represent the proxy without importing the wrapped module."""
         return f"<lazy module {self._name!r}>"

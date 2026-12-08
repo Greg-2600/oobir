@@ -19,7 +19,11 @@ import threading
 from types import SimpleNamespace
 from typing import Any
 
-import requests
+from lazy_import import LazyModule
+
+# Only the hosted backend needs the HTTP client. Keep it out of the import path
+# for deployments that use the default local Ollama backend or disable AI.
+requests = LazyModule("requests")
 
 _LOCK = threading.RLock()
 _BACKENDS: dict[str, Any] = {}

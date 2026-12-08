@@ -22,7 +22,11 @@ import threading
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
-import requests
+from lazy_import import LazyModule
+
+# The fallback provider is a cold path. Import the HTTP client only when a
+# fallback fetch actually runs instead of on every API worker startup.
+requests = LazyModule("requests")
 
 logger = logging.getLogger(__name__)
 

@@ -7,12 +7,21 @@ import os
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 
-import psycopg2
-from psycopg2.extras import RealDictCursor, execute_values
-
 import runtime_env
+from lazy_import import LazyModule
+
+# The PostgreSQL driver is only needed once a query actually runs. Idle API
+# workers serve cached JSON and health checks without a database connection.
+psycopg2 = LazyModule("psycopg2")
+extras = LazyModule("psycopg2.extras")
 
 logger = logging.getLogger(__name__)
+
+
+def execute_values(cur, sql, rows, page_size=1000):
+    """Insert many rows through psycopg2, importing the driver on first use."""
+    return extras.execute_values(cur, sql, rows, page_size=page_size)
+
 
 PG_ENV_VARS = ("PGHOST", "PGPORT", "PGDATABASE", "PGUSER", "PGPASSWORD")
 HEALTH_CHECK_TIMEOUT_SECONDS = 2
@@ -126,7 +135,7 @@ def fetch_price_history(
         sql += " LIMIT %s"
         params.append(limit)  # type: ignore[arg-type]
 
-    with conn.cursor(cursor_factory=RealDictCursor) as cur:
+    with conn.cursor(cursor_factory=extras.RealDictCursor) as cur:
         cur.execute(sql, params)
         rows = cur.fetchall()
 
@@ -175,7 +184,7 @@ def fetch_price_history_bulk(
         """
         params.append(int(limit))
 
-    with conn.cursor(cursor_factory=RealDictCursor) as cur:
+    with conn.cursor(cursor_factory=extras.RealDictCursor) as cur:
         cur.execute(sql, params)
         rows = cur.fetchall()
 
@@ -200,7 +209,7 @@ def fetch_latest_fundamentals(conn, ticker: str) -> dict | None:
         ORDER BY fetched_at DESC
         LIMIT 1
     """
-    with conn.cursor(cursor_factory=RealDictCursor) as cur:
+    with conn.cursor(cursor_factory=extras.RealDictCursor) as cur:
         cur.execute(sql, (ticker,))
         row = cur.fetchone()
     if row is None:
@@ -227,7 +236,7 @@ def fetch_latest_fundamentals_bulk(conn, tickers: Iterable[str]) -> dict[str, di
         ORDER BY ticker, fetched_at DESC
     """
 
-    with conn.cursor(cursor_factory=RealDictCursor) as cur:
+    with conn.cursor(cursor_factory=extras.RealDictCursor) as cur:
         cur.execute(sql, (normalized,))
         rows = cur.fetchall()
 
@@ -279,7 +288,7 @@ def fetch_related_fundamentals(conn) -> list[dict]:
         WHERE ticker IS NOT NULL
         ORDER BY ticker, fetched_at DESC
     """
-    with conn.cursor(cursor_factory=RealDictCursor) as cur:
+    with conn.cursor(cursor_factory=extras.RealDictCursor) as cur:
         cur.execute(sql)
         rows = cur.fetchall()
     return [dict(row) for row in rows]
@@ -315,7 +324,7 @@ def fetch_technical_indicators(
         sql += " LIMIT %s"
         params.append(limit)
 
-    with conn.cursor(cursor_factory=RealDictCursor) as cur:
+    with conn.cursor(cursor_factory=extras.RealDictCursor) as cur:
         cur.execute(sql, params)
         rows = cur.fetchall()
 
