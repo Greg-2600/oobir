@@ -420,6 +420,11 @@ except ImportError:
 def recompute_indicators(conn, ticker: str) -> int:
     """Recompute technical indicators from price_history for a ticker.
 
+    The full price history is read because the moving averages and MACD EMA
+    values depend on it, but only rows newer than the last stored indicator are
+    upserted. A daily incremental sync appends prices, so rewriting years of
+    unchanged indicator history every run is pure database write amplification.
+
     Returns the number of indicator rows upserted.
     """
     if not HAS_PANDAS:
@@ -432,6 +437,15 @@ def recompute_indicators(conn, ticker: str) -> int:
             (ticker,),
         )
         price_rows = cur.fetchall()
+        # Existing indicator dates are already correct: appending new price
+        # rows does not change any earlier rolling or EMA value.
+        cur.execute(
+            "SELECT MAX(date) AS last_date FROM technical_indicators WHERE ticker = %s",
+            (ticker,),
+        )
+        last_row = cur.fetchone()
+
+    last_indicator_date = last_row["last_date"] if last_row else None
 
     if len(price_rows) < 50:
         print(
@@ -487,10 +501,12 @@ def recompute_indicators(conn, ticker: str) -> int:
         "volume_ratio",
     ]
 
+    candidates = df[df["sma_20"].notna()]
+    if last_indicator_date is not None:
+        candidates = candidates[candidates["date"] > last_indicator_date]
+
     rows = []
-    for _, row in df.iterrows():
-        if pd.isna(row["sma_20"]):
-            continue
+    for _, row in candidates.iterrows():
         vals = [ticker, row["date"]]
         for col in indicator_cols:
             v = row[col]
@@ -498,6 +514,7 @@ def recompute_indicators(conn, ticker: str) -> int:
         rows.append(tuple(vals))
 
     if not rows:
+        print(f"  {ticker}: indicators already up to date")
         return 0
 
     col_names = ["ticker", "date", *indicator_cols]

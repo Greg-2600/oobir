@@ -640,13 +640,13 @@ class TestRecomputeIndicators(unittest.TestCase):
         execute_values.assert_not_called()
 
     def test_skips_when_price_history_too_short(self):
-        conn, _ = mock_conn(fetchall=price_rows(49))
+        conn, _ = mock_conn(fetchall=price_rows(49), fetchone=None)
         with patch.object(sync, "execute_values") as execute_values:
             self.assertEqual(sync.recompute_indicators(conn, "AAPL"), 0)
         execute_values.assert_not_called()
 
     def test_computes_indicators_and_upserts_rows(self):
-        conn, cursor = mock_conn(fetchall=price_rows(60))
+        conn, cursor = mock_conn(fetchall=price_rows(60), fetchone=None)
         with (
             patch.object(sync, "execute_values") as execute_values,
             patch.object(sync.sql.Composed, "as_string", return_value="UPSERT SQL"),
@@ -663,9 +663,40 @@ class TestRecomputeIndicators(unittest.TestCase):
         self.assertIsNone(rows[0][3])
         self.assertAlmostEqual(rows[0][4], 100.0)
         self.assertIsNotNone(rows[-1][3])
-        self.assertIn("price_history", cursor.execute.call_args.args[0])
-        self.assertEqual(cursor.execute.call_args.args[1], ("AAPL",))
+        price_query, last_query = cursor.execute.call_args_list
+        self.assertIn("price_history", price_query.args[0])
+        self.assertEqual(price_query.args[1], ("AAPL",))
+        self.assertIn("MAX(date)", last_query.args[0])
+        self.assertIn("technical_indicators", last_query.args[0])
+        self.assertEqual(last_query.args[1], ("AAPL",))
         conn.commit.assert_called_once()
+
+    def test_upserts_only_dates_after_the_last_stored_indicator(self):
+        conn, _cursor = mock_conn(
+            fetchall=price_rows(60),
+            fetchone={"last_date": datetime(2024, 1, 25, tzinfo=UTC)},
+        )
+        with (
+            patch.object(sync, "execute_values") as execute_values,
+            patch.object(sync.sql.Composed, "as_string", return_value="UPSERT SQL"),
+        ):
+            result = sync.recompute_indicators(conn, "AAPL")
+
+        self.assertEqual(result, 35)
+        rows = execute_values.call_args.args[2]
+        self.assertEqual(rows[0][1], datetime(2024, 1, 26, tzinfo=UTC))
+        self.assertEqual(rows[-1][1], datetime(2024, 2, 29, tzinfo=UTC))
+        conn.commit.assert_called_once()
+
+    def test_already_current_indicators_skip_the_upsert(self):
+        conn, _cursor = mock_conn(
+            fetchall=price_rows(60),
+            fetchone={"last_date": datetime(2024, 2, 29, tzinfo=UTC)},
+        )
+        with patch.object(sync, "execute_values") as execute_values:
+            self.assertEqual(sync.recompute_indicators(conn, "AAPL"), 0)
+        execute_values.assert_not_called()
+        conn.commit.assert_not_called()
 
 
 class TestMain(unittest.TestCase):
@@ -1191,7 +1222,7 @@ class TestUncoveredSyncBranches(unittest.TestCase):
         rows = price_rows(50)
         for row in rows:
             row["close"] = None
-        conn, _cursor = mock_conn(fetchall=rows)
+        conn, _cursor = mock_conn(fetchall=rows, fetchone=None)
         with patch.object(sync, "execute_values") as execute_values:
             self.assertEqual(sync.recompute_indicators(conn, "AAPL"), 0)
         execute_values.assert_not_called()
