@@ -20,9 +20,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import flow_api
 
 
-def _quote(symbol: str) -> dict:
+def _quote(symbol: str, **overrides) -> dict:
     """Build a minimal screener quote for the given symbol."""
-    return {
+    quote = {
         "symbol": symbol,
         "shortName": f"{symbol} Inc.",
         "longName": f"{symbol} Incorporated",
@@ -35,6 +35,8 @@ def _quote(symbol: str) -> dict:
         "exchange": "NMS",
         "quoteType": "EQUITY",
     }
+    quote.update(overrides)
+    return quote
 
 
 class TestBatchRoutePerformance(unittest.TestCase):
@@ -152,7 +154,6 @@ class TestScreenerRoutePerformance(unittest.TestCase):
 
         def make_ticker(_symbol):
             ticker = MagicMock()
-            ticker.fast_info.last_price = 102.0
             ticker.history.return_value = history
             created.append(ticker)
             return ticker
@@ -165,6 +166,9 @@ class TestScreenerRoutePerformance(unittest.TestCase):
         self.assertEqual(len(response.json()), 10)
         self.assertEqual(len(created), 100)
         self.assertTrue(all(t.history.call_count == 1 for t in created))
+        self.assertTrue(
+            all(row["regularMarketPrice"] == 100.0 for row in response.json())
+        )
         mock_screen.assert_called_once()
 
     @patch("flow.yf.Ticker")
@@ -172,15 +176,17 @@ class TestScreenerRoutePerformance(unittest.TestCase):
     def test_money_flow_non_day_reuses_rows_across_limits_and_directions(
         self, mock_screen, mock_ticker
     ):
-        quotes = [_quote(symbol) for symbol in ("AAA", "BBB", "CCC")]
+        moves = {"AAA": 1.1, "BBB": 1.2, "CCC": 1.3}
+        quotes = [
+            _quote(symbol, regularMarketPrice=100.0 * moves[symbol])
+            for symbol in ("AAA", "BBB", "CCC")
+        ]
         mock_screen.return_value = {"quotes": quotes}
 
-        moves = {"AAA": 1.1, "BBB": 1.2, "CCC": 1.3}
         created = []
 
         def make_ticker(symbol):
             ticker = MagicMock()
-            ticker.fast_info.last_price = 100.0 * moves[symbol]
             ticker.history.return_value = pd.DataFrame(
                 {
                     "Close": [100.0, 100.0 * moves[symbol]],

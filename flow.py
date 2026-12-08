@@ -872,11 +872,11 @@ def get_money_flow_rows(period="week"):
         yf_period, _days = period_map[period]
 
         screen = _yfinance().screener.screen("most_actives", count=100)
-        tickers = [
-            q["symbol"]
-            for q in screen.get("quotes", [])
-            if q.get("quoteType") == "EQUITY"
-        ]
+        quotes: dict[str, dict] = {}
+        for quote in screen.get("quotes", []):
+            if quote.get("quoteType") == "EQUITY":
+                quotes.setdefault(quote["symbol"], quote)
+        tickers = list(quotes)
 
         if not tickers:
             return []
@@ -884,6 +884,7 @@ def get_money_flow_rows(period="week"):
         ticker_data = {}
         for ticker in tickers[:100]:
             try:
+                quote = quotes.get(ticker, {})
                 t = _yfinance().Ticker(ticker)
                 hist = t.history(period=yf_period, auto_adjust=True)
                 if len(hist) < 2:
@@ -891,15 +892,16 @@ def get_money_flow_rows(period="week"):
 
                 start_price = hist["Close"].iloc[0]
                 end_price = hist["Close"].iloc[-1]
-                current_price = t.fast_info.last_price or end_price
+                # The screen quote already carries the latest market price, so
+                # reuse it instead of asking fast_info for another round trip
+                # per ticker. Fall back to the history close when it is absent.
+                current_price = quote.get("regularMarketPrice") or end_price
 
                 if start_price <= 0:
                     continue
 
                 period_return = ((end_price - start_price) / start_price) * 100
                 avg_volume = hist["Volume"].mean() if "Volume" in hist.columns else 0
-
-                quote = next((q for q in screen["quotes"] if q["symbol"] == ticker), {})
 
                 money_flow = (
                     abs(end_price * avg_volume * (period_return / 100))
