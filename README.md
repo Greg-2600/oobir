@@ -744,24 +744,40 @@ Run cache tests: `pytest tests/test_cache_layer.py -v`
 
 ### Code Quality & Linting
 
-OOBIR maintains strict code quality standards with multi-language linting:
-
-- **Black** (`flow_api.py`, `db.py`, `db_timescale.py`, `ml/`, `tests/`): PEP 8 compliant formatting — 31 files, 0 reformatting needed
-- **mypy** (`flow_api.py`, `db.py`, `db_timescale.py`, `ml/`): Full type checking with `--ignore-missing-imports` — 0 errors in 13 source files
-- **Bandit** (`flow_api.py`, `db.py`, `db_timescale.py`, `ml/`): Security analysis — 0 High, 0 Medium, 0 Low issues (2 intentional `# nosec` suppressions)
-- **pylint** (`flow_api.py`, `db.py`, `db_timescale.py`): 10.00/10 score, 0 errors
-- **ESLint** (`web/*.js`): 0 errors, 0 warnings — consistent JS across all web pages
-- **Pytest** (`tests/`): 1216 tests passing (ignore=tests/ui), 97.66% code coverage
+Contributor PRs must pass the offline gates in `.github/workflows/ci.yml` and
+`.github/workflows/security.yml`. Run the same checks locally before pushing:
 
 ```bash
-# Run all linters
-black --check flow_api.py db.py db_timescale.py ml/ tests/
-mypy flow_api.py db.py db_timescale.py ml/ --ignore-missing-imports
-bandit -r flow_api.py db.py db_timescale.py ml/
-pylint flow_api.py db.py db_timescale.py --disable=all --enable=E
-npx eslint web/*.js
-pytest tests/ --ignore=tests/ui --tb=no -q
+# Python lint and formatting (configured in .ruff.toml)
+ruff check .
+ruff format --check .
+
+# JavaScript (configured in eslint.config.cjs)
+npm ci --no-audit --no-fund
+npm run lint:js
+
+# Shell scripts
+shellcheck -x scripts/*.sh tests/scripts/*.sh
+
+# YAML and GitHub Actions workflows
+yamllint .github docker-compose.yml
+
+# Markdown (configured in .markdownlint-cli2.jsonc)
+npx markdownlint-cli2 "README.md" "docs/**/*.md"
+
+# SQL migrations
+sqlfluff lint db/init
+
+# Python security scan
+bandit -q -r . -x ./.git,./tests,./node_modules
+
+# Offline test suite with the CI coverage floor
+pytest --ignore=tests/ui --cov=. --cov-fail-under=81
 ```
+
+CI also runs Hadolint on the `Dockerfile`, Actionlint on the workflows, and
+CodeQL/Gitleaks security scans. The Selenium browser tests under `tests/ui/`
+run in the separate `ui-selenium.yml` workflow because they need a browser.
 
 ### 🚀 REST API & Platform Features
 
