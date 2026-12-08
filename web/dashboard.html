@@ -407,7 +407,9 @@
     <script>
     const API = window.location.origin;
     const $ = id => document.getElementById(id);
-    const fmt = v => (v === null || v === undefined) ? '—' : (v >= 0 ? '+' : '') + v.toFixed(2) + '%';
+    const fmt = v => (typeof v !== 'number' || !Number.isFinite(v)) ? '—' : (v >= 0 ? '+' : '') + v.toFixed(2) + '%';
+    const validClose = v => typeof v === 'number' && Number.isFinite(v);
+    const validCloseRows = d => (d?.data || []).filter(r => r && validClose(r.Close));
     const LOADER = '<div class="loading-wrap" style="width:100%"><div class="loading-dots">LOADING</div></div>';
 
     // ── Helpers ───────────────────────────────────────────────
@@ -566,17 +568,17 @@
         container.innerHTML = tickers.map((t, i) => {
             const d = data[t];
             const nm = companyName(t);
-            if (!d?.data?.length) return `<div class="snap-card"><div class="ticker">${t}</div><div class="name tip-host" ${tipAttrs(t)}>${nm}</div><div class="price">—</div></div>`;
-            const rows = d.data;
+            const rows = validCloseRows(d);
+            if (!rows.length) return `<div class="snap-card"><div class="ticker">${t}</div><div class="name tip-host" ${tipAttrs(t)}>${nm}</div>${DATA_UNAVAILABLE}</div>`;
             const cur = rows[rows.length - 1];
             const prev = rows.length > 1 ? rows[rows.length - 2] : cur;
-            const chgPct = ((cur.Close - prev.Close) / prev.Close) * 100;
+            const chgPct = prev.Close ? ((cur.Close - prev.Close) / prev.Close) * 100 : 0;
             const dir = chgPct >= 0 ? 'up' : 'down';
             return `<div class="snap-card">
                 <div class="ticker tip-host" ${tipAttrs(t)}>${t}</div>
                 <div class="name tip-host" ${tipAttrs(t)}>${nm}</div>
-                <div class="price">$${cur.Close.toFixed(2)}</div>
-                <div class="change ${dir}">${chgPct >= 0 ? '+' : ''}${chgPct.toFixed(2)}%</div>
+                <div class="price">${validClose(cur.Close) ? '$' + cur.Close.toFixed(2) : '—'}</div>
+                <div class="change ${dir}">${Number.isFinite(chgPct) ? (chgPct >= 0 ? '+' : '') + chgPct.toFixed(2) + '%' : '—'}</div>
             </div>`;
         }).join('');
     }
@@ -638,12 +640,12 @@
         try {
             const data = await fetchBriefingPrices();
             const d = data && data.SPY;
-            if (d?.data?.length) {
-                const rows = d.data.slice(-5);
+            const rows = validCloseRows(d).slice(-5);
+            if (rows.length > 1) {
                 const rets = rows.map((r,i) => i>0 ? Math.abs(Math.log(r.Close/rows[i-1].Close)) : 0);
                 const avg = rets.slice(1).reduce((a,b)=>a+b,0)/rets.length;
                 const vix = Math.round(avg * 100 * 16);
-                $('fg-vix').textContent = vix;
+                if (Number.isFinite(vix)) $('fg-vix').textContent = vix;
             }
         } catch {}
     }
@@ -661,11 +663,13 @@
         const rows = [];
         tickers.forEach(t => {
             const d = data[t];
-            if (!d?.data?.length) return;
-            const prices = d.data;
+            const prices = validCloseRows(d);
+            if (!prices.length) return;
             const cur = prices[prices.length - 1];
             const prev = prices.length > 1 ? prices[prices.length - 2] : cur;
+            if (!validClose(prev.Close) || prev.Close === 0) return;
             const chg = ((cur.Close - prev.Close) / prev.Close) * 100;
+            if (!Number.isFinite(chg)) return;
             rows.push({ ticker: t, price: cur.Close, chg, vol: cur.Volume || 0 });
         });
         rows.sort((a, b) => Math.abs(b.chg) - Math.abs(a.chg));
@@ -685,9 +689,9 @@
                 return `<tr>
                     <td class="ticker tip-host" ${tipAttrs(r.ticker)} onclick="location.href='index.html?symbol=${r.ticker}'">${r.ticker}</td>
                     <td class="company tip-host" ${tipAttrs(r.ticker)}>${nm}</td>
-                    <td class="price">$${r.price.toFixed(2)}</td>
+                    <td class="price">${validClose(r.price) ? '$' + r.price.toFixed(2) : '—'}</td>
                     <td class="change ${r.chg >= 0 ? 'up' : 'down'}">${fmt(r.chg)}</td>
-                    <td style="color:var(--text-muted)">${(r.vol/1000000).toFixed(1)}M</td>
+                    <td style="color:var(--text-muted)">${Number.isFinite(r.vol) ? (r.vol/1000000).toFixed(1) + 'M' : '—'}</td>
                     <td>${badge}</td>
                 </tr>`;
             }).join('')}</tbody>
@@ -708,9 +712,9 @@
             const d = data && data[ticker];
             if (!d || d.error) return;
             const dir = d.direction || 'FLAT';
-            const up = typeof d.prob_up === 'number'
+            const up = (typeof d.prob_up === 'number' && Number.isFinite(d.prob_up))
                 ? d.prob_up
-                : (typeof d.up_probability === 'number' ? d.up_probability : 0.33);
+                : ((typeof d.up_probability === 'number' && Number.isFinite(d.up_probability)) ? d.up_probability : 0.33);
             if (d.baseline) hasBaseline = true;
             const cls = dir === 'UP' ? 'var(--green)' : dir === 'DOWN' ? 'var(--red)' : 'var(--yellow)';
             const label = dir === 'UP' ? '↑ UP' : dir === 'DOWN' ? '↓ DOWN' : '→ FLAT';
@@ -720,7 +724,7 @@
                     <div class="sig-name tip-host" ${tipAttrs(ticker)}>${companyName(ticker)}</div>
                     <div class="sig-bar"><div class="sig-fill" style="width:${Math.round(up*100)}%;background:${cls}"></div></div>
                     <div class="sig-label" style="color:${cls}">${label}</div>
-                    <div class="sig-prob">${(up*100).toFixed(0)}%</div>
+                    <div class="sig-prob">${(Number.isFinite(up) ? up*100 : 33).toFixed(0)}%</div>
                 </div>`;
             shown++;
         });
@@ -755,7 +759,7 @@
                 if (!Array.isArray(d['Earnings Date'])) return;
                 const date = localDateFromISO(d['Earnings Date'][0]);
                 if (!date || date < start || date > end) return;
-                const est = typeof d['Earnings Average'] === 'number'
+                const est = Number.isFinite(d['Earnings Average'])
                     ? d['Earnings Average'] : null;
                 items.push({ ticker, date, est });
             });
@@ -833,7 +837,7 @@
             const p = s.p;
             const cells = [p*0.35, p*0.60, p, p*1.15].map(v => {
                 const c = hmColor(v), tc = hmText(v);
-                return `<div class="sector-cell" style="background:${c};color:${tc}">${v>=0?'+':''}${v.toFixed(1)}</div>`;
+                return `<div class="sector-cell" style="background:${c};color:${tc}">${Number.isFinite(v) ? (v>=0?'+':'') + v.toFixed(1) : '—'}</div>`;
             }).join('');
             return `<div class="sector-row"><div class="sector-name tip-host" data-tip="${s.t}" data-tip-title="${s.t}" data-tip-sub="${s.d}">${s.t}</div>${cells}</div>`;
         };
