@@ -4,13 +4,14 @@ Database connections and yfinance calls are mocked so the daily sync helpers
 can be exercised deterministically without a live TimescaleDB or network.
 """
 
+import io
 import json
 import os
 import sqlite3
 import sys
 import tempfile
 import unittest
-from contextlib import ExitStack
+from contextlib import ExitStack, redirect_stdout
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
@@ -326,6 +327,7 @@ def run_sync_entrypoint(database_path, argv, ticker_factory):
         }
         env["OOBIR_SYNC_LOCK"] = os.path.join(lock_dir, "sync.lock")
         env["OOBIR_SYNC_BATCH_PAUSE"] = "0"
+        env["OOBIR_SP500_PRELOAD"] = "0"
         with (
             patch.dict(os.environ, env, clear=True),
             patch.object(sync, "get_conn", return_value=conn),
@@ -563,6 +565,12 @@ class TestRecomputeIndicators(unittest.TestCase):
 
 
 class TestMain(unittest.TestCase):
+    def setUp(self):
+        # Keep the default no ticker case offline and unchanged by preload.
+        patcher = patch.dict(os.environ, {"OOBIR_SP500_PRELOAD": "0"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_prices_only_syncs_requested_tickers(self):
         conn = MagicMock()
         with (
@@ -785,6 +793,7 @@ class TestEntrypointWithSQLite(unittest.TestCase):
 class TestResourceLimits(unittest.TestCase):
     def _env(self, **overrides):
         env = {k: v for k, v in os.environ.items() if not k.startswith("OOBIR_")}
+        env["OOBIR_SP500_PRELOAD"] = "0"
         env.update(overrides)
         return patch.dict(os.environ, env, clear=True)
 
@@ -886,6 +895,177 @@ class TestResourceLimits(unittest.TestCase):
             sync.main()
         with sync.job_lock.file_lock(os.path.join(tmp, "sync.lock")):
             pass
+
+
+class TestSp500Preload(unittest.TestCase):
+    """Offline coverage of the S&P 500 preload in the daily sync."""
+
+    def _env(self, **overrides):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("OOBIR_")}
+        env.update(overrides)
+        return patch.dict(os.environ, env, clear=True)
+
+    def run_with_preload(self, argv, tracked, members, source="wikipedia", **env):
+        """Run main with mocked constituents and return mocks plus output."""
+        conn = MagicMock()
+        with tempfile.TemporaryDirectory() as tmp:
+            environment = dict(env)
+            environment.setdefault("OOBIR_SYNC_LOCK", os.path.join(tmp, "sync.lock"))
+            environment.setdefault("OOBIR_SYNC_BATCH_PAUSE", "0")
+            with (
+                self._env(**environment),
+                patch.object(sync, "get_conn", return_value=conn),
+                patch("sys.argv", argv),
+                patch.object(sync, "get_tracked_tickers", return_value=tracked),
+                patch.object(
+                    sync.sp500_universe,
+                    "get_sp500_tickers",
+                    return_value=(members, source),
+                ) as fetch,
+                patch.object(sync, "sync_prices", return_value=0) as prices,
+                patch.object(sync, "sync_fundamentals", return_value=False),
+                patch.object(sync, "recompute_indicators", return_value=0),
+                redirect_stdout(io.StringIO()) as output,
+            ):
+                result = sync.main()
+        return result, prices, fetch, output.getvalue()
+
+    def test_enabled_and_period_settings(self):
+        with self._env():
+            self.assertTrue(sync.sp500_preload_enabled())
+            self.assertEqual(sync.sp500_preload_max_new(), 50)
+            self.assertEqual(sync.sp500_preload_period(), "1y")
+        with self._env(
+            OOBIR_SP500_PRELOAD="off",
+            OOBIR_SP500_PRELOAD_MAX_NEW="3",
+            OOBIR_SP500_PRELOAD_PERIOD="6mo",
+        ):
+            self.assertFalse(sync.sp500_preload_enabled())
+            self.assertEqual(sync.sp500_preload_max_new(), 3)
+            self.assertEqual(sync.sp500_preload_period(), "6mo")
+        with self._env(OOBIR_SP500_PRELOAD_MAX_NEW="bad"):
+            self.assertEqual(sync.sp500_preload_max_new(), 50)
+
+    def test_candidates_are_missing_members_up_to_cap(self):
+        members = [f"T{i:03d}" for i in range(60)]
+        with (
+            self._env(OOBIR_SP500_PRELOAD_MAX_NEW="3"),
+            patch.object(
+                sync.sp500_universe,
+                "get_sp500_tickers",
+                return_value=(members, "wikipedia"),
+            ),
+        ):
+            result = sync.sp500_preload_candidates(["T000", "T001"])
+        self.assertEqual(result["source"], "wikipedia")
+        self.assertEqual(result["already_stored"], 2)
+        self.assertEqual(len(result["missing"]), 58)
+        self.assertEqual(result["selected"], ["T002", "T003", "T004"])
+
+        with (
+            self._env(OOBIR_SP500_PRELOAD_MAX_NEW="0"),
+            patch.object(
+                sync.sp500_universe,
+                "get_sp500_tickers",
+                return_value=(members, "fallback"),
+            ),
+        ):
+            result = sync.sp500_preload_candidates([])
+        self.assertEqual(result["selected"], [])
+
+    def test_new_members_use_short_period_and_existing_tickers_do_not(self):
+        members = ["AAPL", "BBB", "CCC", "AAA"]
+        result, prices, fetch, output = self.run_with_preload(
+            ["daily_sync.py"],
+            ["AAPL"],
+            members,
+            OOBIR_SP500_PRELOAD_MAX_NEW="2",
+        )
+        self.assertEqual(result, 0)
+        fetch.assert_called_once_with()
+        self.assertEqual(
+            [call.args[1] for call in prices.call_args_list], ["AAPL", "AAA", "BBB"]
+        )
+        self.assertNotIn("initial_period", prices.call_args_list[0].kwargs)
+        self.assertEqual(
+            [call.kwargs["initial_period"] for call in prices.call_args_list[1:]],
+            ["1y", "1y"],
+        )
+        self.assertIn("source=wikipedia", output)
+        self.assertIn("members=4", output)
+        self.assertIn("already stored=1", output)
+        self.assertIn("added this run=2", output)
+        self.assertIn("still pending=1", output)
+
+    def test_period_can_be_overridden(self):
+        _result, prices, _fetch, _output = self.run_with_preload(
+            ["daily_sync.py"],
+            [],
+            ["AAA"],
+            OOBIR_SP500_PRELOAD_PERIOD="6mo",
+        )
+        self.assertEqual(prices.call_args_list[0].kwargs["initial_period"], "6mo")
+
+    def test_explicit_tickers_are_unchanged(self):
+        result, prices, fetch, _output = self.run_with_preload(
+            ["daily_sync.py", "aapl", "msft"],
+            ["AAPL"],
+            ["AAA", "BBB"],
+        )
+        self.assertEqual(result, 0)
+        fetch.assert_not_called()
+        self.assertEqual(
+            [call.args[1] for call in prices.call_args_list], ["AAPL", "MSFT"]
+        )
+        self.assertTrue(
+            all("initial_period" not in c.kwargs for c in prices.call_args_list)
+        )
+
+    def test_off_switch_by_environment(self):
+        result, prices, fetch, _output = self.run_with_preload(
+            ["daily_sync.py"],
+            ["AAPL"],
+            ["AAA"],
+            OOBIR_SP500_PRELOAD="0",
+        )
+        self.assertEqual(result, 0)
+        fetch.assert_not_called()
+        self.assertEqual([call.args[1] for call in prices.call_args_list], ["AAPL"])
+
+    def test_off_switch_by_flag(self):
+        result, prices, fetch, _output = self.run_with_preload(
+            ["daily_sync.py", "--no-sp500-preload"],
+            ["AAPL"],
+            ["AAA"],
+        )
+        self.assertEqual(result, 0)
+        fetch.assert_not_called()
+        self.assertEqual([call.args[1] for call in prices.call_args_list], ["AAPL"])
+
+    def test_max_tickers_keeps_tracked_tickers_first(self):
+        result, prices, _fetch, output = self.run_with_preload(
+            ["daily_sync.py"],
+            ["AAPL"],
+            ["AAPL", "AAA", "BBB"],
+            OOBIR_SYNC_MAX_TICKERS="1",
+        )
+        self.assertEqual(result, 0)
+        self.assertEqual([call.args[1] for call in prices.call_args_list], ["AAPL"])
+        self.assertIn("left no room", output)
+        self.assertIn("added this run=0", output)
+        self.assertIn("still pending=2", output)
+
+        _result, prices, _fetch, output = self.run_with_preload(
+            ["daily_sync.py"],
+            ["AAPL"],
+            ["AAPL", "AAA", "BBB"],
+            OOBIR_SYNC_MAX_TICKERS="2",
+        )
+        self.assertEqual(
+            [call.args[1] for call in prices.call_args_list], ["AAPL", "AAA"]
+        )
+        self.assertEqual(prices.call_args_list[1].kwargs["initial_period"], "1y")
+        self.assertIn("excluded 1 of 2", output)
 
 
 class TestUncoveredSyncBranches(unittest.TestCase):
