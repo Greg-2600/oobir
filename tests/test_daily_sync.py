@@ -435,8 +435,9 @@ class TestSyncPrices(unittest.TestCase):
         conn, _ = mock_conn()
         ticker = MagicMock()
         ticker.history.return_value = price_history(1)
-        # Midnight Eastern on Jan 3 is 05:00 UTC.
-        last_date = datetime(2024, 1, 3, 5, 0, tzinfo=UTC)
+        # Rows stored at 00:00 UTC keep their UTC date: the start is Jan 4,
+        # not Jan 3 as it would be after converting to US Eastern time.
+        last_date = datetime(2024, 1, 3, tzinfo=UTC)
         with (
             patch.object(sync, "get_last_date", return_value=last_date),
             patch.object(sync, "datetime", FixedDateTime),
@@ -445,6 +446,23 @@ class TestSyncPrices(unittest.TestCase):
         ):
             self.assertEqual(sync.sync_prices(conn, "MSFT"), 1)
         ticker.history.assert_called_once_with(start="2024-01-04", end="2024-01-06")
+
+    def test_incremental_fetch_starts_day_after_midnight_eastern_last_date(self):
+        conn, _ = mock_conn()
+        ticker = MagicMock()
+        ticker.history.return_value = price_history(1)
+        # Production rows are stored at midnight Eastern (05:00 UTC), which has
+        # the same calendar date as the stored timestamp.
+        last_date = datetime(2026, 12, 4, 5, 0, tzinfo=UTC)
+        now = datetime(2026, 12, 7, 12, 0, tzinfo=sync.MARKET_TIMEZONE)
+        with (
+            patch.object(sync, "get_last_date", return_value=last_date),
+            patch.object(sync, "market_now", return_value=now),
+            patch.object(sync.yf, "Ticker", return_value=ticker),
+            patch.object(sync, "execute_values"),
+        ):
+            self.assertEqual(sync.sync_prices(conn, "AAPL"), 1)
+        ticker.history.assert_called_once_with(start="2026-12-05", end="2026-12-08")
 
     def test_incremental_fetch_end_is_eastern_today_plus_one(self):
         conn, _ = mock_conn()
@@ -500,14 +518,22 @@ class TestSyncPrices(unittest.TestCase):
         yf_ticker.assert_not_called()
         execute_values.assert_not_called()
 
-    def test_aware_last_date_is_treated_as_its_eastern_date(self):
+    def test_aware_last_date_uses_its_own_date_without_conversion(self):
         now = datetime(2026, 12, 7, 12, 0, tzinfo=sync.MARKET_TIMEZONE)
         cases = {
-            "midnight_et_stored_as_05_utc": datetime(2026, 12, 4, 5, 0, tzinfo=UTC),
-            # 02:00 UTC on Dec 5 is still Dec 4 in US Eastern time.
-            "utc_date_ahead_of_eastern_date": datetime(2026, 12, 5, 2, 0, tzinfo=UTC),
+            # Production style: midnight Eastern is 05:00 UTC, same date.
+            "midnight_et_stored_as_05_utc": (
+                datetime(2026, 12, 4, 5, 0, tzinfo=UTC),
+                "2026-12-05",
+            ),
+            # 02:00 UTC on Dec 5 is still Dec 4 in US Eastern time, but the
+            # stored value's own date is Dec 5, so the start is Dec 6.
+            "utc_date_ahead_of_eastern_date": (
+                datetime(2026, 12, 5, 2, 0, tzinfo=UTC),
+                "2026-12-06",
+            ),
         }
-        for label, last_date in cases.items():
+        for label, (last_date, expected_start) in cases.items():
             with self.subTest(label=label):
                 conn, _ = mock_conn()
                 ticker = MagicMock()
@@ -520,7 +546,7 @@ class TestSyncPrices(unittest.TestCase):
                 ):
                     self.assertEqual(sync.sync_prices(conn, "AAPL"), 1)
                 ticker.history.assert_called_once_with(
-                    start="2026-12-05", end="2026-12-08"
+                    start=expected_start, end="2026-12-08"
                 )
 
     def test_already_current_skips_fetch(self):

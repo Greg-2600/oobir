@@ -92,6 +92,17 @@ def _market_date(value: datetime):
     return value.date()
 
 
+def _stored_date(value):
+    """Return the calendar date of a stored timestamp without converting it.
+
+    Existing rows may have been stored either at 00:00 UTC or at midnight
+    Eastern (05:00 UTC), so the date must be taken exactly as stored. Converting
+    to Eastern here would shift the former back by a day.
+    """
+    date_method = getattr(value, "date", None)
+    return date_method() if callable(date_method) else value
+
+
 def _env_int(name: str, default: int, minimum: int = 0) -> int:
     try:
         value = int(os.environ.get(name, ""))
@@ -228,7 +239,7 @@ def sync_prices(conn, ticker: str, initial_period: str = "max") -> int:
     else:
         # Fetch from the day after the last stored date through today. yfinance
         # treats ``end`` as exclusive, so request tomorrow to include today.
-        last_day = _market_date(last_date)
+        last_day = _stored_date(last_date)
         start_day = last_day + timedelta(days=1)
         end_day = _market_date(market_now()) + timedelta(days=1)
         if start_day >= end_day:
