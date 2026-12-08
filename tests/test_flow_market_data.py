@@ -95,8 +95,8 @@ class TestGetMoneyFlowStocksPeriods(unittest.TestCase):
     def test_week_gainers_are_sorted_by_money_flow(self, mock_screener, mock_ticker):
         mock_screener.screen.return_value = {
             "quotes": [
-                _quote("AAA"),
-                _quote("BBB"),
+                _quote("AAA", regularMarketPrice=12.5),
+                _quote("BBB", regularMarketPrice=17.5),
                 _quote("ETF", quoteType="ETF"),
             ]
         }
@@ -107,12 +107,10 @@ class TestGetMoneyFlowStocksPeriods(unittest.TestCase):
                 ticker.history.return_value = _history(
                     [10.0, 11.0, 12.0], [100, 100, 100]
                 )
-                ticker.fast_info.last_price = 12.5
             else:
                 ticker.history.return_value = _history(
                     [20.0, 19.0, 18.0], [200, 200, 200]
                 )
-                ticker.fast_info.last_price = 17.5
             return ticker
 
         mock_ticker.side_effect = ticker_factory
@@ -132,15 +130,19 @@ class TestGetMoneyFlowStocksPeriods(unittest.TestCase):
     @patch.object(flow.yf, "Ticker")
     @patch.object(flow.yf, "screener")
     def test_direction_out_sorts_ascending(self, mock_screener, mock_ticker):
-        mock_screener.screen.return_value = {"quotes": [_quote("AAA"), _quote("BBB")]}
+        mock_screener.screen.return_value = {
+            "quotes": [
+                _quote("AAA", regularMarketPrice=12.0),
+                _quote("BBB", regularMarketPrice=18.0),
+            ]
+        }
         mock_ticker.side_effect = lambda symbol: MagicMock(
             history=MagicMock(
                 return_value=_history(
                     [10.0, 11.0, 12.0] if symbol == "AAA" else [20.0, 19.0, 18.0],
                     [100, 100, 100] if symbol == "AAA" else [200, 200, 200],
                 )
-            ),
-            fast_info=MagicMock(last_price=None),
+            )
         )
 
         result = flow.get_money_flow_stocks("week", "out", limit=10)
@@ -156,12 +158,53 @@ class TestGetMoneyFlowStocksPeriods(unittest.TestCase):
         mock_screener.screen.return_value = {"quotes": [_quote("AAA")]}
         ticker = MagicMock()
         ticker.history.return_value = _history([10.0, 11.0, 12.0], [100, 100, 100])
-        ticker.fast_info.last_price = None
         mock_ticker.return_value = ticker
 
         flow.get_money_flow_stocks("decade", "in", limit=1)
 
         ticker.history.assert_called_once_with(period="5d", auto_adjust=True)
+
+    @patch.object(flow.yf, "Ticker")
+    @patch.object(flow.yf, "screener")
+    def test_period_rows_reuse_screen_quote_without_fast_info(
+        self, mock_screener, mock_ticker
+    ):
+        """A row must not spend an extra quote request on fast_info."""
+        mock_screener.screen.return_value = {
+            "quotes": [_quote("AAA", regularMarketPrice=12.5)]
+        }
+
+        class NoFastInfoTicker:
+            def history(self, **_kwargs):
+                return _history([10.0, 11.0, 12.0], [100, 100, 100])
+
+            @property
+            def fast_info(self):
+                raise AssertionError("fast_info should not be fetched")
+
+        mock_ticker.return_value = NoFastInfoTicker()
+
+        rows = flow.get_money_flow_rows("week")
+
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["regularMarketPrice"], 12.5)
+
+    @patch.object(flow.yf, "Ticker")
+    @patch.object(flow.yf, "screener")
+    def test_period_rows_fall_back_to_history_close_for_missing_quote(
+        self, mock_screener, mock_ticker
+    ):
+        mock_screener.screen.return_value = {
+            "quotes": [{"symbol": "AAA", "quoteType": "EQUITY"}]
+        }
+        ticker = MagicMock()
+        ticker.history.return_value = _history([10.0, 11.0, 12.0], [100, 100, 100])
+        mock_ticker.return_value = ticker
+
+        rows = flow.get_money_flow_rows("week")
+
+        self.assertEqual(rows[0]["regularMarketPrice"], 12.0)
+        ticker.fast_info.assert_not_called()
 
     @patch.object(flow.yf, "Ticker")
     @patch.object(flow.yf, "screener")
@@ -178,7 +221,6 @@ class TestGetMoneyFlowStocksPeriods(unittest.TestCase):
                 ticker.history.return_value = _history(
                     [10.0, 11.0, 12.0], [100, 100, 100]
                 )
-                ticker.fast_info.last_price = None
             elif symbol == "SHORT":
                 ticker.history.return_value = _history([10.0], [100])
             elif symbol == "ZERO":
@@ -201,7 +243,6 @@ class TestGetMoneyFlowStocksPeriods(unittest.TestCase):
         mock_screener.screen.return_value = {"quotes": [_quote("AAA")]}
         ticker = MagicMock()
         ticker.history.return_value = _history([10.0, 11.0, 12.0])
-        ticker.fast_info.last_price = 12.0
         mock_ticker.return_value = ticker
 
         result = flow.get_money_flow_stocks("week", "in", limit=1)
