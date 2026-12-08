@@ -74,8 +74,9 @@
         </div>
     </div>
 
+    <script src="config.js"></script>
     <script>
-    const API = window.location.origin;
+    const API = window.OOBIR_API_BASE || window.location.origin;
     const SECTORS = [
         { ticker: 'XLF',  name: 'Financials',      color: '#3b82f6' },
         { ticker: 'XLK',  name: 'Technology',       color: '#8b5cf6' },

@@ -173,7 +173,9 @@ class TestDashboardPageContracts(unittest.TestCase):
     def test_dashboard_uses_relative_api_base(self):
         """API calls must use the serving origin so CORS never breaks."""
         html = DASHBOARD.read_text(encoding="utf-8")
-        self.assertIn("const API = window.location.origin", html)
+        self.assertIn(
+            "const API = window.OOBIR_API_BASE || window.location.origin", html
+        )
         self.assertNotIn("192.168.1.248", html)
 
     def test_dashboard_links_to_core_pages(self):

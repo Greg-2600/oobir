@@ -1,10 +1,48 @@
 /*jslint browser, single, long */
 
-// Override API base URL for the web UI.
-// Automatically uses the same host where the web UI is served.
-// You can manually override by setting window.OOBIR_API_BASE before app.js.
-if (!window.OOBIR_API_BASE) {
-    window.OOBIR_API_BASE = window.location.origin;
-}
-window.CONFIG = window.CONFIG || {};
-window.CONFIG.API_BASE_URL = window.OOBIR_API_BASE;
+// Shared API base resolver for the web UI.
+// Resolution order:
+//   1. window.OOBIR_API_BASE if it was set before this file loads
+//   2. ?api_base=http://host:port on the page URL (absolute http/https only)
+//   3. <meta name="oobir-api-base" content="http://host:port">
+//   4. the page's own origin (nginx proxies /api/); file: URLs use ''
+// Trailing slashes are stripped.
+(function () {
+    'use strict';
+
+    function normalize(value) {
+        return typeof value === 'string' ? value.trim().replace(/\/+$/, '') : '';
+    }
+
+    function isAbsoluteHttpUrl(value) {
+        return /^https?:\/\//i.test(value);
+    }
+
+    function fromQuery() {
+        if (typeof URLSearchParams === 'undefined') return '';
+        var value = new URLSearchParams(window.location.search).get('api_base');
+        value = value ? value.trim() : '';
+        return isAbsoluteHttpUrl(value) ? value : '';
+    }
+
+    function fromMeta() {
+        var meta = document.querySelector('meta[name="oobir-api-base"]');
+        var value = meta ? meta.getAttribute('content') : '';
+        value = value ? value.trim() : '';
+        return isAbsoluteHttpUrl(value) ? value : '';
+    }
+
+    function fromLocation() {
+        if (window.location.protocol === 'file:') return '';
+        return window.location.origin || '';
+    }
+
+    var apiBase = normalize(window.OOBIR_API_BASE)
+        || normalize(fromQuery())
+        || normalize(fromMeta())
+        || normalize(fromLocation());
+
+    window.OOBIR_API_BASE = apiBase;
+    window.CONFIG = window.CONFIG || {};
+    window.CONFIG.API_BASE_URL = apiBase;
+}());
