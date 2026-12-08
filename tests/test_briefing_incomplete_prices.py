@@ -9,11 +9,11 @@ call ``toFixed`` on the same null Close.
 import json
 import math
 import os
-import re
 import shutil
 import subprocess
 import tempfile
 import unittest
+from html.parser import HTMLParser
 from pathlib import Path
 from unittest.mock import patch
 
@@ -29,6 +29,43 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures"
 DASHBOARD = REPO_ROOT / "web" / "dashboard.html"
 LIVE_FIXTURE = "batch-price-history-live-null-close.json"
 NULL_CLOSE_SYMBOLS = ("SPY", "QQQ", "DIA", "IWM", "PLTR", "COIN", "INTC", "ARM")
+
+
+class _FirstInlineScript(HTMLParser):
+    """Collect the contents of the first inline ``<script>`` block."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=False)
+        self.script = None
+        self._capturing = False
+        self._parts = []
+
+    def handle_starttag(self, tag, attrs):
+        if self.script is not None or self._capturing or tag != "script":
+            return
+        if any(name == "src" for name, _value in attrs):
+            return
+        self._capturing = True
+        self._parts = []
+
+    def handle_data(self, data):
+        if self._capturing:
+            self._parts.append(data)
+
+    def handle_endtag(self, tag):
+        if self._capturing and tag == "script":
+            self._capturing = False
+            self.script = "".join(self._parts)
+
+
+def first_inline_script(html):
+    """Return the body of the first ``<script>`` tag that has no ``src``."""
+    parser = _FirstInlineScript()
+    parser.feed(html)
+    parser.close()
+    if parser.script is None:
+        raise AssertionError("no inline <script> block found")
+    return parser.script
 
 
 def live_payload():
@@ -163,11 +200,7 @@ class TestDashboardFiltersIncompleteRows(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_load_movers_and_indices_render_with_live_fixture(self):
         html = DASHBOARD.read_text(encoding="utf-8")
-        script = re.findall(
-            r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>",
-            html,
-            flags=re.DOTALL | re.IGNORECASE,
-        )[0]
+        script = first_inline_script(html)
         # Keep the loaders and their helpers; skip the auto-running footer.
         script = script.split("// ── Master refresh", 1)[0]
 
