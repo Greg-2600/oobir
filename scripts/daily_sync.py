@@ -11,10 +11,18 @@ Usage:
     python scripts/daily_sync.py AAPL MSFT           # sync specific tickers only
     python scripts/daily_sync.py --prices-only       # skip fundamentals refresh
     python scripts/daily_sync.py --fundamentals-only # skip price/indicator sync
+    python scripts/daily_sync.py --no-sp500-preload  # skip new S&P 500 members
+
+When no tickers are given, the sync also adds S&P 500 members that are not
+stored yet, up to a per-run cap. Those new members get about one year of price
+history on their first fetch. Explicit command line tickers keep the previous
+behavior and full history when empty.
 
 Resource limits (environment):
     OOBIR_SYNC_BATCH_SIZE   Tickers fetched per batch (default: 50).
-    OOBIR_SYNC_MAX_TICKERS  Optional per-run cap; 0/unset means all.
+    OOBIR_SYNC_MAX_TICKERS  Optional per-run cap; 0/unset means all. Applies
+                            after preloading, so tracked tickers come first and
+                            the cap can leave no room for new members.
     OOBIR_SYNC_BATCH_PAUSE  Seconds to pause between batches (default: 1.0).
     OOBIR_SYNC_LOCK         Sync lock path (default: a file named
                             oobir-daily-sync.lock in the process temporary
@@ -23,6 +31,16 @@ Resource limits (environment):
     OOBIR_HEAVY_JOB_LOCK    Optional shared lock with ML jobs (path, or 1 for
                             oobir-heavy-job.lock in the process temporary
                             directory).
+    OOBIR_SP500_PRELOAD     Set to 0 to turn off the S&P 500 preload
+                            (default: 1).
+    OOBIR_SP500_PRELOAD_MAX_NEW
+                            New S&P 500 members added per run (default: 50;
+                            0 means none).
+    OOBIR_SP500_PRELOAD_PERIOD
+                            yfinance period for the first fetch of a new
+                            member (default: 1y).
+    OOBIR_SP500_SOURCE      auto (default) tries Wikipedia and falls back to
+                            sp500_tickers.txt; fallback always uses the file.
 
 If another sync (or a heavy ML job sharing the lock) is running, this exits
 with status 75 without starting a fetch.
@@ -46,10 +64,13 @@ if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
 import job_lock
+import sp500_universe
 
 DEFAULT_SYNC_BATCH_SIZE = 50
 DEFAULT_SYNC_MAX_TICKERS = 0
 DEFAULT_SYNC_BATCH_PAUSE = 1.0
+DEFAULT_SP500_PRELOAD_MAX_NEW = 50
+DEFAULT_SP500_PRELOAD_PERIOD = "1y"
 
 
 def _env_int(name: str, default: int, minimum: int = 0) -> int:
@@ -81,6 +102,41 @@ def sync_max_tickers() -> int:
 def sync_batch_pause() -> float:
     """Seconds to pause between batches (OOBIR_SYNC_BATCH_PAUSE)."""
     return _env_float("OOBIR_SYNC_BATCH_PAUSE", DEFAULT_SYNC_BATCH_PAUSE, 0.0)
+
+
+def sp500_preload_enabled() -> bool:
+    """Whether new S&P 500 members are added (OOBIR_SP500_PRELOAD)."""
+    value = os.environ.get("OOBIR_SP500_PRELOAD", "1").strip().lower()
+    return value not in {"0", "false", "no", "off"}
+
+
+def sp500_preload_max_new() -> int:
+    """Maximum new S&P 500 members per run (OOBIR_SP500_PRELOAD_MAX_NEW)."""
+    return _env_int("OOBIR_SP500_PRELOAD_MAX_NEW", DEFAULT_SP500_PRELOAD_MAX_NEW, 0)
+
+
+def sp500_preload_period() -> str:
+    """Initial yfinance period for new members (OOBIR_SP500_PRELOAD_PERIOD)."""
+    period = os.environ.get(
+        "OOBIR_SP500_PRELOAD_PERIOD", DEFAULT_SP500_PRELOAD_PERIOD
+    ).strip()
+    return period or DEFAULT_SP500_PRELOAD_PERIOD
+
+
+def sp500_preload_candidates(tracked: list[str]) -> dict:
+    """Return S&P 500 members missing from the tracked list, up to the cap."""
+    members, source = sp500_universe.get_sp500_tickers()
+    member_set = set(members)
+    tracked_set = set(tracked)
+    missing = sorted(member_set - tracked_set)
+    selected = missing[: sp500_preload_max_new()]
+    return {
+        "source": source,
+        "members": members,
+        "already_stored": len(member_set & tracked_set),
+        "missing": missing,
+        "selected": selected,
+    }
 
 
 def _batches(tickers: list[str], batch_size: int, pause: float):
@@ -135,20 +191,20 @@ def get_last_date(conn, ticker: str) -> datetime | None:
         return row[0] if row else None
 
 
-def sync_prices(conn, ticker: str) -> int:
+def sync_prices(conn, ticker: str, initial_period: str = "max") -> int:
     """Fetch missing price data from yfinance and insert into the DB.
 
-    If no data exists yet, fetches full history (period='max').
-    Otherwise, fetches from the day after the last stored date to today.
-    Returns the number of new rows inserted.
+    If no data exists yet, fetches ``initial_period`` history (period='max' by
+    default). Otherwise, fetches from the day after the last stored date to
+    today. Returns the number of new rows inserted.
     """
     last_date = get_last_date(conn, ticker)
 
     if last_date is None:
-        # No history at all — fetch everything
-        print(f"  {ticker}: no history found, fetching full history...")
+        # No history at all — fetch the requested initial period
+        print(f"  {ticker}: no history found, fetching {initial_period} history...")
         yf_obj = yf.Ticker(ticker)
-        history = yf_obj.history(period="max")
+        history = yf_obj.history(period=initial_period)
     else:
         # Fetch from day after last stored date
         start = (last_date + timedelta(days=1)).strftime("%Y-%m-%d")
@@ -434,11 +490,15 @@ def recompute_indicators(conn, ticker: str) -> int:
 def _run_sync(args) -> int:
     conn = get_conn()
     try:
-        tickers = (
-            [t.upper() for t in args.tickers]
-            if args.tickers
-            else get_tracked_tickers(conn)
-        )
+        preload = None
+        if args.tickers:
+            tickers = [t.upper() for t in args.tickers]
+        else:
+            tickers = get_tracked_tickers(conn)
+            if not getattr(args, "no_sp500_preload", False) and sp500_preload_enabled():
+                preload = sp500_preload_candidates(tickers)
+                tickers = tickers + preload["selected"]
+
         if not tickers:
             print("No tracked tickers found in the database.")
             return 0
@@ -450,6 +510,32 @@ def _run_sync(args) -> int:
                 "(OOBIR_SYNC_MAX_TICKERS)."
             )
             tickers = tickers[:max_tickers]
+
+        preload_added = []
+        if preload is not None:
+            included = set(tickers)
+            preload_added = [t for t in preload["selected"] if t in included]
+            dropped = len(preload["selected"]) - len(preload_added)
+            if dropped:
+                if not preload_added:
+                    print(
+                        "OOBIR_SYNC_MAX_TICKERS left no room for new S&P 500 "
+                        "members this run."
+                    )
+                else:
+                    print(
+                        f"OOBIR_SYNC_MAX_TICKERS excluded {dropped} of "
+                        f"{len(preload['selected'])} new S&P 500 members this run."
+                    )
+            pending = len(preload["missing"]) - len(preload_added)
+            print(
+                f"S&P 500 preload: source={preload['source']}, "
+                f"members={len(preload['members'])}, "
+                f"already stored={preload['already_stored']}, "
+                f"added this run={len(preload_added)}, "
+                f"still pending={pending}"
+            )
+        preload_set = set(preload_added)
 
         batch_size = sync_batch_size()
         pause = sync_batch_pause()
@@ -469,10 +555,16 @@ def _run_sync(args) -> int:
         price_stats = {"synced": 0, "new_rows": 0, "errors": 0}
         if not args.fundamentals_only:
             print("=== Phase 1: Price History Sync ===")
+            new_member_period = sp500_preload_period()
             for batch in _batches(tickers, batch_size, pause):
                 for ticker in batch:
                     try:
-                        rows = sync_prices(conn, ticker)
+                        if ticker in preload_set:
+                            rows = sync_prices(
+                                conn, ticker, initial_period=new_member_period
+                            )
+                        else:
+                            rows = sync_prices(conn, ticker)
                         if rows > 0:
                             price_stats["synced"] += 1
                             price_stats["new_rows"] += rows
@@ -560,6 +652,11 @@ def main() -> int:
     )
     parser.add_argument(
         "--fundamentals-only", action="store_true", help="Only refresh fundamentals"
+    )
+    parser.add_argument(
+        "--no-sp500-preload",
+        action="store_true",
+        help="Do not add S&P 500 members that are not stored yet",
     )
     args = parser.parse_args()
 

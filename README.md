@@ -206,6 +206,15 @@ docker compose exec daily-sync python scripts/daily_sync.py --prices-only
 docker compose exec daily-sync python scripts/daily_sync.py --fundamentals-only
 ```
 
+When no tickers are given, the sync also adds S&P 500 members that are not in
+the database yet. It adds up to 50 new members per run and fetches about one
+year of prices for each new member. The constituent list comes from the public
+Wikipedia page when it is reachable and has a plausible size, otherwise the
+checked in `sp500_tickers.txt` is used. The other file,
+`sp500_missing_tickers.txt`, stays unchanged because the ML universe reads it
+and it is an older subset of the index. Runs with explicit tickers keep the
+previous behavior and do not preload.
+
 Resource limits and locking keep one sync from consuming all RAM on a 4 GB
 server:
 
@@ -216,6 +225,15 @@ server:
 | `OOBIR_SYNC_BATCH_PAUSE` | `1.0` | Seconds to sleep between batches. |
 | `OOBIR_SYNC_LOCK` | `oobir-daily-sync.lock` in the process temporary directory (`tempfile.gettempdir()`, often `/tmp`, overridable with `TMPDIR`) | Process lock. A second sync exits non-zero without fetching. |
 | `OOBIR_HEAVY_JOB_LOCK` | off | Optional shared lock path (or `1` for `oobir-heavy-job.lock` in the process temporary directory) used by both sync and ML jobs. |
+| `OOBIR_SP500_PRELOAD` | `1` | Set to `0` to turn off the preload of new S&P 500 members. |
+| `OOBIR_SP500_PRELOAD_MAX_NEW` | `50` | New index members added per run. `0` adds none. |
+| `OOBIR_SP500_PRELOAD_PERIOD` | `1y` | yfinance period for the first fetch of a new member. |
+| `OOBIR_SP500_SOURCE` | `auto` | Set to `fallback` to skip Wikipedia and use `sp500_tickers.txt`. |
+
+The `--no-sp500-preload` flag turns off preload for one run. The
+`OOBIR_SYNC_MAX_TICKERS` cap applies to the combined list, with tracked tickers
+first. If the cap leaves no room, no new members are added that run and the
+sync says so in its preload summary.
 
 Do not run a full daily sync and an ML train/backtest at the same time on a small
 host. For an explicit cross-guard, set `OOBIR_HEAVY_JOB_LOCK` to the same path
