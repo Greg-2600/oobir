@@ -2858,40 +2858,57 @@ function renderNews(data, container) {
         return;
     }
 
-    // Store news globally with dates for price chart markers
-    window.newsArticles = items.map(item => {
+    // Yahoo sometimes nests stories under item.content. Skip anything without
+    // a usable title instead of rendering a placeholder article.
+    const prepared = items.map(item => {
         const content = item.content || item;
-        const ts = content.pubDate || content.publish_time || item.pubDate || item.providerPublishTime;
-        const title = content.title || content.headline || item.title || item.headline || 'No title';
-        const link = content.canonicalUrl?.url || content.clickThroughUrl?.url || content.link || item.link || item.url || '#';
-        // Default to neutral sentiment until AI analysis loads
-        return {
-            date: ts ? new Date(ts) : null,
-            dateStr: ts ? new Date(ts).toISOString().split('T')[0] : null,
-            title: title,
-            link: link,
-            sentiment: 'neutral' // Will be updated by sentiment analysis
-        };
-    }).filter(n => n.date);
-
-    const html = items.slice(0, 5).map(item => {
-        const content = item.content || item; // Yahoo sometimes nests under content
-        const title = content.title || content.headline || item.title || item.headline || 'No title';
-        const source = (content.provider?.displayName || content.provider || item.publisher || item.source || 'Unknown source');
-        const link = (content.canonicalUrl?.url || content.clickThroughUrl?.url || content.link || item.link || item.url || '#');
-
-        let dateStr = '';
-        const ts = content.pubDate || content.publish_time || item.pubDate || item.providerPublishTime;
+        const title = content.title || content.headline || item.title || item.headline;
+        if (!title) return null;
+        const source = content.provider?.displayName
+            || (typeof content.provider === 'string' ? content.provider : null)
+            || content.publisher
+            || item.publisher
+            || item.source
+            || 'Unknown source';
+        const link = content.canonicalUrl?.url
+            || content.clickThroughUrl?.url
+            || content.link
+            || item.link
+            || item.url
+            || '#';
+        const ts = content.pubDate
+            || content.publish_time
+            || item.pubDate
+            || item.publishedAt
+            || item.providerPublishTime;
+        let date = null;
         if (ts) {
-            const d = new Date(ts);
-            if (!isNaN(d.getTime())) {
-                dateStr = d.toLocaleDateString();
-            }
+            const parsed = new Date(typeof ts === 'number' ? ts * 1000 : ts);
+            if (!isNaN(parsed.getTime())) date = parsed;
         }
+        return { title, source, link, date };
+    }).filter(Boolean);
 
-        return `<div class="news-item" id="news-${escapeHtml(dateStr.replace(/\//g, '-'))}">
-            <a href="${escapeHtml(link)}" target="_blank" class="news-title">${escapeHtml(title)}</a>
-            <div class="news-meta">${escapeHtml(source)}${dateStr ? ' • ' + escapeHtml(dateStr) : ''}</div>
+    if (!prepared.length) {
+        hideCardIfEmpty(container);
+        return;
+    }
+
+    // Store news globally with dates for price chart markers
+    window.newsArticles = prepared.map(article => ({
+        date: article.date,
+        dateStr: article.date ? article.date.toISOString().split('T')[0] : null,
+        title: article.title,
+        link: article.link,
+        sentiment: 'neutral' // Will be updated by sentiment analysis
+    })).filter(article => article.date);
+
+    const html = prepared.slice(0, 5).map((article, index) => {
+        const dateStr = article.date ? article.date.toLocaleDateString() : '';
+        const idDate = dateStr ? dateStr.replace(/\//g, '-') : 'undated';
+        return `<div class="news-item" id="news-${escapeHtml(idDate)}-${index}">
+            <a href="${escapeHtml(article.link)}" target="_blank" class="news-title">${escapeHtml(article.title)}</a>
+            <div class="news-meta">${escapeHtml(article.source)}${dateStr ? ' • ' + escapeHtml(dateStr) : ''}</div>
         </div>`;
     }).join('');
 

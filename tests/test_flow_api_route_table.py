@@ -209,6 +209,8 @@ def test_batch_and_export_routes_are_served_from_the_batch_export_router():
     batch_export_paths = {
         "/api/batch/fundamentals",
         "/api/batch/price-history",
+        "/api/batch/calendar",
+        "/api/batch/predict",
         "/api/export/fundamentals/{symbol}",
         "/api/export/price-history/{symbol}",
     }
@@ -221,6 +223,9 @@ def test_batch_and_export_routes_are_served_from_the_batch_export_router():
         "/api/batch/fundamentals",
         "/api/batch/fundamentals",
         "/api/batch/price-history",
+        "/api/batch/price-history",
+        "/api/batch/calendar",
+        "/api/batch/predict",
         "/api/export/fundamentals/{symbol}",
         "/api/export/price-history/{symbol}",
     ]

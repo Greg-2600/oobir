@@ -1025,6 +1025,24 @@ def _batch_price_history_response(symbols: list[str]) -> JSONResponse:
     return JSONResponse(content=results)
 
 
+def _batch_calendar_response(symbols: list[str]) -> JSONResponse:
+    """Build a calendar payload for a validated batch of ticker symbols.
+
+    Each symbol goes through the same cached path as the single-symbol route,
+    but a provider failure only affects that symbol's entry.
+    """
+    symbols = _normalize_batch_symbols(symbols)
+    results = {}
+    for symbol in symbols:
+        try:
+            results[symbol] = with_cache("calendar", symbol, flow.get_calendar)
+        except Exception as exc:  # pylint: disable=broad-except
+            logger.error("Batch calendar failed for %s: %s", symbol, exc)
+            message = api_errors.client_message(exc)
+            results[symbol] = {"error": message, "detail": message}
+    return JSONResponse(content=results)
+
+
 def _parse_portfolio_tickers(portfolio: str, symbol: str) -> list[str]:
     """Parse comma-separated portfolio tickers and exclude current symbol."""
     api_errors.require_symbol_list(portfolio)

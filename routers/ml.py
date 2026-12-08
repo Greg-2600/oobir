@@ -91,35 +91,117 @@ def ml_options():
     )
 
 
+def _pct_return(closes, periods: int) -> float:
+    """Return the fractional return over ``periods`` rows, or zero."""
+    if len(closes) <= periods:
+        return 0.0
+    latest = float(closes.iloc[-1])
+    base = float(closes.iloc[-1 - periods])
+    if base == 0:
+        return 0.0
+    return latest / base - 1.0
+
+
+def _bounded(value: float, scale: float) -> float:
+    if scale <= 0:
+        return 0.0
+    return max(-1.0, min(1.0, value / scale))
+
+
+def _baseline_prediction(symbol: str, frame, horizon: int) -> dict:
+    """Return a transparent 5-day trend baseline when no model is trained."""
+    closes = frame["Close"].astype(float)
+    latest = float(closes.iloc[-1])
+    sma20 = float(closes.tail(20).mean())
+    momentum_5d = _pct_return(closes, 5)
+    momentum_20d = _pct_return(closes, 20)
+    vs_sma20 = (latest - sma20) / sma20 if sma20 else 0.0
+
+    # Momentum and trend vote together; the raw score stays in [-1, 1].
+    score = (
+        0.5 * _bounded(momentum_5d, 0.05)
+        + 0.3 * _bounded(momentum_20d, 0.12)
+        + 0.2 * _bounded(vs_sma20, 0.05)
+    )
+    if score > 0.12:
+        direction = "UP"
+    elif score < -0.12:
+        direction = "DOWN"
+    else:
+        direction = "FLAT"
+
+    strength = abs(score)
+    if direction == "UP":
+        raw = {"up": 0.5 + 0.35 * strength, "down": 0.5 - 0.35 * strength, "flat": 0.15}
+    elif direction == "DOWN":
+        raw = {"up": 0.5 - 0.35 * strength, "down": 0.5 + 0.35 * strength, "flat": 0.15}
+    else:
+        raw = {"up": 0.25, "down": 0.25, "flat": 0.5}
+
+    total = sum(raw.values())
+    prob_up = round(raw["up"] / total, 4)
+    prob_down = round(raw["down"] / total, 4)
+    prob_flat = round(max(0.0, 1.0 - prob_up - prob_down), 4)
+    probabilities = {"up": prob_up, "down": prob_down, "flat": prob_flat}
+    return {
+        "symbol": symbol,
+        "direction": direction,
+        "probability": max(probabilities.values()),
+        "prob_up": prob_up,
+        "prob_flat": prob_flat,
+        "prob_down": prob_down,
+        "horizon_days": horizon,
+        "confidence": ml.model.Predictor.confidence(prob_up, prob_down, prob_flat),
+        "model_version": "baseline-trend",
+        "baseline": True,
+        "trained_on": None,
+        "baseline_detail": {
+            "momentum_5d": round(momentum_5d, 4),
+            "momentum_20d": round(momentum_20d, 4),
+            "close_vs_sma20": round(vs_sma20, 4),
+        },
+    }
+
+
+def predict_payload(symbol: str, horizon: int | None = None) -> dict:
+    """Return a trained prediction, or the trend baseline if none exists."""
+    symbol = symbol.upper()
+    frame = flow_api._ml_price_frame(symbol)
+    resolved_horizon = horizon if horizon is not None else ml.config.HORIZON_DAYS
+    try:
+        predictor = flow_api._require_predictor()
+    except HTTPException as exc:
+        if exc.status_code == 503:
+            return _baseline_prediction(symbol, frame, resolved_horizon)
+        raise
+
+    vector, _ = ml.features.make_feature_vector(frame)
+    probs = predictor.predict_proba(vector)
+    direction = predictor.predict_direction(vector)
+    low = {k.lower(): v for k, v in probs.items()}
+    return {
+        "symbol": symbol,
+        "direction": direction,
+        "probability": round(max(probs.values()), 4),
+        "prob_up": round(low.get("up", 0.0), 4),
+        "prob_flat": round(low.get("flat", 0.0), 4),
+        "prob_down": round(low.get("down", 0.0), 4),
+        "horizon_days": resolved_horizon,
+        "confidence": predictor.confidence(
+            low.get("up", 0.0), low.get("down", 0.0), low.get("flat", 0.0)
+        ),
+        "model_version": predictor.version,
+        "trained_on": predictor.trained_on,
+    }
+
+
 @router.get("/api/predict/{symbol}")
 def predict_symbol(symbol: str, horizon: int | None = None):
     """Return a trained ML directional prediction for a symbol."""
     symbol = symbol.upper()
     logger.info("ML predict requested for %s", symbol)
     try:
-        frame = flow_api._ml_price_frame(symbol)
-        predictor = flow_api._require_predictor()
-        vector, _ = ml.features.make_feature_vector(frame)
-        probs = predictor.predict_proba(vector)
-        direction = predictor.predict_direction(vector)
-        low = {k.lower(): v for k, v in probs.items()}
-        resolved_horizon = horizon if horizon is not None else ml.config.HORIZON_DAYS
-        return JSONResponse(
-            content={
-                "symbol": symbol,
-                "direction": direction,
-                "probability": round(max(probs.values()), 4),
-                "prob_up": round(low.get("up", 0.0), 4),
-                "prob_flat": round(low.get("flat", 0.0), 4),
-                "prob_down": round(low.get("down", 0.0), 4),
-                "horizon_days": resolved_horizon,
-                "confidence": predictor.confidence(
-                    low.get("up", 0.0), low.get("down", 0.0), low.get("flat", 0.0)
-                ),
-                "model_version": predictor.version,
-                "trained_on": predictor.trained_on,
-            }
-        )
+        return JSONResponse(content=predict_payload(symbol, horizon))
     except HTTPException:
         raise
     except flow.MarketDataError:

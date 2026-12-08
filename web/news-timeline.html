@@ -97,26 +97,120 @@
 
     function $(id) { return document.getElementById(id); }
 
-    const MOCK_NEWS = {
-        AAPL: [
-            { title: 'Apple reports record Q4 earnings, Services revenue hits new high', publishedAt: new Date(Date.now() - 86400000 * 2).toISOString(), sentimentScore: 0.6, sentimentLabel: 'Bullish', source: 'MarketWatch', link: '#' },
-            { title: 'iPhone 17 Pro demand exceeds expectations ahead of holiday quarter', publishedAt: new Date(Date.now() - 86400000 * 5).toISOString(), sentimentScore: 0.4, sentimentLabel: 'Bullish', source: 'Bloomberg', link: '#' },
-            { title: 'Apple Vision Pro expansion plans face supply chain constraints', publishedAt: new Date(Date.now() - 86400000 * 8).toISOString(), sentimentScore: -0.2, sentimentLabel: 'Neutral', source: 'Reuters', link: '#' },
-            { title: 'EU regulators open new investigation into Apple App Store practices', publishedAt: new Date(Date.now() - 86400000 * 12).toISOString(), sentimentScore: -0.5, sentimentLabel: 'Bearish', source: 'Financial Times', link: '#' },
-            { title: 'Apple unveils new AI features across its product lineup at developer conference', publishedAt: new Date(Date.now() - 86400000 * 15).toISOString(), sentimentScore: 0.7, sentimentLabel: 'Bullish', source: 'CNBC', link: '#' },
-        ],
-        MSFT: [
-            { title: 'Microsoft Azure revenue surges 31% as cloud adoption accelerates', publishedAt: new Date(Date.now() - 86400000 * 1).toISOString(), sentimentScore: 0.7, sentimentLabel: 'Bullish', source: 'Bloomberg', link: '#' },
-            { title: 'Copilot AI tools drive enterprise demand, surpassing analyst estimates', publishedAt: new Date(Date.now() - 86400000 * 4).toISOString(), sentimentScore: 0.5, sentimentLabel: 'Bullish', source: 'CNBC', link: '#' },
-            { title: 'Microsoft faces regulatory scrutiny over Activision integration', publishedAt: new Date(Date.now() - 86400000 * 9).toISOString(), sentimentScore: -0.4, sentimentLabel: 'Bearish', source: 'Reuters', link: '#' },
-            { title: 'LinkedIn adds 20M new users, revenue growth beats expectations', publishedAt: new Date(Date.now() - 86400000 * 13).toISOString(), sentimentScore: 0.3, sentimentLabel: 'Bullish', source: 'MarketWatch', link: '#' },
-        ],
-        DEFAULT: [
-            { title: 'Market volatility increases as investors assess economic outlook', publishedAt: new Date(Date.now() - 86400000 * 2).toISOString(), sentimentScore: -0.2, sentimentLabel: 'Neutral', source: 'Reuters', link: '#' },
-            { title: 'Earnings season shows mixed results across the technology sector', publishedAt: new Date(Date.now() - 86400000 * 5).toISOString(), sentimentScore: 0.1, sentimentLabel: 'Neutral', source: 'Bloomberg', link: '#' },
-            { title: 'Analysts raise price targets on strong consumer spending data', publishedAt: new Date(Date.now() - 86400000 * 8).toISOString(), sentimentScore: 0.4, sentimentLabel: 'Bullish', source: 'CNBC', link: '#' },
-        ],
+    // Mirrors the backend's small deterministic lexicon so a missing
+    // sentiment field never turns into a random label in the browser.
+    const SENTIMENT_POSITIVE = {
+        beat: 0.65, beats: 0.65, bullish: 0.60, buy: 0.30, gain: 0.45,
+        gains: 0.45, grow: 0.40, growth: 0.50, jump: 0.50, jumps: 0.50,
+        outperform: 0.55, profit: 0.40, profits: 0.40, rally: 0.55,
+        rallies: 0.55, raise: 0.45, raised: 0.45, raises: 0.45, record: 0.35,
+        soar: 0.60, soars: 0.60, strong: 0.35, surge: 0.60, surges: 0.60,
+        upgrade: 0.60, upgrades: 0.60, win: 0.55, wins: 0.55,
     };
+    const SENTIMENT_NEGATIVE = {
+        bearish: -0.60, collapse: -0.75, collapsed: -0.75, collapses: -0.75,
+        cut: -0.60, cuts: -0.60, downgrade: -0.65, downgrades: -0.65,
+        drop: -0.55, dropped: -0.55, drops: -0.55, erase: -0.70,
+        erased: -0.70, erases: -0.70, fall: -0.50, falls: -0.50, fell: -0.50,
+        investigation: -0.60, investigations: -0.60, lawsuit: -0.65,
+        loss: -0.50, losses: -0.50, miss: -0.60, missed: -0.60,
+        misses: -0.60, plunge: -0.75, plunges: -0.75, plunging: -0.75,
+        probe: -0.60, sell: -0.30, slump: -0.65, slumps: -0.65,
+        weak: -0.40, weakness: -0.40, wipeout: -0.85,
+    };
+    const SENTIMENT_PHRASES = { 'called off': -0.75, 'fell apart': -0.60, 'off the table': -0.60 };
+    const SENTIMENT_NEGATIONS = new Set([
+        'barely', 'cannot', "can't", "didn't", "doesn't", "don't", 'fail',
+        'failed', 'fails', 'hardly', "isn't", 'lack', 'lacked', 'lacking',
+        'lacks', 'never', 'no', 'not', "shouldn't", "wasn't", "weren't",
+        'without', "won't", "wouldn't", "aren't",
+    ]);
+
+    function sentimentLabel(score) {
+        if (score > 0.2) return 'Bullish';
+        if (score < -0.2) return 'Bearish';
+        return 'Neutral';
+    }
+
+    function scoreSentiment(title, summary) {
+        const text = `${title || ''} ${summary || ''}`
+            .toLowerCase().replace(/[‘’]/g, "'");
+        const tokens = text.match(/[a-z]+(?:\x27[a-z]+)?/g) || [];
+        let total = 0;
+        let matches = 0;
+        tokens.forEach((token, index) => {
+            let weight = SENTIMENT_POSITIVE[token];
+            if (weight === undefined) weight = SENTIMENT_NEGATIVE[token];
+            if (weight === undefined) return;
+            const preceding = tokens.slice(Math.max(0, index - 3), index);
+            if (preceding.some(word => SENTIMENT_NEGATIONS.has(word))) weight = -weight;
+            total += weight;
+            matches++;
+        });
+        Object.entries(SENTIMENT_PHRASES).forEach(([phrase, weight]) => {
+            if (text.includes(phrase)) {
+                total += weight;
+                matches++;
+            }
+        });
+        const score = matches ? Math.max(-1, Math.min(1, total / matches)) : 0;
+        return { score: Math.round(score * 10000) / 10000, label: sentimentLabel(score) };
+    }
+
+    function firstText(...values) {
+        for (const value of values) {
+            if (typeof value === 'string' && value.trim()) return value.trim();
+        }
+        return null;
+    }
+
+    function parseNewsDate(value) {
+        if (value === null || value === undefined || value === '') return null;
+        const date = typeof value === 'number' ? new Date(value * 1000) : new Date(value);
+        return Number.isNaN(date.getTime()) ? null : date;
+    }
+
+    function normalizeArticle(item) {
+        if (!item || typeof item !== 'object') return null;
+        const content = item.content && typeof item.content === 'object' ? item.content : {};
+        const title = firstText(item.title, content.title, item.headline, content.headline);
+        if (!title) return null;
+        const provider = content.provider;
+        const source = firstText(
+            item.source,
+            typeof provider === 'string' ? provider : (provider && provider.displayName),
+            content.publisher,
+            item.publisher
+        );
+        const summary = firstText(
+            item.summary, content.summary, content.description, item.description
+        ) || '';
+        const link = firstText(
+            item.link,
+            content.canonicalUrl && content.canonicalUrl.url,
+            content.clickThroughUrl && content.clickThroughUrl.url,
+            content.link,
+            item.url
+        );
+        const rawDate = item.publishedAt
+            || content.pubDate
+            || content.displayTime
+            || item.pubDate
+            || item.published
+            || item.publish_time
+            || item.providerPublishTime;
+        const date = parseNewsDate(rawDate);
+        let score = typeof item.sentimentScore === 'number' ? item.sentimentScore : null;
+        if (score === null) score = scoreSentiment(title, summary).score;
+        const label = firstText(item.sentimentLabel) || sentimentLabel(score);
+        return { title, source, summary, link, date, sentimentScore: score, sentimentLabel: label };
+    }
+
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>\x22\x27]/g, char => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+        }[char]));
+    }
 
     async function loadNews() {
         const ticker = $('news-ticker').value.trim().toUpperCase();
@@ -131,24 +225,20 @@
                 fetch(`${API}/api/news/${ticker}`),
                 fetch(`${API}/api/price-history/${ticker}?days=90`)
             ]);
+            if (!newsRes.ok) throw new Error(`news request failed (${newsRes.status})`);
             const newsData = await newsRes.json();
-            const priceJson = await priceRes.ok ? await priceRes.json() : null;
+            const priceJson = priceRes.ok ? await priceRes.json() : null;
             priceHistory = priceJson && priceJson.data ? priceJson.data : (priceJson || []);
-            newsItems = Array.isArray(newsData) ? newsData : (newsData.articles || []);
+            const rawItems = Array.isArray(newsData)
+                ? newsData
+                : ((newsData && newsData.articles) || []);
+            newsItems = rawItems.map(normalizeArticle).filter(Boolean);
 
-            // Fallback to mock news if API returns empty
             if (!newsItems.length) {
-                newsItems = MOCK_NEWS[ticker] || MOCK_NEWS.DEFAULT.map(n => ({ ...n, publishedAt: new Date(Date.now() - Math.random() * 86400000 * 20).toISOString() }));
-                // Assign sentiment from mock data
-                newsItems.forEach(item => {
-                    if (item.sentimentScore == null) {
-                        const score = Math.random() * 2 - 1;
-                        item.sentimentScore = score;
-                        item.sentimentLabel = score > 0.2 ? 'Bullish' : score < -0.2 ? 'Bearish' : 'Neutral';
-                    }
-                });
-            } else {
-                await Promise.all(newsItems.map(item => fetchSentiment(item)));
+                $('news-loading').style.display = 'none';
+                $('news-content').style.display = 'none';
+                $('news-empty').style.display = '';
+                return;
             }
 
             $('news-loading').style.display = 'none';
@@ -157,22 +247,6 @@
             renderArticles();
         } catch (e) {
             $('news-loading').textContent = 'Error loading news for ' + ticker;
-        }
-    }
-
-    async function fetchSentiment(item) {
-        try {
-            const res = await fetch(`${API}/api/ai/news-sentiment/${item.ticker || $('news-ticker').value.trim().toUpperCase()}`);
-            if (res.ok) {
-                const data = await res.json();
-                item.sentimentScore = data.sentiment_score;
-                item.sentimentLabel = data.label || 'Neutral';
-            }
-        } catch {}
-        if (item.sentimentScore == null) {
-            const score = Math.random() * 2 - 1;
-            item.sentimentScore = score;
-            item.sentimentLabel = score > 0.2 ? 'Bullish' : score < -0.2 ? 'Bearish' : 'Neutral';
         }
     }
 
@@ -221,7 +295,8 @@
             if (!weeks[wk]) weeks[wk] = { bullish: 0, bearish: 0, neutral: 0, idx: i };
         });
         newsItems.forEach(item => {
-            const d = new Date(item.publishedAt || item.pubDate || Date.now());
+            if (!item.date) return;
+            const d = new Date(item.date);
             const wk = new Date(d.setDate(d.getDate() - d.getDay())).toISOString().slice(0, 10);
             if (weeks[wk]) {
                 if (item.sentimentScore > 0.2) weeks[wk].bullish++;
@@ -244,16 +319,28 @@
 
     function renderArticles() {
         const container = $('news-articles');
-        container.innerHTML = newsItems.slice(0, 10).map(item => {
+        const articles = newsItems.filter(item => item.title).slice(0, 10);
+        if (!articles.length) {
+            container.innerHTML = '<div class="empty-state"><h3>No articles to display</h3></div>';
+            return;
+        }
+        container.innerHTML = articles.map(item => {
             const cls = item.sentimentScore > 0.2 ? 'pos' : item.sentimentScore < -0.2 ? 'neg' : 'neu';
-            const date = new Date(item.publishedAt || item.pubDate || Date.now()).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'});
+            const date = item.date
+                ? item.date.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})
+                : '';
+            const meta = [date, item.source].filter(Boolean).join(' · ');
+            const title = escapeHtml(item.title);
+            const titleHtml = item.link
+                ? `<a class="article-title" href="${escapeHtml(item.link)}" target="_blank" rel="noopener noreferrer">${title}</a>`
+                : `<span class="article-title">${title}</span>`;
             return `<div class="news-article">
                 <div class="article-header">
-                    <div class="article-title">${item.title || 'No title'}</div>
-                    <div class="article-sentiment ${cls}">${item.sentimentLabel || 'Neutral'}</div>
+                    ${titleHtml}
+                    <div class="article-sentiment ${cls}">${escapeHtml(item.sentimentLabel)}</div>
                 </div>
-                <div class="article-meta">${date} · ${item.source || 'Source unknown'}</div>
-                ${item.summary ? `<div class="article-summary">${item.summary}</div>` : ''}
+                ${meta ? `<div class="article-meta">${escapeHtml(meta)}</div>` : ''}
+                ${item.summary ? `<div class="article-summary">${escapeHtml(item.summary)}</div>` : ''}
             </div>`;
         }).join('');
     }
