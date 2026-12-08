@@ -219,6 +219,19 @@ class TestIncomeStatementPrompt(unittest.TestCase):
             text = flow.get_ai_quarterly_income_stm_analysis("AAPL")
         self.assertIn("unavailable", text)
 
+    def test_statement_without_known_metrics_does_not_call_the_model(self):
+        statement = {"2024-09-30": {"Unrelated Metric": 1}}
+        with (
+            patch.object(flow, "get_quarterly_income_stmt", return_value=statement),
+            patch.object(
+                flow,
+                "_ensure_chat_backend",
+                side_effect=AssertionError("model must not be called"),
+            ),
+        ):
+            text = flow.get_ai_quarterly_income_stm_analysis("AAPL")
+        self.assertIn("unavailable", text)
+
     def test_rendered_bullets_include_gross_and_operating_margins(self):
         statement = {
             "2024-09-30": {
@@ -264,6 +277,16 @@ class TestFlowCli(unittest.TestCase):
         frame = MagicMock()
         frame.empty = False
         frame.to_dict.return_value = {1: "holder"}
+        ticker = MagicMock()
+        ticker.recommendations = frame
+        self._run(["flow.py", "AAPL", "get_recommendations"], ticker)
+
+    def test_cli_prints_repr_when_a_json_key_is_not_encodable(self):
+        frame = MagicMock()
+        frame.empty = False
+        # json.dumps() rejects non-scalar mapping keys before it consults
+        # default=str, so the CLI must fall back to repr().
+        frame.to_dict.return_value = {object(): "holder"}
         ticker = MagicMock()
         ticker.recommendations = frame
         self._run(["flow.py", "AAPL", "get_recommendations"], ticker)
