@@ -11,10 +11,15 @@ import json
 import re
 import sqlite3
 
-import requests
 from fastapi import HTTPException
 
 import flow
+from lazy_import import LazyModule
+
+# The HTTP client is only needed while classifying transport failures. Idle
+# workers should not pay its import cost (urllib3, charset detection, certifi)
+# just to serve cached JSON or a health check.
+requests = LazyModule("requests")
 
 SYMBOL_PATTERN = re.compile(r"^[A-Z0-9^][A-Z0-9.\-=^]{0,14}$")
 INVALID_SYMBOL_DETAIL = "Ticker symbol is not valid"

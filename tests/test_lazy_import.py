@@ -67,6 +67,24 @@ def test_missing_attribute_raises_attribute_error(monkeypatch):
         _ = proxy.not_a_real_attribute
 
 
+def test_attribute_assignment_imports_and_writes_through(monkeypatch):
+    module = _fake_module("fake_lazy_module", VALUE="original")
+    import_calls: list[str] = []
+
+    def fake_import(name: str):
+        import_calls.append(name)
+        return module
+
+    monkeypatch.setattr(lazy_import.importlib, "import_module", fake_import)
+
+    proxy = lazy_import.LazyModule("fake_lazy_module")
+    proxy.VALUE = "patched"
+
+    assert proxy.VALUE == "patched"
+    assert module.VALUE == "patched"
+    assert import_calls == ["fake_lazy_module"]
+
+
 def test_failed_import_is_retried_on_the_next_access(monkeypatch):
     module = _fake_module("fake_lazy_module", MARKER="available")
     import_calls: list[str] = []

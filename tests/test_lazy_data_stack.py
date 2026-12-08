@@ -53,6 +53,22 @@ def test_importing_flow_api_does_not_load_pandas_or_numpy():
     assert output == "False False"
 
 
+def test_importing_flow_api_does_not_load_http_or_database_clients():
+    output = _run_python(
+        "import sys; import flow_api; "
+        "print('requests' in sys.modules, 'psycopg2' in sys.modules)"
+    )
+    assert output == "False False"
+
+
+def test_importing_flow_does_not_load_http_or_database_clients():
+    output = _run_python(
+        "import sys; import flow; "
+        "print('requests' in sys.modules, 'psycopg2' in sys.modules)"
+    )
+    assert output == "False False"
+
+
 def test_serializing_plain_json_does_not_load_pandas_or_numpy():
     output = _run_python(
         "import sys; import flow_api; "
