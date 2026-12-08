@@ -363,9 +363,10 @@ class TestCryptoPageContracts(unittest.TestCase):
             self.assertIn(f'data-ticker="{ticker}"', html)
 
     def test_crypto_page_loads_charts_via_api(self):
-        """Chart-loading script should call the price-history API."""
+        """Chart loading should use the shared batch helper."""
         html = (WEB_DIR / "crypto.html").read_text(encoding="utf-8")
-        self.assertIn("api/price-history/", html)
+        self.assertIn('<script src="request-queue.js"></script>', html)
+        self.assertIn("fetchPriceHistoryBatch", html)
         self.assertIn("loadCryptoCharts", html)
 
 
@@ -384,9 +385,10 @@ class TestMetalsPageContracts(unittest.TestCase):
             self.assertIn(f'data-ticker="{ticker}"', html)
 
     def test_metals_page_loads_charts_via_api(self):
-        """Chart-loading script should call the price-history API."""
+        """Chart loading should use the shared batch helper."""
         html = (WEB_DIR / "metals.html").read_text(encoding="utf-8")
-        self.assertIn("api/price-history/", html)
+        self.assertIn('<script src="request-queue.js"></script>', html)
+        self.assertIn("fetchPriceHistoryBatch", html)
         self.assertIn("loadMetalsCharts", html)
 
 
@@ -411,9 +413,10 @@ class TestCommoditiesPageContracts(unittest.TestCase):
             self.assertIn(label, html)
 
     def test_commodities_page_loads_charts_via_api(self):
-        """Chart-loading script should call the price-history API."""
+        """Chart loading should use the shared batch helper."""
         html = (WEB_DIR / "commodities.html").read_text(encoding="utf-8")
-        self.assertIn("api/price-history/", html)
+        self.assertIn('<script src="request-queue.js"></script>', html)
+        self.assertIn("fetchPriceHistoryBatch", html)
         self.assertIn("loadCommoditiesCharts", html)
 
 
