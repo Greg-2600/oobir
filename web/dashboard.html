@@ -446,7 +446,25 @@
     // Shared ticker lists (also used to backfill missing company names)
     const MOVERS_TICKERS = ['NVDA','TSLA','AAPL','MSFT','META','AMD','PLTR','COIN','NFLX','AMZN','AVGO','GOOGL','INTC','QCOM','ARM'];
     const ML_TICKERS = ['NVDA','AAPL','TSLA','MSFT','META','AMZN','AMD','PLTR','COIN','NFLX','AVGO','GOOGL'];
-    const EARNINGS_TICKERS = ['AAPL','MSFT','AMZN','GOOGL','META','NVDA','TSLA','AMD','AVGO','NFLX','INTC','QCOM'];
+    const EARNINGS_TICKERS = ['AAPL','MSFT','AMZN','GOOGL','META','NVDA','TSLA','AMD','AVGO','NFLX','INTC','QCOM','ADBE','COST','LULU','ORCL','CRM'];
+
+    // Indices, movers and the SPY VIX proxy all need price history. Request
+    // their union once per refresh: the per-symbol endpoint sits in the heavy
+    // nginx rate-limit zone, while /api/batch/... uses the normal zone.
+    let briefingPricesPromise = null;
+    const BRIEFING_PRICE_TICKERS = Array.from(new Set(
+        ['SPY','QQQ','DIA','IWM'].concat(MOVERS_TICKERS)
+    ));
+    function fetchBriefingPrices() {
+        if (!briefingPricesPromise) {
+            briefingPricesPromise = api(
+                `/api/batch/price-history?symbols=${BRIEFING_PRICE_TICKERS.join(',')}`
+            ).catch(() => null);
+        }
+        return briefingPricesPromise;
+    }
+    const DATA_UNAVAILABLE = '<div style="color:var(--text-muted);font-size:0.7rem;padding:8px">Data unavailable, retrying…</div>';
+
     const FUTURES_DESC = {
         'S&P 500': 'E-mini S&P 500 futures',
         'Nasdaq': 'E-mini Nasdaq-100 futures',
@@ -540,9 +558,13 @@
         const tickers = ['SPY','QQQ','DIA','IWM'];
         const container = $('index-snapshot');
         tickers.forEach((_, i) => { container.children[i].innerHTML = LOADER; });
-        const results = await Promise.all(tickers.map(t => api(`/api/price-history/${t}?days=2`)));
+        const data = await fetchBriefingPrices();
+        if (!data) {
+            container.innerHTML = tickers.map(() => `<div class="snap-card">${DATA_UNAVAILABLE}</div>`).join('');
+            return;
+        }
         container.innerHTML = tickers.map((t, i) => {
-            const d = results[i];
+            const d = data[t];
             const nm = companyName(t);
             if (!d?.data?.length) return `<div class="snap-card"><div class="ticker">${t}</div><div class="name tip-host" ${tipAttrs(t)}>${nm}</div><div class="price">—</div></div>`;
             const rows = d.data;
@@ -612,9 +634,10 @@
         ctx.strokeStyle = color; ctx.lineWidth = 8;
         ctx.beginPath(); ctx.arc(cx, cy, r, Math.PI, Math.PI - (score / 100) * Math.PI); ctx.stroke();
 
-        // Try to get VIX proxy from high-low range of SPY
+        // Try to get VIX proxy from the high-low range of SPY (shared batch)
         try {
-            const d = await api('/api/price-history/SPY?days=5');
+            const data = await fetchBriefingPrices();
+            const d = data && data.SPY;
             if (d?.data?.length) {
                 const rows = d.data.slice(-5);
                 const rets = rows.map((r,i) => i>0 ? Math.abs(Math.log(r.Close/rows[i-1].Close)) : 0);
@@ -630,10 +653,14 @@
         const tickers = MOVERS_TICKERS;
         const body = $('movers-body');
         body.innerHTML = '<div class="loading-wrap" style="height:100%"><div class="loading-dots">LOADING</div></div>';
-        const results = await Promise.all(tickers.map(t => api(`/api/price-history/${t}?days=2`)));
+        const data = await fetchBriefingPrices();
+        if (!data) {
+            body.innerHTML = DATA_UNAVAILABLE;
+            return;
+        }
         const rows = [];
-        tickers.forEach((t, i) => {
-            const d = results[i];
+        tickers.forEach(t => {
+            const d = data[t];
             if (!d?.data?.length) return;
             const prices = d.data;
             const cur = prices[prices.length - 1];
@@ -643,6 +670,10 @@
         });
         rows.sort((a, b) => Math.abs(b.chg) - Math.abs(a.chg));
         const top = rows.slice(0, 9);
+        if (!top.length) {
+            body.innerHTML = DATA_UNAVAILABLE;
+            return;
+        }
         const now = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
         $('movers-time').textContent = `as of ${now}`;
 
@@ -668,15 +699,19 @@
         const tickers = ML_TICKERS;
         const container = $('ml-signals');
         setLoading(container);
-        const results = await Promise.all(tickers.map(t => api(`/api/predict/${t}?horizon=5`)));
+        const data = await api(`/api/batch/predict?symbols=${tickers.join(',')}&horizon=5`);
         let html = '';
         let shown = 0;
-        tickers.forEach((ticker, i) => {
+        let hasBaseline = false;
+        tickers.forEach(ticker => {
             if (shown >= 8) return;
-            const d = results[i];
-            if (!d) return;
+            const d = data && data[ticker];
+            if (!d || d.error) return;
             const dir = d.direction || 'FLAT';
-            const up = d.up_probability || 0.33;
+            const up = typeof d.prob_up === 'number'
+                ? d.prob_up
+                : (typeof d.up_probability === 'number' ? d.up_probability : 0.33);
+            if (d.baseline) hasBaseline = true;
             const cls = dir === 'UP' ? 'var(--green)' : dir === 'DOWN' ? 'var(--red)' : 'var(--yellow)';
             const label = dir === 'UP' ? '↑ UP' : dir === 'DOWN' ? '↓ DOWN' : '→ FLAT';
             html += `
@@ -689,44 +724,56 @@
                 </div>`;
             shown++;
         });
+        if (hasBaseline) {
+            html += '<div style="color:var(--text-muted);font-size:0.62rem;padding-top:4px">Baseline trend estimate (no trained model yet)</div>';
+        }
         container.innerHTML = html || '<div style="color:var(--text-muted);font-size:0.7rem">No signals available</div>';
     }
 
-    // ── 6. Earnings This Week (curated, reliable list) ─────────
-    // Major upcoming earnings — update dates as needed
-    const UPCOMING_EARNINGS = [
-        { ticker: 'AAPL',  date: '2026-10-30', time: 'bef', est: 1.60 },
-        { ticker: 'MSFT',  date: '2026-10-29', time: 'bef', est: 3.10 },
-        { ticker: 'AMZN',  date: '2026-10-31', time: 'aft', est: 1.45 },
-        { ticker: 'GOOGL', date: '2026-10-29', time: 'bef', est: 1.85 },
-        { ticker: 'META',  date: '2026-10-30', time: 'aft', est: 5.25 },
-        { ticker: 'NVDA',  date: '2026-11-05', time: 'aft', est: 0.75 },
-        { ticker: 'TSLA',  date: '2026-10-29', time: 'aft', est: 0.72 },
-        { ticker: 'AMD',   date: '2026-10-29', time: 'aft', est: 0.92 },
-        { ticker: 'AVGO',  date: '2026-10-31', time: 'aft', est: 1.35 },
-        { ticker: 'NFLX',  date: '2026-10-30', time: 'aft', est: 5.10 },
-    ];
-    function loadEarnings() {
-        const today = new Date();
-        const weekEnd = new Date(today); weekEnd.setDate(weekEnd.getDate() + 7);
-        const items = UPCOMING_EARNINGS.filter(e => {
-            const d = new Date(e.date);
-            return d >= today && d <= weekEnd;
-        }).slice(0, 9);
+    // ── 6. Earnings This Week (live yfinance calendar) ─────────
+    // Parse YYYY-MM-DD as a local date: new Date('YYYY-MM-DD') would parse UTC
+    // and can shift the day by one in negative UTC offsets.
+    function localDateFromISO(value) {
+        if (typeof value !== 'string') return null;
+        const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+        if (!match) return null;
+        return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    }
 
-        $('earn-list').innerHTML = items.length ? items.map(e => {
-            const d = new Date(e.date + 'T00:00:00');
-            const day = d.getDate();
-            const mon = d.toLocaleString('en-US',{month:'short'}).toUpperCase();
+    async function loadEarnings() {
+        const today = new Date();
+        const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+        const end = new Date(start); end.setDate(end.getDate() + 7);
+        const data = await api(`/api/batch/calendar?symbols=${EARNINGS_TICKERS.join(',')}`);
+        const items = [];
+        let liveSymbols = 0;
+        if (data) {
+            EARNINGS_TICKERS.forEach(ticker => {
+                const d = data[ticker];
+                if (!d || d.error) return;
+                liveSymbols++;
+                if (!Array.isArray(d['Earnings Date'])) return;
+                const date = localDateFromISO(d['Earnings Date'][0]);
+                if (!date || date < start || date > end) return;
+                const est = typeof d['Earnings Average'] === 'number'
+                    ? d['Earnings Average'] : null;
+                items.push({ ticker, date, est });
+            });
+        }
+        items.sort((a, b) => a.date - b.date);
+        const hasLiveCalendar = Boolean(data) && liveSymbols > 0;
+
+        $('earn-list').innerHTML = items.length ? items.slice(0, 9).map(e => {
+            const day = e.date.getDate();
+            const mon = e.date.toLocaleString('en-US',{month:'short'}).toUpperCase();
             const nm = companyName(e.ticker);
             return `<div class="earn-item">
                 <span class="ticker tip-host" ${tipAttrs(e.ticker, 'Earnings ' + mon + ' ' + day)} onclick="location.href='index.html?symbol=${e.ticker}'">${e.ticker}</span>
                 <span class="company tip-host" ${tipAttrs(e.ticker, 'Earnings ' + mon + ' ' + day)}>${nm}</span>
-                <span class="eps">${(e.est === null || e.est === undefined) ? '' : 'EPS $' + e.est.toFixed(2)}</span>
+                <span class="eps">${e.est === null ? '' : 'EPS $' + e.est.toFixed(2)}</span>
                 <span class="date">${mon} ${day}</span>
-                <span class="earn-badge ${e.time}">${e.time === 'bef' ? 'BMO' : 'AMC'}</span>
             </div>`;
-        }).join('') : '<div style="color:var(--text-muted);font-size:0.68rem;text-align:center;padding:8px">No major earnings this week</div>';
+        }).join('') : `<div style="color:var(--text-muted);font-size:0.68rem;text-align:center;padding:8px">${hasLiveCalendar ? 'No major earnings this week' : 'Data unavailable, retrying'}</div>`;
     }
 
     // ── 7. Macro Events (curated) ─────────────────────────────
@@ -800,6 +847,8 @@
     async function refreshAll() {
         const meta = $('update-time');
         meta.innerHTML = '<span class="refresh-dot"></span>Refreshing...';
+        // Each refresh gets a fresh price-history batch so retries can recover.
+        briefingPricesPromise = null;
         // Set loading state on all dynamic sections before fetching
         const snapEl = $('index-snapshot');
         ['SPY','QQQ','DIA','IWM'].forEach((_, i) => { if (snapEl.children[i]) snapEl.children[i].innerHTML = '<div class="loading-wrap" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center"><div class="loading-dots">LOADING</div></div>'; });

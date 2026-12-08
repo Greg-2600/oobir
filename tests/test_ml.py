@@ -191,12 +191,19 @@ class TestPredictEndpoints(unittest.TestCase):
 
     @patch("flow_api.get_ml_price_history_payload")
     @patch("ml.model.Predictor.load")
-    def test_untrained_model_returns_503(self, mock_load, mock_history):
+    def test_untrained_model_returns_trend_baseline(self, mock_load, mock_history):
         mock_history.return_value = self._history_payload()
         mock_load.side_effect = FileNotFoundError("no model")
 
         resp = self.client.get(f"/api/predict/{self.symbol}")
-        self.assertEqual(resp.status_code, 503)
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertTrue(data["baseline"])
+        self.assertEqual(data["model_version"], "baseline-trend")
+        self.assertIn(data["direction"], {"UP", "DOWN", "FLAT"})
+        self.assertAlmostEqual(
+            data["prob_up"] + data["prob_flat"] + data["prob_down"], 1.0, places=2
+        )
 
     @patch("flow_api.get_ml_price_history_payload")
     def test_insufficient_history_returns_422(self, mock_history):

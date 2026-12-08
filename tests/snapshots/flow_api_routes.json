@@ -382,6 +382,27 @@
     "name": "get_batch_price_history"
   },
   {
+    "path": "/api/batch/price-history",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_batch_price_history_query"
+  },
+  {
+    "path": "/api/batch/calendar",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_batch_calendar_query"
+  },
+  {
+    "path": "/api/batch/predict",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_batch_predict_query"
+  },
+  {
     "path": "/api/export/fundamentals/{symbol}",
     "methods": [
       "GET"

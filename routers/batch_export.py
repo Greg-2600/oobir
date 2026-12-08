@@ -62,6 +62,67 @@ def get_batch_price_history(request: Request, symbols: list[str]):
     return flow_api._batch_price_history_response(symbols)
 
 
+@limiter.limit("10/minute")
+@router.get("/api/batch/price-history")
+def get_batch_price_history_query(request: Request, symbols: str = Query(...)):
+    """
+    Get price history for multiple tickers through the read-only web proxy.
+
+    Query parameter: comma-separated ticker symbols, e.g.
+    ``?symbols=AAPL,MSFT,SPY``. This mirrors the POST route for browser
+    callers and keeps a briefing refresh in one normal-zone request instead of
+    a burst of per-symbol calls against the heavy rate-limit zone.
+    """
+    requested = [symbol for symbol in symbols.split(",") if symbol.strip()]
+    return flow_api._batch_price_history_response(requested)
+
+
+@limiter.limit("10/minute")
+@router.get("/api/batch/calendar")
+def get_batch_calendar_query(request: Request, symbols: str = Query(...)):
+    """
+    Get earnings calendars for multiple tickers through the web proxy.
+
+    Returns a dict keyed by symbol. One symbol's provider failure is isolated
+    to that symbol's entry.
+    """
+    requested = [symbol for symbol in symbols.split(",") if symbol.strip()]
+    return flow_api._batch_calendar_response(requested)
+
+
+@limiter.limit("10/minute")
+@router.get("/api/batch/predict")
+def get_batch_predict_query(
+    request: Request, symbols: str = Query(...), horizon: int | None = None
+):
+    """
+    Get directional predictions for multiple tickers through the web proxy.
+
+    Returns a dict keyed by symbol. When no trained model artifact exists each
+    entry falls back to the transparent trend baseline, and one symbol's
+    failure does not fail the whole batch.
+    """
+    # Imported lazily: routers.ml imports flow_api, which registers this router,
+    # so a module-level import would create a circular dependency.
+    from routers.ml import predict_payload
+
+    requested = flow_api._normalize_batch_symbols(
+        [symbol for symbol in symbols.split(",") if symbol.strip()]
+    )
+    results = {}
+    for symbol in requested:
+        try:
+            results[symbol] = predict_payload(symbol, horizon)
+        except HTTPException as exc:
+            detail = exc.detail if isinstance(exc.detail, str) else "Unavailable"
+            results[symbol] = {"error": detail, "detail": detail}
+        except Exception as exc:  # pylint: disable=broad-except
+            logger.error("Batch predict failed for %s: %s", symbol, exc)
+            message = api_errors.client_message(exc)
+            results[symbol] = {"error": message, "detail": message}
+    return JSONResponse(content=results)
+
+
 @limiter.limit("30/minute")
 @router.get("/api/export/fundamentals/{symbol}")
 def export_fundamentals(request: Request, symbol: str, format: str = "csv"):
