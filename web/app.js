@@ -1,13 +1,8 @@
 /*jslint browser, devel, for, single, long */
 
 // Configuration
-// Prefer explicit value from config.js (window.OOBIR_API_BASE), otherwise
-// derive from current host and default API port (2010).
-const API_BASE_URL = (typeof window !== 'undefined' && window.OOBIR_API_BASE)
-    ? window.OOBIR_API_BASE
-    : (window.location.hostname === 'localhost'
-        ? 'http://localhost:2010'
-        : 'http://' + window.location.hostname + ':2010');
+// config.js resolves the shared API base, including query/meta overrides.
+const API_BASE_URL = window.OOBIR_API_BASE || window.location.origin;
 
 const RECENT_TICKERS_KEY = 'oobir_recent_tickers';
 const LAST_VIEW_SNAPSHOTS_KEY = 'oobir_last_view_snapshots';

@@ -22,12 +22,12 @@ class TestObservabilityGuidance(unittest.TestCase):
         for snippet in (
             "scrape_configs:",
             "metrics_path: /metrics",
-            'targets: ["app:2010"]',
+            'targets: ["app:2009"]',
             'X-API-Key: "<api-key-from-secret-store>"',
             "sum by (status_class) (rate(oobir_http_requests_total[5m]))",
             "OobirHigh5xxRate",
             "OobirSlowRequests",
-            "curl -fsS http://app:2010/health/deps",
+            "curl -fsS http://app:2009/health/deps",
             "X-Correlation-ID",
         ):
             with self.subTest(snippet=snippet):

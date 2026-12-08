@@ -129,8 +129,9 @@
         </div>
     </div>
 
+    <script src="config.js"></script>
     <script>
-    const API = window.location.origin;
+    const API = window.OOBIR_API_BASE || window.location.origin;
     const $ = id => document.getElementById(id);
 
     // Curated macro economic events with historical release schedule

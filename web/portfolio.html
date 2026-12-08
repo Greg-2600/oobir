@@ -192,8 +192,9 @@
 
     <div id="toast-container" class="toast-container"></div>
 
+    <script src="config.js"></script>
     <script>
-    const API = window.location.origin;
+    const API = window.OOBIR_API_BASE || window.location.origin;
     const STORAGE_KEY = 'oobir_portfolio';
     const ALLOCATION_COLORS = ['#1a73e8','#10b981','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#ec4899','#84cc16','#f97316','#6366f1'];
 

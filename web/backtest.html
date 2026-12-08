@@ -606,8 +606,9 @@
         </div>
     </div>
 
+    <script src="config.js"></script>
     <script>
-    const API = window.location.origin;
+    const API = window.OOBIR_API_BASE || window.location.origin;
     let conditions = [];
     let btData = null;
     let activeIndicator = 'price';

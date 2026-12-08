@@ -1,4 +1,4 @@
-const API = window.location.origin;
+const API = window.OOBIR_API_BASE || window.location.origin;
 console.log('=== SECTORS.JS LOADED ===');
 console.log('API:', API);
 

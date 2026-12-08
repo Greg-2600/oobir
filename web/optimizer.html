@@ -306,8 +306,9 @@
         </div>
     </div>
 
+<script src="config.js"></script>
 <script>
-const API = window.location.origin;
+const API = window.OOBIR_API_BASE || window.location.origin;
 const state = {};
 
 function $ (id) { return document.getElementById(id); }

@@ -184,9 +184,10 @@
     <div class="loading">Enter a ticker and click Analyze to load volatility data</div>
   </div>
 
+  <script src="config.js"></script>
   <script>
     const $ = id => document.getElementById(id);
-    const API_BASE = window.location.origin;
+    const API_BASE = window.OOBIR_API_BASE || window.location.origin;
 
     function stddev(arr) {
       if (arr.length < 2) return 0;

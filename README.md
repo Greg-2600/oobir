@@ -146,13 +146,13 @@ development fallbacks.
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 
-# 2. Start API server
+# 2. Start API server (direct runs default to 127.0.0.1:8000)
 python flow_api.py
-# API runs on http://localhost:2010
+# API runs on http://localhost:8000
 
 # 3. Serve Web UI (separate terminal)
 cd web && python -m http.server 2009
-# Web UI on http://localhost:2009
+# Open http://localhost:2009/?api_base=http://localhost:8000
 ```
 
 **That's it!** Search for any stock ticker (e.g., AAPL, MSFT, TSLA) in the Web UI to see real-time analysis.
@@ -820,13 +820,14 @@ docker compose up -d
 **Locally:**
 
 ```bash
-# Terminal 1: Start API server
+# Terminal 1: Start API server (direct runs default to 127.0.0.1:8000)
 python flow_api.py
-# Runs on http://localhost:2010
+# Runs on http://localhost:8000
 
 # Terminal 2: Serve web UI
 cd web && python -m http.server 2009
-# Open http://localhost:2009 in browser
+# Open http://localhost:2009/?api_base=http://localhost:8000 in browser
+# The static server does not proxy /api/, so pass the API base explicitly.
 ```
 
 **Remote Deployment:**
@@ -904,11 +905,19 @@ web/
 ### Customizing the Web UI
 
 **Change API Base URL:**
-Edit `web/config.js`:
+`web/config.js` resolves the API base for every page. By default it uses the
+page origin, which works because Nginx proxies `/api/`. To override it without
+editing files, open the page with an `api_base` query parameter:
 
-```javascript
-const API_BASE_URL = 'http://192.168.1.248:2010'; // Change to your API server
+```text
+http://192.168.1.248:2009/?api_base=http://192.168.1.248:8180
 ```
+
+The same value can be supplied through
+`<meta name="oobir-api-base" content="http://...">` or by setting
+`window.OOBIR_API_BASE` before `config.js` loads. Only absolute `http://` or
+`https://` values are accepted, and the UI origin must be allowed by
+`OOBIR_CORS_ORIGINS` for cross-origin calls.
 
 **Styling:**
 Edit `web/styles.css` to customize colors, fonts, layout, etc.
@@ -993,8 +1002,8 @@ rules and the deprecation process before building a client against these routes.
 
 ```bash
 python flow_api.py
-# API: http://localhost:2010
-# Docs: http://localhost:2010/docs
+# API: http://localhost:8000 (direct-run default)
+# Docs: http://localhost:8000/docs
 ```
 
 **With Docker:**

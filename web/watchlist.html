@@ -243,8 +243,9 @@
 
     <div id="toast-container" class="toast-container"></div>
 
+    <script src="config.js"></script>
     <script>
-    const API = window.location.origin;
+    const API = window.OOBIR_API_BASE || window.location.origin;
     const STORAGE_KEY = 'oobir_watchlist';
     const ALERT_CHECK_INTERVAL = 5 * 60 * 1000;
 

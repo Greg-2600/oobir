@@ -277,8 +277,9 @@
         <div id="opt-loading" class="loading-state">Enter a ticker and click "Load Options"</div>
     </div>
 
+    <script src="config.js"></script>
     <script>
-    const API = window.location.origin;
+    const API = window.OOBIR_API_BASE || window.location.origin;
     let optionChain = [];
     let currentStockPrice = 0;
     let currentTicker = '';

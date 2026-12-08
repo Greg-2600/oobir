@@ -117,8 +117,9 @@
         </div>
     </div>
 
+    <script src="config.js"></script>
     <script>
-    const API = window.location.origin;
+    const API = window.OOBIR_API_BASE || window.location.origin;
 
     // Known macro events for 2024-2026 (FOMC meetings, CPI, NFP)
     const FOMC_EVENTS = [

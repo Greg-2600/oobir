@@ -15,13 +15,39 @@ and data paths, and the `daily-sync` container. Every value below comes from
 | `postgres` | `oobir_postgres` | none | `5432` | TimescaleDB/PostgreSQL |
 | `daily-sync` | `oobir_daily_sync` | none | none | Weekday data sync scheduler |
 
-The API container listens on `2009` because the `Dockerfile` runs Uvicorn with
-`--port 2009` and exposes that port. Compose publishes it on host port `2010`.
-The web container serves the UI on host port `2009`; its Nginx configuration
-proxies `/api/`, `/docs`, `/openapi.json`, and `/redoc` to the API through the
-Compose service name at `app:2009`. That name is defined by the `app` service in
-`docker-compose.yml`, so the proxy does not depend on a hard-coded container
-address.
+The API container always listens on `2009` because the `Dockerfile` runs Uvicorn
+with `--port 2009` and exposes that port. The committed Compose file publishes
+it on host port `2010`; other deployments may map a different host port, such as
+`8180`, to container port `2009`. The web container serves the UI on host port
+`2009`; its Nginx configuration proxies `/api/`, `/docs`, `/openapi.json`, and
+`/redoc` to the API through the Compose service name at `app:2009`. That name is
+defined by the `app` service in `docker-compose.yml`, so the proxy does not
+depend on a hard-coded container address.
+
+### Web UI API base
+
+The browser UI does not use a fixed API port. `web/config.js` resolves one
+shared base URL and sets both `window.OOBIR_API_BASE` and
+`window.CONFIG.API_BASE_URL`. Resolution order:
+
+1. `window.OOBIR_API_BASE` if it is set before `config.js` loads.
+2. The `api_base` query parameter, for example
+   `?api_base=http://192.168.1.50:8180`. Only absolute `http://` or `https://`
+   URLs are accepted.
+3. `<meta name="oobir-api-base" content="http://...">` on the page, with the
+   same URL validation.
+4. The page origin, which works because Nginx proxies `/api/` on the web
+   container.
+
+Trailing slashes are removed. For `file:` URLs the resolver uses an empty base
+so requests stay relative.
+
+Serve the UI through the web container and leave the override unset by default.
+If the UI is not served through that Nginx container, for example on a LAN host
+where the API is published on port `8180` rather than Compose's default `2010`,
+open the page with `?api_base=http://<lan-host>:8180`, where `8180` is the host
+port mapped to the API container's port `2009`. Cross-origin browser calls also
+require the UI origin to be listed in `OOBIR_CORS_ORIGINS`.
 
 The web container also receives `OOBIR_API_KEYS` and adds `X-API-Key` to proxied
 API requests. Only `GET` and `HEAD` requests receive the key. Every other method
@@ -48,8 +74,10 @@ instead of fixed addresses.
 
 When running the API directly instead of through Compose, `python flow_api.py`
 uses `HOST` and `PORT` from the environment. The code defaults are
-`127.0.0.1:8000`. The Docker command does not use these variables; it always
-starts Uvicorn on `0.0.0.0:2009`.
+`127.0.0.1:8000`, which applies only to that direct run, not to the UI or the
+Docker stack. The Docker command does not use these variables; it always starts
+Uvicorn on `0.0.0.0:2009`, and `web/config.js` resolves the browser's API base as
+described above.
 
 ## Environment variables
 
@@ -293,7 +321,7 @@ scrape_configs:
     metrics_path: /metrics
     scrape_interval: 15s
     static_configs:
-      - targets: ["app:2010"]
+      - targets: ["app:2009"]
     headers:
       X-API-Key: "<api-key-from-secret-store>"
 ```
@@ -340,7 +368,7 @@ groups:
 
 Dependency state is not exported as a metric, so pair these alerts with a
 synthetic check that calls the unauthenticated `GET /health/deps` endpoint, for
-example `curl -fsS http://app:2010/health/deps` from a scheduled probe. It
+example `curl -fsS http://app:2009/health/deps` from a scheduled probe. It
 returns HTTP 503 when Ollama, the cache, or a configured database is degraded.
 When investigating an alert, use the `X-Correlation-ID` response header: the
 app logs the same value with each `request_started` event so a client report
