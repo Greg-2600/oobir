@@ -87,15 +87,15 @@ class TestParsing(unittest.TestCase):
 class TestFetch(unittest.TestCase):
     def test_fetch_uses_wikitext_endpoint_and_user_agent(self):
         response = MagicMock()
-        response.__enter__.return_value.read.return_value = WIKITEXT.encode("utf-8")
-        with patch.object(
-            universe.urllib.request, "urlopen", return_value=response
-        ) as urlopen:
+        response.text = WIKITEXT
+        with patch.object(universe.requests, "get", return_value=response) as get:
             self.assertEqual(universe.fetch_wikipedia(timeout=3), WIKITEXT)
-        request = urlopen.call_args.args[0]
-        self.assertEqual(request.full_url, universe.WIKIPEDIA_URL)
-        self.assertTrue(request.headers["User-agent"])
-        self.assertEqual(urlopen.call_args.kwargs["timeout"], 3)
+        get.assert_called_once_with(
+            universe.WIKIPEDIA_URL,
+            headers={"User-Agent": universe.USER_AGENT},
+            timeout=3,
+        )
+        response.raise_for_status.assert_called_once_with()
 
 
 class TestFallback(unittest.TestCase):

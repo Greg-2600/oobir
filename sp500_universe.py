@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import os
 import re
-import urllib.request
+
+import requests
 
 WIKIPEDIA_URL = (
     "https://en.wikipedia.org/w/index.php?title=List_of_S%26P_500_companies&action=raw"
@@ -50,9 +51,11 @@ def load_fallback() -> list[str]:
 
 def fetch_wikipedia(timeout: float = 10) -> str:
     """Fetch the raw wikitext of the S&P 500 constituents page."""
-    request = urllib.request.Request(WIKIPEDIA_URL, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        return response.read().decode("utf-8")
+    response = requests.get(
+        WIKIPEDIA_URL, headers={"User-Agent": USER_AGENT}, timeout=timeout
+    )
+    response.raise_for_status()
+    return response.text
 
 
 def _first_cell(row: str) -> str | None:
