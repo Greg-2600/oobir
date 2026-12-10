@@ -83,6 +83,21 @@ class TestParsing(unittest.TestCase):
         )
         self.assertEqual(universe._symbol_from_cell("not a symbol!"), "")
 
+    def test_symbol_from_comment_only_or_empty_cell(self):
+        self.assertEqual(universe._symbol_from_cell("<!-- removed -->"), "")
+        self.assertEqual(universe._symbol_from_cell("   "), "")
+
+    def test_first_cell_skips_attributes_and_empty_lines(self):
+        row = ' style="text-align:center"\n|\n|| {{NyseSymbol|MMM}}\n|| 3M'
+        self.assertEqual(universe._first_cell(row), "{{NyseSymbol|MMM}}")
+
+    def test_first_cell_returns_none_when_no_cell_lines(self):
+        self.assertIsNone(universe._first_cell(' style="text-align:center"\n|'))
+
+    def test_unterminated_table_returns_nothing(self):
+        wikitext = '{| id="constituents"\n|-\n|| {{NyseSymbol|MMM}}'
+        self.assertEqual(universe.parse_constituents(wikitext), [])
+
 
 class TestFetch(unittest.TestCase):
     def test_fetch_uses_wikitext_endpoint_and_user_agent(self):
