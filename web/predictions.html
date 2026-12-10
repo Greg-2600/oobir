@@ -3,7 +3,7 @@
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>AI Predictions - OOBIR</title>
+        <title>AI Predictions — OOBIR</title>
         <link rel="stylesheet" href="styles.css">
         <link rel="icon" href="favicon.svg" type="image/svg+xml">
         <style>
@@ -68,7 +68,7 @@
                 font-size: 15px;
                 font-weight: 700;
                 cursor: pointer;
-                background: linear-gradient(135deg, #1a73e8, #0f4fb3);
+                background: linear-gradient(135deg, #1557b0, #0f4fb3);
                 color: #fff;
                 box-shadow: 0 8px 22px rgba(26,115,232,.28);
                 transition: transform .15s ease, box-shadow .15s ease;
@@ -179,12 +179,12 @@
             }
             .feat-row:last-child { border-bottom: 0; }
             .feat-name { flex: 1; font-weight: 700; color: #374151; }
-            .feat-rank { color: #94a3b8; font-size: 0.8rem; width: 22px; }
+            .feat-rank { color: #4b5563; font-size: 0.8rem; width: 22px; }
             .feat-bar { width: 120px; height: 8px; background: #f1f5f9; border-radius: 999px; overflow: hidden; }
             .feat-bar > div { height: 100%; background: linear-gradient(90deg, #8b5cf6, #6366f1); }
 
             .ml-empty {
-                color: #94a3b8;
+                color: #4b5563;
                 text-align: center;
                 padding: 40px 16px;
                 font-size: 0.95rem;
@@ -198,7 +198,7 @@
                 font-size: 0.9rem;
                 margin-top: 10px;
             }
-            .ml-footer-hint { font-size: 0.75rem; color: #94a3b8; margin-top: 10px; border-top: 1px dashed #e5e7eb; padding-top: 10px; }
+            .ml-footer-hint { font-size: 0.75rem; color: #4b5563; margin-top: 10px; border-top: 1px dashed #e5e7eb; padding-top: 10px; }
 
             .ml-loading { color: #64748b; font-size: 0.9rem; display: flex; align-items: center; gap: 8px; }
             .ml-spinner {
@@ -276,8 +276,8 @@
                 font-weight: 700; cursor: pointer;
             }
             .lab-btn:hover { background: #e0e7ff; }
-            .lab-hint { font-size: .76rem; color: #94a3b8; margin-left: auto; }
-            .lab-model-desc { font-size: .74rem; color: #94a3b8; margin-top: 5px; }
+            .lab-hint { font-size: .76rem; color: #4b5563; margin-left: auto; }
+            .lab-model-desc { font-size: .74rem; color: #4b5563; margin-top: 5px; }
 
             .badge-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
             .badge {
@@ -298,38 +298,13 @@
                         <a class="app-brand" href="search.html">OOBIR</a>
                         <span class="app-page-label">AI Predictions</span>
                     </div>
-                    <nav class="app-nav" aria-label="Primary navigation">
-                        <a href="search.html">Search</a>
-                        <a href="index.html">Stock Screen</a>
-                        <a href="screener.html">Fundamentals</a>
-                        <a href="markets.html">Markets</a>
-                        <a href="sectors.html">Sectors</a>
-                        <a href="stocks.html">AI Picks</a>
-                        <a href="predictions.html" class="active">AI Predictions</a>
-                        <a href="money-flow.html">Money Flow</a>
-                        <a href="dividends.html">Dividends</a>
-                        <a href="crypto.html">Crypto</a>
-                        <a href="metals.html">Metals</a>
-                        <a href="portfolio.html">Portfolio</a>
-                        <a href="watchlist.html">Watchlist</a>
-                        <a href="options.html">Options</a>
-                        <a href="backtest.html">Backtest</a>
-                          <a href="correlations.html">Correlations</a>
-                        <a href="compare-sectors.html">Compare</a>
-                        <a href="news-timeline.html">News</a>
-                        <a href="calendar.html">Calendar</a>
-                        <a href="commodities.html">Commodities</a>
-                        <a href="optimizer.html">Optimizer</a>
-                        <a href="correlation-matrix.html">Corr Matrix</a>
-                        <a href="volatility.html">Volatility</a>
-                        <a href="dashboard.html">Briefing</a>
-                    </nav>
+                    <nav class="app-nav" data-nav aria-label="Primary navigation"></nav>
                     <button id="theme-toggle" class="theme-toggle" aria-label="Toggle dark mode">🌙</button>
                 </div>
             </header>
 
             <div style="margin-top: 20px;">
-                <h1 class="ml-title">🔮 AI Predictions Lab</h1>
+                <h1 class="page-title ml-title">🔮 AI Predictions Lab</h1>
                 <p class="ml-subtitle">
                     Enter a ticker and experiment with the machine-learning model. Move the horizon slider to see how the
                     forecast changes, then inspect per-ticker backtest metrics, top feature drivers, and how the model's call
@@ -345,7 +320,7 @@
 
             <div class="ml-searchbar">
                 <input type="text" id="ml-ticker-input" class="ml-search-input"
-                       placeholder="Enter ticker e.g. AAPL" autocomplete="off" spellcheck="false">
+                       placeholder="Enter ticker e.g. AAPL" autocomplete="off" spellcheck="false" aria-label="Ticker">
                 <button id="ml-run-btn" class="ml-btn">🔍 Run ML</button>
             </div>
 
@@ -357,25 +332,25 @@
                 <div class="lab-body">
                     <div class="lab-grid">
                         <div class="lab-field">
-                            <label>Model family <span class="lab-value" id="lab-model-val">Hist GBM</span></label>
+                            <label for="lab-model">Model family <span class="lab-value" id="lab-model-val">Hist GBM</span></label>
                             <select id="lab-model"></select>
                             <div class="lab-model-desc" id="lab-model-desc"></div>
                         </div>
                         <div class="lab-field">
-                            <label>Forecast horizon <span class="lab-value" id="lab-horizon-val">5d</span></label>
+                            <label for="lab-horizon">Forecast horizon <span class="lab-value" id="lab-horizon-val">5d</span></label>
                             <input type="range" id="lab-horizon" class="ml-slider" min="1" max="30" value="5">
                         </div>
                         <div class="lab-field">
-                            <label>Flat band (margin) <span class="lab-value" id="lab-margin-val">0.0%</span></label>
+                            <label for="lab-margin">Flat band (margin) <span class="lab-value" id="lab-margin-val">0.0%</span></label>
                             <input type="range" id="lab-margin" class="ml-slider" min="0" max="50" value="0">
                             <div class="lab-model-desc">Returns within ±band become FLAT.</div>
                         </div>
                         <div class="lab-field">
-                            <label>Backtest folds <span class="lab-value" id="lab-folds-val">3</span></label>
+                            <label for="lab-folds">Backtest folds <span class="lab-value" id="lab-folds-val">3</span></label>
                             <input type="range" id="lab-folds" class="ml-slider" min="2" max="10" value="3">
                         </div>
                         <div class="lab-field">
-                            <label>Train window cap <span class="lab-value" id="lab-train-val">200</span></label>
+                            <label for="lab-max-train">Train window cap <span class="lab-value" id="lab-train-val">200</span></label>
                             <input type="range" id="lab-max-train" class="ml-slider" min="60" max="1000" step="20" value="200">
                             <div class="lab-model-desc">Smaller = faster backtest, shorter memory.</div>
                         </div>
@@ -437,7 +412,7 @@
                     <div class="ml-card-body">
                         <div class="badge-row" id="ml-run-badges"></div>
                         <div class="ml-chart-wrap" style="margin-top:12px;">
-                            <canvas id="ml-chart" class="ml-chart"></canvas>
+                            <canvas id="ml-chart" class="ml-chart" role="img" aria-label="Model forecast chart"></canvas>
                             <div id="ml-chart-empty" class="ml-empty">Price chart + projection appears here</div>
                         </div>
                     </div>
@@ -481,7 +456,7 @@
                     <div class="ml-card-body">
                         <div id="ml-ensemble-summary" style="margin-bottom:14px;"></div>
                         <div id="ml-ensemble-chart-wrap" style="height:200px;position:relative;margin-bottom:14px;">
-                            <canvas id="ml-ensemble-canvas"></canvas>
+                            <canvas id="ml-ensemble-canvas" role="img" aria-label="Ensemble forecast chart"></canvas>
                         </div>
                         <div id="ml-ensemble-models" style="display:flex;flex-direction:column;gap:8px;"></div>
                     </div>
@@ -517,5 +492,6 @@
             applyTheme(getPreferredTheme());
         })();
         </script>
-    </body>
+        <script src="nav.js"></script>
+</body>
 </html>

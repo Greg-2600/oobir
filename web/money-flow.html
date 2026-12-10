@@ -3,7 +3,7 @@
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Money Flow - OOBIR</title>
+        <title>Money Flow — OOBIR</title>
         <link rel="stylesheet" href="styles.css">
         <link rel="icon" href="favicon.svg" type="image/svg+xml">
         <style>
@@ -93,18 +93,18 @@
         }
 
         .metric-value.positive {
-            color: #10b981;
+            color: #047857;
         }
 
         .metric-value.negative {
-            color: #ef4444;
+            color: #b91c1c;
         }
 
         .money-flow-badge {
             display: inline-flex;
             align-items: center;
             gap: 4px;
-            background: #10b981;
+            background: #047857;
             color: white;
             padding: 4px 8px;
             border-radius: 4px;
@@ -113,7 +113,7 @@
         }
 
         .money-flow-badge.out {
-            background: #ef4444;
+            background: #b91c1c;
         }
 
         .rank-badge {
@@ -172,7 +172,7 @@
             align-items: center;
             justify-content: center;
             height: 100px;
-            color: #9ca3af;
+            color: #4b5563;
             font-size: 0.85em;
         }
 
@@ -259,7 +259,7 @@
 
         .direction-tab.active.out {
             background: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%);
-            border-color: #ef4444;
+            border-color: #b91c1c;
             color: #991b1b;
         }
 
@@ -284,38 +284,13 @@
                         <a class="app-brand" href="search.html">OOBIR</a>
                         <span class="app-page-label">Money Flow</span>
                     </div>
-                    <nav class="app-nav" aria-label="Primary navigation">
-                        <a href="search.html">Search</a>
-                        <a href="index.html">Stock Screen</a>
-                        <a href="screener.html">Fundamentals</a>
-                        <a href="markets.html">Markets</a>
-                        <a href="sectors.html">Sectors</a>
-                        <a href="stocks.html">AI Picks</a>
-                        <a href="predictions.html">AI Predictions</a>
-                        <a href="money-flow.html" class="active">Money Flow</a>
-                        <a href="dividends.html">Dividends</a>
-                        <a href="crypto.html">Crypto</a>
-                        <a href="metals.html">Metals</a>
-                        <a href="portfolio.html">Portfolio</a>
-                        <a href="watchlist.html">Watchlist</a>
-                        <a href="options.html">Options</a>
-                        <a href="backtest.html">Backtest</a>
-                          <a href="correlations.html">Correlations</a>
-                        <a href="compare-sectors.html">Compare</a>
-                        <a href="news-timeline.html">News</a>
-                        <a href="calendar.html">Calendar</a>
-                        <a href="commodities.html">Commodities</a>
-                        <a href="optimizer.html">Optimizer</a>
-                        <a href="correlation-matrix.html">Corr Matrix</a>
-                        <a href="volatility.html">Volatility</a>
-                        <a href="dashboard.html">Briefing</a>
-                    </nav>
+                    <nav class="app-nav" data-nav aria-label="Primary navigation"></nav>
                     <button id="theme-toggle" class="theme-toggle" aria-label="Toggle dark mode">🌙</button>
                 </div>
             </header>
 
             <div style="margin-top: 16px; margin-bottom: 12px;">
-                <h1>📈 Money Flow</h1>
+                <h1 class="page-title">📈 Money Flow</h1>
             </div>
 
             <div class="controls-bar">
@@ -507,7 +482,7 @@
             } catch (error) {
                 console.error('Error loading money flow data:', error);
                 container.innerHTML = `
-                    <div class="loading-state" style="color: #ef4444;">
+                    <div class="loading-state" style="color: #b91c1c;">
                         <p>❌ Failed to load money flow data</p>
                         <p style="font-size: 0.9em; color: #6b7280; margin-top: 10px;">${error.message}</p>
                     </div>
@@ -538,5 +513,6 @@
             applyTheme(getPreferredTheme());
         })();
         </script>
-    </body>
+        <script src="nav.js"></script>
+</body>
 </html>

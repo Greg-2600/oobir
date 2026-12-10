@@ -1,4 +1,4 @@
-const API = window.location.origin;
+const API = window.OOBIR_API_BASE || window.location.origin;
 console.log('=== SECTORS.JS LOADED ===');
 console.log('API:', API);
 
@@ -6,7 +6,7 @@ const SECTORS = [
     { ticker: 'XLF',  name: 'Financials',      color: '#3b82f6', description: 'Banks, insurance, asset management', longName: 'Financial Select Sector SPDR Fund' },
     { ticker: 'XLK',  name: 'Technology',       color: '#8b5cf6', description: 'Software, hardware, semiconductors', longName: 'Technology Select Sector SPDR Fund' },
     { ticker: 'XLE',  name: 'Energy',           color: '#f59e0b', description: 'Oil, gas, renewables', longName: 'Energy Select Sector SPDR Fund' },
-    { ticker: 'XLV',  name: 'Healthcare',       color: '#10b981', description: 'Pharma, biotech, medical devices', longName: 'Health Care Select Sector SPDR Fund' },
+    { ticker: 'XLV',  name: 'Healthcare',       color: '#047857', description: 'Pharma, biotech, medical devices', longName: 'Health Care Select Sector SPDR Fund' },
     { ticker: 'XLY',  name: 'Consumer Disc.',   color: '#ec4899', description: 'Retail, autos, hospitality', longName: 'Consumer Discretionary Select Sector SPDR Fund' },
     { ticker: 'XLP',  name: 'Consumer Staples', color: '#14b8a6', description: 'Food, household, staples', longName: 'Consumer Staples Select Sector SPDR Fund' },
     { ticker: 'XLI',  name: 'Industrials',      color: '#f97316', description: 'Aerospace, defense, construction', longName: 'Industrial Select Sector SPDR Fund' },
@@ -173,7 +173,7 @@ function renderRotationRankings() {
             const min = Math.min(...bars.map(b => b.Low));
             const max = Math.max(...bars.map(b => b.High));
             const range = max - min || 1;
-            const color = e.change1m > 0 ? '#10b981' : e.change1m < 0 ? '#ef4444' : '#6b7280';
+            const color = e.change1m > 0 ? '#047857' : e.change1m < 0 ? '#b91c1c' : '#6b7280';
             barsHtml = bars.map(b => {
                 const h = Math.max(3, ((b.Close - min) / range) * 40);
                 return `<div style="flex:1; height:${h}px; background:${color}; opacity:0.7; border-radius:1px 1px 0 0;"></div>`;
@@ -189,9 +189,9 @@ function renderRotationRankings() {
                     ${barsHtml ? `<div style="display:flex; gap:1px; height:44px; margin-top:6px;">${barsHtml}</div>` : ''}
                 </div>
                 <div class="rotation-metrics">
-                    <div class="rotation-metric"><span class="rotation-metric-label">1W</span><span style="color:${e.change1w !== null && e.change1w >= 0 ? '#10b981' : '#ef4444'}">${e.change1w !== null ? sign1w + e.change1w.toFixed(1) + '%' : '—'}</span></div>
-                    <div class="rotation-metric"><span class="rotation-metric-label">1M</span><span style="color:${e.change1m >= 0 ? '#10b981' : '#ef4444'}; font-weight:700;">${sign1m}${e.change1m.toFixed(1)}%</span></div>
-                    <div class="rotation-metric"><span class="rotation-metric-label">3M</span><span style="color:${e.change3m !== null && e.change3m >= 0 ? '#10b981' : '#ef4444'}">${e.change3m !== null ? sign3m + e.change3m.toFixed(1) + '%' : '—'}</span></div>
+                    <div class="rotation-metric"><span class="rotation-metric-label">1W</span><span style="color:${e.change1w !== null && e.change1w >= 0 ? '#047857' : '#b91c1c'}">${e.change1w !== null ? sign1w + e.change1w.toFixed(1) + '%' : '—'}</span></div>
+                    <div class="rotation-metric"><span class="rotation-metric-label">1M</span><span style="color:${e.change1m >= 0 ? '#047857' : '#b91c1c'}; font-weight:700;">${sign1m}${e.change1m.toFixed(1)}%</span></div>
+                    <div class="rotation-metric"><span class="rotation-metric-label">3M</span><span style="color:${e.change3m !== null && e.change3m >= 0 ? '#047857' : '#b91c1c'}">${e.change3m !== null ? sign3m + e.change3m.toFixed(1) + '%' : '—'}</span></div>
                 </div>
             </div>
         `;
@@ -270,7 +270,7 @@ function openSectorDetail(ticker) { // eslint-disable-line no-unused-vars
         const min = Math.min(...bars.map(b => b.Low));
         const max = Math.max(...bars.map(b => b.High));
         const range = max - min || 1;
-        const color = d.change1m > 0 ? '#10b981' : d.change1m < 0 ? '#ef4444' : '#6b7280';
+        const color = d.change1m > 0 ? '#047857' : d.change1m < 0 ? '#b91c1c' : '#6b7280';
         chartEl.innerHTML = bars.map(b => {
             const h = Math.max(4, ((b.Close - min) / range) * 180);
             return `<div style="flex:1; height:${h}px; background:${color}; border-radius:2px 2px 0 0;"></div>`;
@@ -279,7 +279,7 @@ function openSectorDetail(ticker) { // eslint-disable-line no-unused-vars
 
     const holdingsEl = document.getElementById('detail-holdings');
     if (holdingsEl) {
-        holdingsEl.innerHTML = '<div style="color:#94a3b8; font-size:0.85rem;">Holdings data not available</div>';
+        holdingsEl.innerHTML = '<div style="color:#4b5563; font-size:0.85rem;">Holdings data not available</div>';
     }
 
     document.getElementById('sector-detail').style.display = 'block';

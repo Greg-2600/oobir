@@ -10,7 +10,7 @@
         :root {
             --bg-primary: #0d1117; --bg-secondary: #161b22; --bg-card: #1c2128;
             --bg-input: #0d1117; --border: #30363d; --text-primary: #e6edf3;
-            --text-secondary: #8b949e; --text-muted: #484f58; --accent: #58a6ff;
+            --text-secondary: #8b949e; --text-muted: #848d97; --accent: #58a6ff;
             --accent-dim: #1f3a5c; --green: #3fb950; --green-dim: #0f2a1a;
             --red: #f85149; --red-dim: #2a1214; --yellow: #d29922; --yellow-dim: #2a200a;
             --purple: #bc8cff; --radius: 8px;
@@ -55,7 +55,7 @@
         .cm-topbar input[type="date"] { color-scheme: dark; }
         .cm-topbar input[type="text"] { width: 320px; }
         .btn-analyze {
-            background: var(--green);
+            background: #137333;
             color: #fff;
             border: none;
             border-radius: 6px;
@@ -155,48 +155,19 @@
             .cm-topbar input[type="text"] { width: 200px; }
             .stats-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
         }
-        .cm-topbar .app-nav { display: flex; flex-wrap: wrap; gap: 4px; margin-left: 16px; }
-        .cm-topbar .app-nav a { color: var(--text-secondary); text-decoration: none; font-size: 0.8rem; padding: 4px 8px; border-radius: 4px; transition: all 0.15s; }
-        .cm-topbar .app-nav a:hover { color: var(--text-primary); background: var(--bg-card); }
-        .cm-topbar .app-nav a.active { color: var(--accent); font-weight: 600; }
     </style>
 </head>
 <body>
     <div class="cm-page">
         <div class="cm-topbar">
             <a class="cm-topbar-brand" href="index.html">OOBIR</a>
-            <h1>Correlation Matrix</h1>
-            <nav class="app-nav" aria-label="Primary navigation">
-                <a href="search.html">Search</a>
-                <a href="index.html">Stock Screen</a>
-                <a href="screener.html">Fundamentals</a>
-                <a href="markets.html">Markets</a>
-                <a href="sectors.html">Sectors</a>
-                <a href="stocks.html">AI Picks</a>
-                <a href="predictions.html">AI Predictions</a>
-                <a href="money-flow.html">Money Flow</a>
-                <a href="dividends.html">Dividends</a>
-                <a href="crypto.html">Crypto</a>
-                <a href="metals.html">Metals</a>
-                <a href="portfolio.html">Portfolio</a>
-                <a href="watchlist.html">Watchlist</a>
-                <a href="options.html">Options</a>
-                <a href="backtest.html">Backtest</a>
-                <a href="correlations.html">Correlations</a>
-                <a href="compare-sectors.html">Compare</a>
-                <a href="news-timeline.html">News</a>
-                <a href="calendar.html">Calendar</a>
-                <a href="commodities.html">Commodities</a>
-                <a href="optimizer.html">Optimizer</a>
-                <a href="correlation-matrix.html" class="active">Corr Matrix</a>
-                <a href="volatility.html">Volatility</a>
-                <a href="dashboard.html">Briefing</a>
-            </nav>
+            <h1 class="topbar-title">Correlation Matrix</h1>
+            <nav class="app-nav" data-nav aria-label="Primary navigation"></nav>
             <div class="cm-topbar-controls">
-                <input type="text" id="tickers" value="AAPL,MSFT,GOOGL,NVDA,AMZN,META,JPM,JNJ,UNH,XOM,BRK-B,PG,V,JPM,HD,MA,CVX,AVGO,LLY" placeholder="TICKERS">
-                <input type="date" id="start-date" value="2026-04-29">
-                <input type="date" id="end-date" value="2026-10-22">
-                <select id="lookback">
+                <input type="text" id="tickers" value="AAPL,MSFT,GOOGL,NVDA,AMZN,META,JPM,JNJ,UNH,XOM,BRK-B,PG,V,JPM,HD,MA,CVX,AVGO,LLY" placeholder="TICKERS" aria-label="Tickers">
+                <input type="date" id="start-date" value="2026-04-29" aria-label="Start date">
+                <input type="date" id="end-date" value="2026-10-22" aria-label="End date">
+                <select id="lookback" aria-label="Lookback window">
                     <option value="20">20-day</option>
                     <option value="50" selected>50-day</option>
                     <option value="100">100-day</option>
@@ -242,7 +213,7 @@
                         <span style="font-size:0.68rem;color:var(--text-muted);font-weight:400;">Hierarchical clustering + dendrogram</span>
                     </div>
                     <div class="clustered-section">
-                        <canvas id="clustered-canvas" width="900" height="500"></canvas>
+                        <canvas id="clustered-canvas" width="900" height="500" role="img" aria-label="Clustered correlation chart"></canvas>
                     </div>
                 </div>
 
@@ -256,8 +227,9 @@
         </div>
     </div>
 
+    <script src="config.js"></script>
     <script>
-    const API = window.location.origin;
+    const API = window.OOBIR_API_BASE || window.location.origin;
     const $ = id => document.getElementById(id);
 
     let priceData = {};
@@ -727,5 +699,6 @@
         $('empty-state').style.display = 'flex';
     });
     </script>
+    <script src="nav.js"></script>
 </body>
 </html>

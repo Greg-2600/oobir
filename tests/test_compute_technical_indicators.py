@@ -1,0 +1,363 @@
+"""Offline unit tests for scripts/compute_technical_indicators.py.
+
+The indicator math uses in-memory pandas frames; database calls are stubbed
+with MagicMock cursors. No live database, network, or browser is involved.
+"""
+
+import os
+import runpy
+import sys
+import unittest
+from unittest.mock import MagicMock, patch
+
+import pandas as pd
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from scripts import compute_technical_indicators as indicators
+
+
+def fake_conn():
+    """Return a mocked connection whose context manager yields itself."""
+    conn = MagicMock()
+    conn.__enter__.return_value = conn
+    conn.__exit__.return_value = False
+    cursor = MagicMock()
+    conn.cursor.return_value.__enter__ = MagicMock(return_value=cursor)
+    conn.cursor.return_value.__exit__ = MagicMock(return_value=False)
+    return conn, cursor
+
+
+def price_frame(n=60):
+    """Build a deterministic, strictly rising OHLCV-shaped price frame."""
+    return pd.DataFrame(
+        {
+            "date": pd.date_range("2024-01-01", periods=n, freq="D", tz="UTC"),
+            "close": [100.0 + i for i in range(n)],
+            "volume": [1000.0 + i for i in range(n)],
+        }
+    )
+
+
+class TestGetConn(unittest.TestCase):
+    def test_environment_overrides(self):
+        env = {
+            "PGHOST": "db",
+            "PGPORT": "6543",
+            "PGDATABASE": "indicators",
+            "PGUSER": "reader",
+            "PGPASSWORD": "fake-password",
+        }
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch.object(indicators.psycopg2, "connect") as connect,
+        ):
+            indicators.get_conn()
+
+        connect.assert_called_once_with(
+            host="db",
+            port=6543,
+            dbname="indicators",
+            user="reader",
+            password="fake-password",
+        )
+
+    def test_defaults_when_environment_is_empty(self):
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            patch.object(indicators.psycopg2, "connect") as connect,
+        ):
+            indicators.get_conn()
+
+        connect.assert_called_once_with(
+            host="localhost",
+            port=5432,
+            dbname="oobir",
+            user="oobir",
+            password="oobir",
+        )
+
+
+class TestGetTickers(unittest.TestCase):
+    def test_returns_distinct_tickers_in_query_order(self):
+        conn, cursor = fake_conn()
+        cursor.fetchall.return_value = [("AAPL",), ("MSFT",)]
+
+        self.assertEqual(indicators.get_tickers(conn), ["AAPL", "MSFT"])
+        cursor.execute.assert_called_once_with(
+            "SELECT DISTINCT ticker FROM price_history ORDER BY ticker"
+        )
+
+    def test_no_rows_returns_empty_list(self):
+        conn, cursor = fake_conn()
+        cursor.fetchall.return_value = []
+
+        self.assertEqual(indicators.get_tickers(conn), [])
+
+
+class TestFetchPrices(unittest.TestCase):
+    def test_no_rows_returns_empty_frame(self):
+        conn, cursor = fake_conn()
+        cursor.fetchall.return_value = []
+
+        frame = indicators.fetch_prices(conn, "AAPL")
+
+        self.assertTrue(frame.empty)
+        cursor.execute.assert_called_once_with(
+            "SELECT date, close, volume FROM price_history WHERE ticker = %s ORDER BY date",
+            ("AAPL",),
+        )
+
+    def test_parses_utc_dates_and_sorts_by_date(self):
+        conn, cursor = fake_conn()
+        cursor.fetchall.return_value = [
+            {"date": "2024-01-03", "close": 3.0, "volume": 30},
+            {"date": "2024-01-01", "close": 1.0, "volume": 10},
+            {"date": "2024-01-02", "close": 2.0, "volume": 20},
+        ]
+
+        frame = indicators.fetch_prices(conn, "aapl")
+
+        expected_dates = pd.to_datetime(
+            ["2024-01-01", "2024-01-02", "2024-01-03"], utc=True
+        )
+        self.assertEqual(list(frame["date"]), list(expected_dates))
+        self.assertEqual(list(frame["close"]), [1.0, 2.0, 3.0])
+        self.assertEqual(list(frame["volume"]), [10, 20, 30])
+        self.assertEqual(list(frame.index), [0, 1, 2])
+        self.assertTrue(pd.api.types.is_datetime64_any_dtype(frame["date"]))
+        self.assertEqual(str(frame["date"].dt.tz), "UTC")
+
+
+class TestCompute(unittest.TestCase):
+    def test_adds_every_expected_column_in_place(self):
+        frame = price_frame()
+        expected = {
+            "sma_20",
+            "sma_50",
+            "rsi_14",
+            "macd",
+            "macd_signal",
+            "macd_histogram",
+            "bb_upper",
+            "bb_middle",
+            "bb_lower",
+            "volume_avg_20",
+            "volume_ratio",
+        }
+
+        result = indicators.compute(frame)
+
+        self.assertIs(result, frame)
+        self.assertTrue(expected.issubset(result.columns))
+
+    def test_sma_matches_rolling_mean(self):
+        frame = price_frame()
+        result = indicators.compute(frame)
+
+        pd.testing.assert_series_equal(
+            result["sma_20"],
+            frame["close"].rolling(window=20).mean(),
+            check_names=False,
+        )
+        pd.testing.assert_series_equal(
+            result["sma_50"],
+            frame["close"].rolling(window=50).mean(),
+            check_names=False,
+        )
+        self.assertTrue(result["sma_20"].iloc[:19].isna().all())
+        self.assertAlmostEqual(result["sma_20"].iloc[19], sum(range(100, 120)) / 20)
+
+    def test_rsi_is_100_for_monotonic_gains(self):
+        result = indicators.compute(price_frame())
+
+        self.assertTrue((result["rsi_14"].iloc[14:] == 100).all())
+
+    def test_rsi_is_nan_for_flat_prices(self):
+        frame = price_frame(30)
+        frame["close"] = 100.0
+
+        result = indicators.compute(frame)
+
+        self.assertTrue(result["rsi_14"].isna().all())
+
+    def test_macd_bollinger_and_volume_relationships(self):
+        frame = price_frame()
+        result = indicators.compute(frame)
+
+        ema_12 = frame["close"].ewm(span=12).mean()
+        ema_26 = frame["close"].ewm(span=26).mean()
+        pd.testing.assert_series_equal(
+            result["macd"], ema_12 - ema_26, check_names=False
+        )
+        pd.testing.assert_series_equal(
+            result["macd_signal"],
+            result["macd"].ewm(span=9).mean(),
+            check_names=False,
+        )
+        pd.testing.assert_series_equal(
+            result["macd_histogram"],
+            result["macd"] - result["macd_signal"],
+            check_names=False,
+        )
+
+        bb_std = frame["close"].rolling(window=20).std()
+        pd.testing.assert_series_equal(
+            result["bb_middle"], result["sma_20"], check_names=False
+        )
+        pd.testing.assert_series_equal(
+            result["bb_upper"], result["bb_middle"] + (bb_std * 2), check_names=False
+        )
+        pd.testing.assert_series_equal(
+            result["bb_lower"], result["bb_middle"] - (bb_std * 2), check_names=False
+        )
+
+        pd.testing.assert_series_equal(
+            result["volume_avg_20"],
+            frame["volume"].rolling(window=20).mean(),
+            check_names=False,
+        )
+        pd.testing.assert_series_equal(
+            result["volume_ratio"],
+            frame["volume"] / result["volume_avg_20"],
+            check_names=False,
+        )
+
+
+class TestStoreIndicators(unittest.TestCase):
+    def test_empty_frame_stores_nothing(self):
+        conn, _ = fake_conn()
+
+        with patch.object(indicators, "execute_values") as execute:
+            count = indicators.store_indicators(conn, "AAPL", pd.DataFrame())
+
+        self.assertEqual(count, 0)
+        execute.assert_not_called()
+
+    def test_rows_with_nan_sma_are_skipped(self):
+        conn, _ = fake_conn()
+        frame = indicators.compute(price_frame(10))
+
+        with patch.object(indicators, "execute_values") as execute:
+            count = indicators.store_indicators(conn, "AAPL", frame)
+
+        self.assertEqual(count, 0)
+        execute.assert_not_called()
+
+    def test_stores_ready_rows_and_converts_nan_to_none(self):
+        conn, cursor = fake_conn()
+        frame = indicators.compute(price_frame(25))
+
+        with patch.object(indicators, "execute_values") as execute:
+            count = indicators.store_indicators(conn, "AAPL", frame)
+
+        self.assertEqual(count, 6)
+        execute.assert_called_once()
+        args, kwargs = execute.call_args
+        self.assertIs(args[0], cursor)
+        self.assertIn("INSERT INTO technical_indicators", args[1])
+        self.assertIn("ON CONFLICT (ticker, date) DO UPDATE", args[1])
+        self.assertEqual(kwargs, {"page_size": 1000})
+
+        rows = args[2]
+        self.assertEqual(len(rows), 6)
+        first = rows[0]
+        self.assertEqual(len(first), 13)
+        self.assertEqual(first[0], "AAPL")
+        self.assertEqual(first[1], frame["date"].iloc[19])
+        self.assertAlmostEqual(first[2], frame["sma_20"].iloc[19])
+        self.assertIsNone(first[3])
+        for value in first[4:]:
+            self.assertTrue(value is None or isinstance(value, float))
+
+
+class TestMain(unittest.TestCase):
+    def run_main(self, argv):
+        with patch.object(sys, "argv", argv), patch("builtins.print") as output:
+            result = indicators.main()
+        return result, [call.args[0] for call in output.call_args_list]
+
+    def test_no_tickers_returns_zero(self):
+        conn, _ = fake_conn()
+        with (
+            patch.object(indicators, "get_conn", return_value=conn),
+            patch.object(indicators, "get_tickers", return_value=[]) as get_tickers,
+        ):
+            result, printed = self.run_main(["prog"])
+
+        self.assertEqual(result, 0)
+        get_tickers.assert_called_once_with(conn)
+        self.assertEqual(printed, ["No tickers found in price_history."])
+        conn.commit.assert_not_called()
+
+    def test_explicit_tickers_uppercased_and_empty_data_skipped(self):
+        conn, _ = fake_conn()
+        frame = price_frame(25)
+        with (
+            patch.object(indicators, "get_conn", return_value=conn),
+            patch.object(indicators, "get_tickers") as get_tickers,
+            patch.object(
+                indicators, "fetch_prices", side_effect=[frame, pd.DataFrame()]
+            ) as fetch,
+            patch.object(indicators, "store_indicators", return_value=6) as store,
+        ):
+            result, printed = self.run_main(["prog", "aapl", "msft"])
+
+        self.assertEqual(result, 0)
+        get_tickers.assert_not_called()
+        self.assertEqual(
+            [call.args for call in fetch.call_args_list],
+            [(conn, "AAPL"), (conn, "MSFT")],
+        )
+        store.assert_called_once()
+        self.assertIs(store.call_args.args[0], conn)
+        self.assertEqual(store.call_args.args[1], "AAPL")
+        self.assertIs(store.call_args.args[2], frame)
+        self.assertEqual(
+            printed,
+            [
+                "AAPL: 6 indicator rows",
+                "Skip MSFT: no price data",
+                "Done. Stored 6 total indicator rows.",
+            ],
+        )
+        conn.commit.assert_called_once_with()
+
+    def test_discovers_tickers_when_none_given(self):
+        conn, _ = fake_conn()
+        with (
+            patch.object(indicators, "get_conn", return_value=conn),
+            patch.object(
+                indicators, "get_tickers", return_value=["goog"]
+            ) as get_tickers,
+            patch.object(indicators, "fetch_prices", return_value=price_frame(25)),
+            patch.object(indicators, "store_indicators", return_value=2),
+        ):
+            result, printed = self.run_main(["prog"])
+
+        self.assertEqual(result, 0)
+        get_tickers.assert_called_once_with(conn)
+        self.assertEqual(printed[-1], "Done. Stored 2 total indicator rows.")
+        conn.commit.assert_called_once_with()
+
+    def test_script_entrypoint_exits_zero(self):
+        conn, cursor = fake_conn()
+        cursor.fetchall.return_value = []
+        with (
+            patch.object(sys, "argv", ["prog"]),
+            patch.object(indicators.psycopg2, "connect", return_value=conn),
+            patch("builtins.print") as output,
+            patch.dict(sys.modules),
+            self.assertRaises(SystemExit) as raised,
+        ):
+            sys.modules.pop("scripts.compute_technical_indicators", None)
+            runpy.run_module(
+                "scripts.compute_technical_indicators", run_name="__main__"
+            )
+
+        self.assertEqual(raised.exception.code, 0)
+        output.assert_called_once_with("No tickers found in price_history.")
+
+
+if __name__ == "__main__":
+    unittest.main()

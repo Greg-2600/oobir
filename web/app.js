@@ -1,13 +1,8 @@
 /*jslint browser, devel, for, single, long */
 
 // Configuration
-// Prefer explicit value from config.js (window.OOBIR_API_BASE), otherwise
-// derive from current host and default API port (2010).
-const API_BASE_URL = (typeof window !== 'undefined' && window.OOBIR_API_BASE)
-    ? window.OOBIR_API_BASE
-    : (window.location.hostname === 'localhost'
-        ? 'http://localhost:2010'
-        : 'http://' + window.location.hostname + ':2010');
+// config.js resolves the shared API base, including query/meta overrides.
+const API_BASE_URL = window.OOBIR_API_BASE || window.location.origin;
 
 const RECENT_TICKERS_KEY = 'oobir_recent_tickers';
 const LAST_VIEW_SNAPSHOTS_KEY = 'oobir_last_view_snapshots';
@@ -1371,21 +1366,11 @@ async function loadAllStocks() {
     try {
         let aiStocks = [];
         try {
-            const [undervaluedRes, growthRes] = await Promise.all([
-                fetch(`${API_BASE_URL}/api/screen-undervalued`),
-                fetch(`${API_BASE_URL}/api/screen-undervalued-growth`)
-            ]);
+            const undervaluedRes = await fetch(`${API_BASE_URL}/api/screen-undervalued`);
 
             const allRecommendations = [];
             if (undervaluedRes.ok) {
                 const data = await undervaluedRes.json();
-                const tickers = Array.isArray(data) ? data :
-                               data.stocks ? data.stocks :
-                               data.data ? data.data : [];
-                allRecommendations.push(...tickers);
-            }
-            if (growthRes.ok) {
-                const data = await growthRes.json();
                 const tickers = Array.isArray(data) ? data :
                                data.stocks ? data.stocks :
                                data.data ? data.data : [];
@@ -1436,7 +1421,7 @@ async function renderStocksGrid(stocks) {
     if (!stocksGrid) return;
 
     if (!stocks || stocks.length === 0) {
-        stocksGrid.innerHTML = '<div style="grid-column: 1/-1; text-align: center; padding: 40px; color: #999;">No stocks to display</div>';
+        stocksGrid.innerHTML = '<div style="grid-column: 1/-1; text-align: center; padding: 40px; color: #4b5563;">No stocks to display</div>';
         return;
     }
 
@@ -1480,7 +1465,7 @@ async function renderStocksGrid(stocks) {
                 </div>
 
                 <div class="stock-card-chart">
-                    <canvas id="${chartContainerId}" width="800" height="240" style="display: block; width: 100%; height: 120px;"></canvas>
+                    <canvas id="${chartContainerId}" width="800" height="240" role="img" aria-label="Price chart for ${symbol}" style="display: block; width: 100%; height: 120px;"></canvas>
                 </div>
 
                 <div class="stock-card-indicator">
@@ -1620,7 +1605,7 @@ function drawMiniStockChart(canvas, prices) {
         const yClose = chartPadding.top + chartHeight - ((close - (minPrice - padding)) / (priceRange + padding * 2)) * chartHeight;
 
         // Wick
-        ctx.strokeStyle = close >= open ? '#10b981' : '#ef4444';
+        ctx.strokeStyle = close >= open ? '#047857' : '#b91c1c';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(x + candleWidth / 2, yHigh);
@@ -1628,7 +1613,7 @@ function drawMiniStockChart(canvas, prices) {
         ctx.stroke();
 
         // Body
-        ctx.fillStyle = close >= open ? '#10b981' : '#ef4444';
+        ctx.fillStyle = close >= open ? '#047857' : '#b91c1c';
         const bodyTop = Math.min(yOpen, yClose);
         const bodyHeight = Math.abs(yClose - yOpen) || 2;
         ctx.fillRect(x, bodyTop, candleWidth, bodyHeight);
@@ -1641,7 +1626,7 @@ function drawMiniStockChart(canvas, prices) {
 // Get the most important technical indicator
 function getKeyIndicator(prices) {
     if (!prices || prices.length < 14) {
-        return '<span style="color: #999;">Insufficient data</span>';
+        return '<span style="color: #4b5563;">Insufficient data</span>';
     }
 
     try {
@@ -1650,7 +1635,7 @@ function getKeyIndicator(prices) {
         const lastRSI = rsi[rsi.length - 1];
 
         if (lastRSI === null || lastRSI === undefined || isNaN(lastRSI)) {
-            return '<span style="color: #999;">RSI: N/A</span>';
+            return '<span style="color: #4b5563;">RSI: N/A</span>';
         }
 
         let signal = '';
@@ -1658,10 +1643,10 @@ function getKeyIndicator(prices) {
 
         if (lastRSI > 70) {
             signal = '⚠️ Overbought';
-            color = '#ef4444';
+            color = '#b91c1c';
         } else if (lastRSI < 30) {
             signal = '📈 Oversold';
-            color = '#10b981';
+            color = '#047857';
         } else if (lastRSI > 60) {
             signal = '🔴 Strong';
             color = '#f59e0b';
@@ -1676,7 +1661,7 @@ function getKeyIndicator(prices) {
         return `<span style="color: ${color}; font-weight: 600;">RSI: ${lastRSI.toFixed(0)} - ${signal}</span>`;
     } catch (err) {
         console.error('Error calculating indicator:', err);
-        return '<span style="color: #999;">Error</span>';
+        return '<span style="color: #4b5563;">Error</span>';
     }
 }
 
@@ -2037,11 +2022,11 @@ function renderFundamentals(data, container) {
 
         if (high52 && low52 && price) {
             const pct = ((price - low52) / (high52 - low52) * 100).toFixed(0);
-            statsHtml += `<div class="stat-item"><span class="stat-label">52w Range:</span><span class="stat-value">${formatLarge(low52)} – ${formatLarge(high52)}</span><span style="color:#94a3b8;font-size:0.75em;">(${pct}%现在的位置)</span></div>`;
+            statsHtml += `<div class="stat-item"><span class="stat-label">52w Range:</span><span class="stat-value">${formatLarge(low52)} – ${formatLarge(high52)}</span><span style="color:#4b5563;font-size:0.75em;">(${pct}%现在的位置)</span></div>`;
         }
 
         if (beta !== undefined && beta !== null) {
-            const betaColor = beta > 1.2 ? '#ef4444' : beta < 0.8 ? '#10b981' : '';
+            const betaColor = beta > 1.2 ? '#b91c1c' : beta < 0.8 ? '#047857' : '';
             statsHtml += `<div class="stat-divider"></div><div class="stat-item"><span class="stat-label">Beta:</span><span class="stat-value" style="${betaColor ? 'color:'+betaColor : ''}">${beta.toFixed(2)}</span></div>`;
         }
 
@@ -2059,8 +2044,8 @@ function renderFundamentals(data, container) {
 
         const rec = data.recommendationKey || '';
         if (rec) {
-            const recColors = { strongBuy: '#10b981', buy: '#34d399', hold: '#f59e0b', sell: '#f97316', strongSell: '#ef4444' };
-            const recColor = recColors[rec] || '#94a3b8';
+            const recColors = { strongBuy: '#047857', buy: '#047857', hold: '#f59e0b', sell: '#f97316', strongSell: '#b91c1c' };
+            const recColor = recColors[rec] || '#4b5563';
             statsHtml += `<div class="stat-divider"></div><div class="stat-item"><span class="stat-label">Rec:</span><span class="stat-value" style="color:${recColor};text-transform:capitalize;">${rec.replace(/([A-Z])/g, ' $1').trim()}</span></div>`;
         }
 
@@ -2110,33 +2095,33 @@ function renderFundamentals(data, container) {
 
     // Helper function to evaluate metric quality
     function evaluateMetric(metricName, value) {
-        if (!value || value === 'N/A') return { status: 'neutral', icon: '◯', color: '#999' };
+        if (!value || value === 'N/A') return { status: 'neutral', icon: '◯', color: '#4b5563' };
 
         const numValue = parseFloat(value);
 
         switch (metricName) {
             case 'P/E Ratio':
-                if (numValue < 15) return { status: 'good', icon: '✓', color: '#34a853' };
-                if (numValue < 25) return { status: 'neutral', icon: '◯', color: '#999' };
-                return { status: 'bad', icon: '✗', color: '#ea4335' };
+                if (numValue < 15) return { status: 'good', icon: '✓', color: '#137333' };
+                if (numValue < 25) return { status: 'neutral', icon: '◯', color: '#4b5563' };
+                return { status: 'bad', icon: '✗', color: '#b91c1c' };
             case 'Forward P/E':
-                if (numValue < 15) return { status: 'good', icon: '✓', color: '#34a853' };
-                if (numValue < 25) return { status: 'neutral', icon: '◯', color: '#999' };
-                return { status: 'bad', icon: '✗', color: '#ea4335' };
+                if (numValue < 15) return { status: 'good', icon: '✓', color: '#137333' };
+                if (numValue < 25) return { status: 'neutral', icon: '◯', color: '#4b5563' };
+                return { status: 'bad', icon: '✗', color: '#b91c1c' };
             case 'PEG Ratio':
-                if (numValue < 1) return { status: 'good', icon: '✓', color: '#34a853' };
-                if (numValue < 1.5) return { status: 'neutral', icon: '◯', color: '#999' };
-                return { status: 'bad', icon: '✗', color: '#ea4335' };
+                if (numValue < 1) return { status: 'good', icon: '✓', color: '#137333' };
+                if (numValue < 1.5) return { status: 'neutral', icon: '◯', color: '#4b5563' };
+                return { status: 'bad', icon: '✗', color: '#b91c1c' };
             case 'Price/Book':
-                if (numValue < 1) return { status: 'good', icon: '✓', color: '#34a853' };
-                if (numValue < 3) return { status: 'neutral', icon: '◯', color: '#999' };
-                return { status: 'bad', icon: '✗', color: '#ea4335' };
+                if (numValue < 1) return { status: 'good', icon: '✓', color: '#137333' };
+                if (numValue < 3) return { status: 'neutral', icon: '◯', color: '#4b5563' };
+                return { status: 'bad', icon: '✗', color: '#b91c1c' };
             case 'Dividend Yield':
-                if (numValue > 0.03) return { status: 'good', icon: '✓', color: '#34a853' };
-                if (numValue > 0) return { status: 'neutral', icon: '◯', color: '#999' };
-                return { status: 'bad', icon: '✗', color: '#ea4335' };
+                if (numValue > 0.03) return { status: 'good', icon: '✓', color: '#137333' };
+                if (numValue > 0) return { status: 'neutral', icon: '◯', color: '#4b5563' };
+                return { status: 'bad', icon: '✗', color: '#b91c1c' };
             default:
-                return { status: 'neutral', icon: '◯', color: '#999' };
+                return { status: 'neutral', icon: '◯', color: '#4b5563' };
         }
     }
 
@@ -2280,17 +2265,17 @@ function renderPriceHistory(data, container) {
     const change1M = calcPctChange(21);
 
     const change1DHtml = change1D !== null
-        ? '<span style="color: ' + (change1D >= 0 ? '#22c55e' : '#ef4444') + ';">'
+        ? '<span style="color: ' + (change1D >= 0 ? '#15803d' : '#b91c1c') + ';">'
             + '1D: ' + (change1D >= 0 ? '▲' : '▼') + ' ' + Math.abs(change1D).toFixed(2)
             + '%</span><br>'
         : '';
     const change1WHtml = change1W !== null
-        ? '<span style="color: ' + (change1W >= 0 ? '#22c55e' : '#ef4444') + ';">'
+        ? '<span style="color: ' + (change1W >= 0 ? '#15803d' : '#b91c1c') + ';">'
             + '1W: ' + (change1W >= 0 ? '▲' : '▼') + ' ' + Math.abs(change1W).toFixed(2)
             + '%</span><br>'
         : '';
     const change1MHtml = change1M !== null
-        ? '<span style="color: ' + (change1M >= 0 ? '#22c55e' : '#ef4444') + ';">'
+        ? '<span style="color: ' + (change1M >= 0 ? '#15803d' : '#b91c1c') + ';">'
             + '1M: ' + (change1M >= 0 ? '▲' : '▼') + ' ' + Math.abs(change1M).toFixed(2)
             + '%</span>'
         : '';
@@ -2314,7 +2299,7 @@ function renderPriceHistory(data, container) {
             </div>
             <div style="border-left: 1px solid #ddd; padding-left: 20px;">
                 <strong>Volume</strong><br>
-                <span style="font-size: 0.85em; color: ${volumeChange >= 0 ? '#22c55e' : '#ef4444'};">
+                <span style="font-size: 0.85em; color: ${volumeChange >= 0 ? '#15803d' : '#b91c1c'};">
                     ${volumeChange >= 0 ? '▲' : '▼'} ${Math.abs(volumeChange).toFixed(0)}% vs avg
                 </span>
             </div>
@@ -2396,7 +2381,7 @@ function renderPriceHistory(data, container) {
 
         // Determine color (green for up, red for down)
         const isUp = close >= open;
-        const color = isUp ? '#22c55e' : '#ef4444';
+        const color = isUp ? '#15803d' : '#b91c1c';
 
         // Body is between open and close
         const bodyTop = Math.min(openPercent, closePercent);
@@ -2415,13 +2400,13 @@ function renderPriceHistory(data, container) {
 
             // Choose emoji and color based on sentiment
             let sentimentEmoji = '⚪'; // Grey dot for neutral/loading
-            let sentimentColor = '#9ca3af'; // grey for neutral
+            let sentimentColor = '#4b5563'; // grey for neutral
             if (sentiment === 'positive') {
                 sentimentEmoji = '🟢';
-                sentimentColor = '#10b981';
+                sentimentColor = '#047857';
             } else if (sentiment === 'negative') {
                 sentimentEmoji = '🔴';
-                sentimentColor = '#ef4444';
+                sentimentColor = '#b91c1c';
             }
 
             newsMarker = '<a href="' + escapeHtml(firstNewsLink) + '" target="_blank" style="position: absolute; top: -8px; left: 50%; transform: translateX(-50%); font-size: 18px; cursor: pointer; z-index: 10; text-decoration: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.3)); color: ' + sentimentColor + ';" title="' + newsTitle.replace(/"/g, '&quot;') + '">' + sentimentEmoji + '</a>';
@@ -2498,7 +2483,7 @@ function renderPriceHistory(data, container) {
 
     const rsiBarsHtml = rsi.map(function (val, idx) {
         if (val === null) return '<div style="flex: 1;"></div>';
-        const color = val > 70 ? '#ef4444' : val < 30 ? '#22c55e' : '#6b7280';
+        const color = val > 70 ? '#b91c1c' : val < 30 ? '#15803d' : '#6b7280';
         const dateLabel = (typeof prices[idx].Date === 'string')
             ? prices[idx].Date.split('T')[0]
             : prices[idx].Date;
@@ -2534,7 +2519,7 @@ function renderPriceHistory(data, container) {
             }
             const absVal = Math.abs(val);
             const barHeight = (absVal / maxHist) * 40;
-            const color = val >= 0 ? '#10b981' : '#ef4444';
+            const color = val >= 0 ? '#047857' : '#b91c1c';
             const dateLabel = (typeof prices[idx]?.Date === 'string')
                 ? prices[idx].Date.split('T')[0]
                 : prices[idx]?.Date || 'N/A';
@@ -2566,7 +2551,7 @@ function renderPriceHistory(data, container) {
 
     const stochBarsHtml = stoch.map(function (val, idx) {
         if (val === null) return '<div style="flex: 1;"></div>';
-        const color = val > 80 ? '#ef4444' : val < 20 ? '#22c55e' : '#6b7280';
+        const color = val > 80 ? '#b91c1c' : val < 20 ? '#15803d' : '#6b7280';
         const dateLabel = (typeof prices[idx].Date === 'string')
             ? prices[idx].Date.split('T')[0]
             : prices[idx].Date;
@@ -2604,7 +2589,7 @@ function renderPriceHistory(data, container) {
 
     const compactRsiBarsHtml = rsi.map(function (val, idx) {
         if (val === null) return '<div style="flex: 1;"></div>';
-        const color = val > 70 ? '#ef4444' : val < 30 ? '#22c55e' : '#6b7280';
+        const color = val > 70 ? '#b91c1c' : val < 30 ? '#15803d' : '#6b7280';
         return '<div style="flex: 1; height: ' + val + '%; background: ' + color + '; opacity: 0.7;" title="' + prices[idx].Date + ': RSI ' + val.toFixed(1) + '"></div>';
     }).join('');
 
@@ -2613,14 +2598,14 @@ function renderPriceHistory(data, container) {
         return histogram.map(function (val, idx) {
             if (val === null) return '<div style="flex: 1;"></div>';
             const h = (Math.abs(val) / maxHist) * 50;
-            const color = val >= 0 ? '#22c55e' : '#ef4444';
+            const color = val >= 0 ? '#15803d' : '#b91c1c';
             return '<div style="flex: 1; display: flex; align-items: flex-end; justify-content: center; height: 100%;"><div style="width: 100%; height: ' + h + '%; background: ' + color + '; opacity: 0.75;" title="' + prices[idx].Date + ': ' + val.toFixed(3) + '"></div></div>';
         }).join('');
     })();
 
     const compactStochBarsHtml = stoch.map(function (val, idx) {
         if (val === null) return '<div style="flex: 1;"></div>';
-        const color = val > 80 ? '#ef4444' : val < 20 ? '#22c55e' : '#6b7280';
+        const color = val > 80 ? '#b91c1c' : val < 20 ? '#15803d' : '#6b7280';
         return '<div style="flex: 1; height: ' + val + '%; background: ' + color + '; opacity: 0.7;" title="' + prices[idx].Date + ': ' + val.toFixed(1) + '"></div>';
     }).join('');
 
@@ -2629,8 +2614,8 @@ function renderPriceHistory(data, container) {
         <div style="display: flex; flex-direction: column; gap: 16px;">
             <!-- Legend -->
             <div style="display: flex; gap: 20px; font-size: 0.85em; flex-wrap: wrap; padding: 12px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 8px; color: white; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-                <div><span style="display: inline-block; width: 14px; height: 3px; background: #22c55e; margin-right: 6px; border-radius: 2px;"></span>Up Day</div>
-                <div><span style="display: inline-block; width: 14px; height: 3px; background: #ef4444; margin-right: 6px; border-radius: 2px;"></span>Down Day</div>
+                <div><span style="display: inline-block; width: 14px; height: 3px; background: #15803d; margin-right: 6px; border-radius: 2px;"></span>Up Day</div>
+                <div><span style="display: inline-block; width: 14px; height: 3px; background: #b91c1c; margin-right: 6px; border-radius: 2px;"></span>Down Day</div>
                 <div><span style="display: inline-block; width: 14px; height: 3px; background: #3b82f6; margin-right: 6px; border-radius: 2px;"></span>SMA 20</div>
                 <div><span style="display: inline-block; width: 14px; height: 3px; background: #f59e0b; margin-right: 6px; border-radius: 2px;"></span>SMA 50</div>
                 <div><span style="display: inline-block; width: 14px; height: 2px; background: #a78bfa; margin-right: 6px; border-radius: 1px;"></span>Bollinger Bands</div>
@@ -2669,7 +2654,7 @@ function renderPriceHistory(data, container) {
                     </div>
                 </div>
                 <!-- Date Labels for RSI -->
-                <div style="display: flex; justify-content: space-around; gap: 1px; padding: 2px 0; font-size: 0.65em; color: #999; margin-top: 2px;">
+                <div style="display: flex; justify-content: space-around; gap: 1px; padding: 2px 0; font-size: 0.65em; color: #4b5563; margin-top: 2px;">
                     ${rsiDateLabelsHtml}
                 </div>
             </div>
@@ -2684,7 +2669,7 @@ function renderPriceHistory(data, container) {
                     </div>
                 </div>
                 <!-- Date Labels for MACD -->
-                <div style="display: flex; justify-content: space-around; gap: 1px; padding: 2px 0; font-size: 0.65em; color: #999; margin-top: 2px;">
+                <div style="display: flex; justify-content: space-around; gap: 1px; padding: 2px 0; font-size: 0.65em; color: #4b5563; margin-top: 2px;">
                     ${macdDateLabelsHtml}
                 </div>
             </div>
@@ -2700,7 +2685,7 @@ function renderPriceHistory(data, container) {
                     </div>
                 </div>
                 <!-- Date Labels for Stochastic -->
-                <div style="display: flex; justify-content: space-around; gap: 1px; padding: 2px 0; font-size: 0.65em; color: #999; margin-top: 2px;">
+                <div style="display: flex; justify-content: space-around; gap: 1px; padding: 2px 0; font-size: 0.65em; color: #4b5563; margin-top: 2px;">
                     ${stochDateLabelsHtml}
                 </div>
             </div>
@@ -2773,47 +2758,47 @@ function renderAnalystTargets(data, container) {
 
     // Helper function to evaluate analyst target metrics
     function evaluateAnalystMetric(metricName, value) {
-        if (!value || value === 'N/A') return { status: 'neutral', icon: '◯', color: '#999' };
+        if (!value || value === 'N/A') return { status: 'neutral', icon: '◯', color: '#4b5563' };
 
         const numValue = parseFloat(value);
 
         switch (metricName) {
             case 'Current Price':
-                return { status: 'neutral', icon: '◯', color: '#999' };
+                return { status: 'neutral', icon: '◯', color: '#4b5563' };
             case 'Target High':
                 if (currentPrice > 0) {
                     const upside = ((numValue - currentPrice) / currentPrice) * 100;
-                    if (upside > 20) return { status: 'good', icon: '↑', color: '#34a853' };
-                    if (upside > 0) return { status: 'neutral', icon: '→', color: '#999' };
-                    return { status: 'bad', icon: '↓', color: '#ea4335' };
+                    if (upside > 20) return { status: 'good', icon: '↑', color: '#137333' };
+                    if (upside > 0) return { status: 'neutral', icon: '→', color: '#4b5563' };
+                    return { status: 'bad', icon: '↓', color: '#b91c1c' };
                 }
-                return { status: 'neutral', icon: '◯', color: '#999' };
+                return { status: 'neutral', icon: '◯', color: '#4b5563' };
             case 'Target Mean':
                 if (currentPrice > 0) {
                     const upside = ((numValue - currentPrice) / currentPrice) * 100;
-                    if (upside > 15) return { status: 'good', icon: '↑', color: '#34a853' };
-                    if (upside > 0) return { status: 'neutral', icon: '→', color: '#999' };
-                    return { status: 'bad', icon: '↓', color: '#ea4335' };
+                    if (upside > 15) return { status: 'good', icon: '↑', color: '#137333' };
+                    if (upside > 0) return { status: 'neutral', icon: '→', color: '#4b5563' };
+                    return { status: 'bad', icon: '↓', color: '#b91c1c' };
                 }
-                return { status: 'neutral', icon: '◯', color: '#999' };
+                return { status: 'neutral', icon: '◯', color: '#4b5563' };
             case 'Target Median':
                 if (currentPrice > 0) {
                     const upside = ((numValue - currentPrice) / currentPrice) * 100;
-                    if (upside > 15) return { status: 'good', icon: '↑', color: '#34a853' };
-                    if (upside > 0) return { status: 'neutral', icon: '→', color: '#999' };
-                    return { status: 'bad', icon: '↓', color: '#ea4335' };
+                    if (upside > 15) return { status: 'good', icon: '↑', color: '#137333' };
+                    if (upside > 0) return { status: 'neutral', icon: '→', color: '#4b5563' };
+                    return { status: 'bad', icon: '↓', color: '#b91c1c' };
                 }
-                return { status: 'neutral', icon: '◯', color: '#999' };
+                return { status: 'neutral', icon: '◯', color: '#4b5563' };
             case 'Target Low':
                 if (currentPrice > 0) {
                     const downside = ((numValue - currentPrice) / currentPrice) * 100;
-                    if (downside > 0) return { status: 'good', icon: '↑', color: '#34a853' };
-                    if (downside > -10) return { status: 'neutral', icon: '→', color: '#999' };
-                    return { status: 'bad', icon: '↓', color: '#ea4335' };
+                    if (downside > 0) return { status: 'good', icon: '↑', color: '#137333' };
+                    if (downside > -10) return { status: 'neutral', icon: '→', color: '#4b5563' };
+                    return { status: 'bad', icon: '↓', color: '#b91c1c' };
                 }
-                return { status: 'neutral', icon: '◯', color: '#999' };
+                return { status: 'neutral', icon: '◯', color: '#4b5563' };
             default:
-                return { status: 'neutral', icon: '◯', color: '#999' };
+                return { status: 'neutral', icon: '◯', color: '#4b5563' };
         }
     }
 
@@ -2868,40 +2853,57 @@ function renderNews(data, container) {
         return;
     }
 
-    // Store news globally with dates for price chart markers
-    window.newsArticles = items.map(item => {
+    // Yahoo sometimes nests stories under item.content. Skip anything without
+    // a usable title instead of rendering a placeholder article.
+    const prepared = items.map(item => {
         const content = item.content || item;
-        const ts = content.pubDate || content.publish_time || item.pubDate || item.providerPublishTime;
-        const title = content.title || content.headline || item.title || item.headline || 'No title';
-        const link = content.canonicalUrl?.url || content.clickThroughUrl?.url || content.link || item.link || item.url || '#';
-        // Default to neutral sentiment until AI analysis loads
-        return {
-            date: ts ? new Date(ts) : null,
-            dateStr: ts ? new Date(ts).toISOString().split('T')[0] : null,
-            title: title,
-            link: link,
-            sentiment: 'neutral' // Will be updated by sentiment analysis
-        };
-    }).filter(n => n.date);
-
-    const html = items.slice(0, 5).map(item => {
-        const content = item.content || item; // Yahoo sometimes nests under content
-        const title = content.title || content.headline || item.title || item.headline || 'No title';
-        const source = (content.provider?.displayName || content.provider || item.publisher || item.source || 'Unknown source');
-        const link = (content.canonicalUrl?.url || content.clickThroughUrl?.url || content.link || item.link || item.url || '#');
-
-        let dateStr = '';
-        const ts = content.pubDate || content.publish_time || item.pubDate || item.providerPublishTime;
+        const title = content.title || content.headline || item.title || item.headline;
+        if (!title) return null;
+        const source = content.provider?.displayName
+            || (typeof content.provider === 'string' ? content.provider : null)
+            || content.publisher
+            || item.publisher
+            || item.source
+            || 'Unknown source';
+        const link = content.canonicalUrl?.url
+            || content.clickThroughUrl?.url
+            || content.link
+            || item.link
+            || item.url
+            || '#';
+        const ts = content.pubDate
+            || content.publish_time
+            || item.pubDate
+            || item.publishedAt
+            || item.providerPublishTime;
+        let date = null;
         if (ts) {
-            const d = new Date(ts);
-            if (!isNaN(d.getTime())) {
-                dateStr = d.toLocaleDateString();
-            }
+            const parsed = new Date(typeof ts === 'number' ? ts * 1000 : ts);
+            if (!isNaN(parsed.getTime())) date = parsed;
         }
+        return { title, source, link, date };
+    }).filter(Boolean);
 
-        return `<div class="news-item" id="news-${escapeHtml(dateStr.replace(/\//g, '-'))}">
-            <a href="${escapeHtml(link)}" target="_blank" class="news-title">${escapeHtml(title)}</a>
-            <div class="news-meta">${escapeHtml(source)}${dateStr ? ' • ' + escapeHtml(dateStr) : ''}</div>
+    if (!prepared.length) {
+        hideCardIfEmpty(container);
+        return;
+    }
+
+    // Store news globally with dates for price chart markers
+    window.newsArticles = prepared.map(article => ({
+        date: article.date,
+        dateStr: article.date ? article.date.toISOString().split('T')[0] : null,
+        title: article.title,
+        link: article.link,
+        sentiment: 'neutral' // Will be updated by sentiment analysis
+    })).filter(article => article.date);
+
+    const html = prepared.slice(0, 5).map((article, index) => {
+        const dateStr = article.date ? article.date.toLocaleDateString() : '';
+        const idDate = dateStr ? dateStr.replace(/\//g, '-') : 'undated';
+        return `<div class="news-item" id="news-${escapeHtml(idDate)}-${index}">
+            <a href="${escapeHtml(article.link)}" target="_blank" class="news-title">${escapeHtml(article.title)}</a>
+            <div class="news-meta">${escapeHtml(article.source)}${dateStr ? ' • ' + escapeHtml(dateStr) : ''}</div>
         </div>`;
     }).join('');
 
@@ -3017,30 +3019,30 @@ function renderOptionChain(data, container) {
 
     // Evaluate option health
     function evaluateOptionMetric(metricName, value, context) {
-        if (!value || value === '—') return { status: 'neutral', icon: '◯', color: '#999' };
+        if (!value || value === '—') return { status: 'neutral', icon: '◯', color: '#4b5563' };
 
         const numValue = parseFloat(value);
 
         switch (metricName) {
             case 'In-The-Money':
                 const itmPct = context.count > 0 ? (numValue / context.count) * 100 : 0;
-                if (itmPct > 60) return { status: 'good', icon: '✓', color: '#34a853' };
-                if (itmPct > 30) return { status: 'neutral', icon: '◯', color: '#999' };
-                return { status: 'bad', icon: '✗', color: '#ea4335' };
+                if (itmPct > 60) return { status: 'good', icon: '✓', color: '#137333' };
+                if (itmPct > 30) return { status: 'neutral', icon: '◯', color: '#4b5563' };
+                return { status: 'bad', icon: '✗', color: '#b91c1c' };
             case 'Total Volume':
-                if (numValue > 10000) return { status: 'good', icon: '↑', color: '#34a853' };
-                if (numValue > 1000) return { status: 'neutral', icon: '→', color: '#999' };
-                return { status: 'bad', icon: '↓', color: '#ea4335' };
+                if (numValue > 10000) return { status: 'good', icon: '↑', color: '#137333' };
+                if (numValue > 1000) return { status: 'neutral', icon: '→', color: '#4b5563' };
+                return { status: 'bad', icon: '↓', color: '#b91c1c' };
             case 'Open Interest':
-                if (numValue > 5000) return { status: 'good', icon: '↑', color: '#34a853' };
-                if (numValue > 500) return { status: 'neutral', icon: '→', color: '#999' };
-                return { status: 'bad', icon: '↓', color: '#ea4335' };
+                if (numValue > 5000) return { status: 'good', icon: '↑', color: '#137333' };
+                if (numValue > 500) return { status: 'neutral', icon: '→', color: '#4b5563' };
+                return { status: 'bad', icon: '↓', color: '#b91c1c' };
             case 'Avg Implied Vol':
-                if (numValue > 0.5) return { status: 'good', icon: '⚡', color: '#34a853' };
-                if (numValue > 0.2) return { status: 'neutral', icon: '◯', color: '#999' };
-                return { status: 'bad', icon: '⊗', color: '#ea4335' };
+                if (numValue > 0.5) return { status: 'good', icon: '⚡', color: '#137333' };
+                if (numValue > 0.2) return { status: 'neutral', icon: '◯', color: '#4b5563' };
+                return { status: 'bad', icon: '⊗', color: '#b91c1c' };
             default:
-                return { status: 'neutral', icon: '◯', color: '#999' };
+                return { status: 'neutral', icon: '◯', color: '#4b5563' };
         }
     }
 
@@ -3131,7 +3133,7 @@ function renderNewsSentiment(data, container) {
     // Render sentiment UI
     const sentimentEmoji = overallSentiment === 'positive' ? '🟢' : overallSentiment === 'negative' ? '🔴' : '⚪';
     const sentimentLabel = overallSentiment.charAt(0).toUpperCase() + overallSentiment.slice(1);
-    const sentimentColor = overallSentiment === 'positive' ? '#10b981' : overallSentiment === 'negative' ? '#ef4444' : '#9ca3af';
+    const sentimentColor = overallSentiment === 'positive' ? '#047857' : overallSentiment === 'negative' ? '#b91c1c' : '#4b5563';
 
     container.innerHTML = `
         <div style="display: flex; align-items: center; gap: 12px; padding: 12px; background-color: rgba(0,0,0,0.02); border-radius: 8px; border-left: 4px solid ${sentimentColor};">
@@ -3221,15 +3223,15 @@ function renderTrendPrediction() {
         if (bullishPercent >= 70) {
             trend = 'BULLISH';
             trendIcon = '📈';
-            trendColor = '#10b981';
-            borderColor = '#10b981';
+            trendColor = '#047857';
+            borderColor = '#047857';
             bgGradient = 'linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%)';
             prediction = 'Technical indicators suggest upward momentum. Consider buying or holding.';
         } else if (bullishPercent <= 30) {
             trend = 'BEARISH';
             trendIcon = '📉';
-            trendColor = '#ef4444';
-            borderColor = '#ef4444';
+            trendColor = '#b91c1c';
+            borderColor = '#b91c1c';
             bgGradient = 'linear-gradient(135deg, #fee2e2 0%, #fecaca 100%)';
             prediction = 'Technical indicators suggest downward pressure. Consider caution.';
         } else {
@@ -3258,9 +3260,9 @@ function renderTrendPrediction() {
                     </div>
                 </div>
                 <div style="text-align: right; font-size: 0.9em; color: #6b7280;">
-                    <div style="font-weight: 600; color: #10b981; font-size: 1.2em;">${bullishSignals}</div>
+                    <div style="font-weight: 600; color: #047857; font-size: 1.2em;">${bullishSignals}</div>
                     <div>Bullish Signals</div>
-                    <div style="font-weight: 600; color: #ef4444; font-size: 1.2em; margin-top: 8px;">${bearishSignals}</div>
+                    <div style="font-weight: 600; color: #b91c1c; font-size: 1.2em; margin-top: 8px;">${bearishSignals}</div>
                     <div>Bearish Signals</div>
                 </div>
             </div>
@@ -3327,8 +3329,8 @@ function renderDecisionSummaryFromPayload(payload, container) {
     const riskGates = payload.risk_gates || {};
 
     let actionColor = '#6b7280';
-    if ((payload.action || '').toUpperCase() === 'CONSIDER_LONG') actionColor = '#10b981';
-    if ((payload.action || '').toUpperCase() === 'REDUCE_RISK') actionColor = '#ef4444';
+    if ((payload.action || '').toUpperCase() === 'CONSIDER_LONG') actionColor = '#047857';
+    if ((payload.action || '').toUpperCase() === 'REDUCE_RISK') actionColor = '#b91c1c';
 
     const gatePills = Object.entries(riskGates)
         .map(([gate, tripped]) => {
@@ -3419,10 +3421,10 @@ function renderDecisionSummaryFallback(container) {
     let actionColor = '#6b7280';
     if (bullish >= bearish + 2) {
         action = 'CONSIDER LONG';
-        actionColor = '#10b981';
+        actionColor = '#047857';
     } else if (bearish >= bullish + 2) {
         action = 'REDUCE RISK';
-        actionColor = '#ef4444';
+        actionColor = '#b91c1c';
     }
 
     const noteHtml = notes.length > 0
@@ -3477,25 +3479,25 @@ async function renderTradingStrategy() {
 
         if (strategy.strategy_type === 'LONG') {
             strategyIcon = '📈';
-            strategyColor = '#10b981';
-            borderColor = '#10b981';
+            strategyColor = '#047857';
+            borderColor = '#047857';
             bgGradient = 'linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%)';
         } else if (strategy.strategy_type === 'SHORT') {
             strategyIcon = '📉';
-            strategyColor = '#ef4444';
-            borderColor = '#ef4444';
+            strategyColor = '#b91c1c';
+            borderColor = '#b91c1c';
             bgGradient = 'linear-gradient(135deg, #fee2e2 0%, #fecaca 100%)';
         }
 
         // Confidence badge
-        const confidenceColor = strategy.confidence === 'HIGH' ? '#10b981' :
+        const confidenceColor = strategy.confidence === 'HIGH' ? '#047857' :
                                 strategy.confidence === 'MEDIUM' ? '#f59e0b' : '#6b7280';
 
         // Build exit targets HTML
         let targetsHtml = '';
         if (strategy.exit_targets && strategy.exit_targets.length > 0) {
             const targetCardsHtml = strategy.exit_targets.map(function (target) {
-                const gainColor = target.gain_pct >= 0 ? '#10b981' : '#ef4444';
+                const gainColor = target.gain_pct >= 0 ? '#047857' : '#b91c1c';
                 const gainPrefix = target.gain_pct >= 0 ? '+' : '';
                 return '<div style="background: white; padding: 12px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">'
                     + '<div style="font-size: 0.75em; color: #6b7280; text-transform: uppercase; margin-bottom: 4px;">' + escapeHtml(target.level) + '</div>'
@@ -3560,13 +3562,13 @@ async function renderTradingStrategy() {
         if (strategy.stop_loss) {
             stopLossCardHtml = '<div style="background: rgba(255,255,255,0.5); padding: 12px; border-radius: 8px;">'
                 + '<div style="font-size: 0.75em; color: #6b7280; margin-bottom: 4px;">Stop Loss</div>'
-                + '<div style="font-size: 1.3em; font-weight: 700; color: #ef4444;">$' + strategy.stop_loss.toFixed(2) + '</div>'
+                + '<div style="font-size: 1.3em; font-weight: 700; color: #b91c1c;">$' + strategy.stop_loss.toFixed(2) + '</div>'
                 + '</div>';
         }
 
         let riskRewardCardHtml = '';
         if (strategy.risk_reward_ratio) {
-            const rrColor = strategy.risk_reward_ratio >= 2 ? '#10b981' : '#f59e0b';
+            const rrColor = strategy.risk_reward_ratio >= 2 ? '#047857' : '#f59e0b';
             riskRewardCardHtml = '<div style="background: rgba(255,255,255,0.5); padding: 12px; border-radius: 8px;">'
                 + '<div style="font-size: 0.75em; color: #6b7280; margin-bottom: 4px;">Risk/Reward</div>'
                 + '<div style="font-size: 1.3em; font-weight: 700; color: ' + rrColor + ';">' + strategy.risk_reward_ratio.toFixed(2) + ':1</div>'
@@ -3630,8 +3632,8 @@ function renderTechnicalSignals(_data, container) {
     const smaSignal = (window.currentPrice || 0) > (ind.sma20 || 0) && (ind.sma20 || 0) > (ind.sma50 || 0) ? 'Bullish' : (window.currentPrice || 0) < (ind.sma20 || 0) && (ind.sma20 || 0) < (ind.sma50 || 0) ? 'Bearish' : 'Mixed';
 
     const indicator = (emoji, label, value, signal, thresholds = {}) => {
-        const signalColor = signal === 'Overbought' || signal === 'Bearish' ? '#ef4444' :
-                           signal === 'Oversold' || signal === 'Bullish' ? '#10b981' :
+        const signalColor = signal === 'Overbought' || signal === 'Bearish' ? '#b91c1c' :
+                           signal === 'Oversold' || signal === 'Bullish' ? '#047857' :
                            signal === 'Trending' ? '#3b82f6' : '#6b7280';
 
         // Determine fill percentage for visual bar
@@ -3640,10 +3642,10 @@ function renderTechnicalSignals(_data, container) {
             fillPercent = Math.max(0, Math.min(100, ((parseFloat(value) - thresholds.min) / (thresholds.max - thresholds.min)) * 100));
         }
 
-        const barColor = signal === 'Overbought' ? '#ef4444' : signal === 'Oversold' ? '#10b981' : '#3b82f6';
-        const barRgb = barColor === '#ef4444'
+        const barColor = signal === 'Overbought' ? '#b91c1c' : signal === 'Oversold' ? '#047857' : '#3b82f6';
+        const barRgb = barColor === '#b91c1c'
             ? '239,68,68'
-            : barColor === '#10b981'
+            : barColor === '#047857'
                 ? '16,185,129'
                 : '59,130,246';
         const techBarHtml = thresholds.min !== undefined
@@ -3767,31 +3769,14 @@ async function loadAIBuys() {
     if (!container) return;
 
     try {
-        // Fetch both undervalued and growth stocks
-        const [undervaluedResponse, growthResponse] = await Promise.all([
-            fetch(`${API_BASE_URL}/api/screen-undervalued`),
-            fetch(`${API_BASE_URL}/api/screen-undervalued-growth`)
-        ]);
+        // Fetch undervalued stock recommendations from the route the proxy serves
+        const undervaluedResponse = await fetch(`${API_BASE_URL}/api/screen-undervalued`);
 
         let stocks = [];
 
         // Process undervalued stocks
         if (undervaluedResponse.ok) {
             const data = await undervaluedResponse.json();
-            if (Array.isArray(data)) {
-                stocks.push(...data);
-            } else if (data.stocks && Array.isArray(data.stocks)) {
-                stocks.push(...data.stocks);
-            } else if (data.data && Array.isArray(data.data)) {
-                stocks.push(...data.data);
-            } else if (typeof data === 'object' && data !== null) {
-                stocks.push(...Object.keys(data).slice(0, 10));
-            }
-        }
-
-        // Process growth stocks
-        if (growthResponse.ok) {
-            const data = await growthResponse.json();
             if (Array.isArray(data)) {
                 stocks.push(...data);
             } else if (data.stocks && Array.isArray(data.stocks)) {
@@ -3822,7 +3807,7 @@ async function loadAIBuys() {
               <div class="ai-buy-ticker" id="ticker-box-${escapeHtml(ticker)}" data-ticker="${escapeHtml(ticker)}" title="Analyze ${escapeHtml(ticker)}">
                 <span class="ticker-symbol">${escapeHtml(ticker)}</span>
                 <span class="ticker-price" id="price-${escapeHtml(ticker)}">...</span>
-                <span class="dividend-badge" id="dividend-${escapeHtml(ticker)}" style="display: none; margin-left: 4px; font-size: 12px; color: #10b981;">💰</span>
+                <span class="dividend-badge" id="dividend-${escapeHtml(ticker)}" style="display: none; margin-left: 4px; font-size: 12px; color: #047857;">💰</span>
             </div>
         `).join('');
 
@@ -3859,7 +3844,7 @@ async function loadAIBuys() {
                     if (hasDividend && tickerBox) {
                         // Apply green gradient background
                         tickerBox.style.background = 'linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%)';
-                        tickerBox.style.borderLeft = '4px solid #10b981';
+                        tickerBox.style.borderLeft = '4px solid #047857';
                         if (dividendBadge) dividendBadge.style.display = 'inline';
                     }
                 }

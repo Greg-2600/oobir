@@ -12,7 +12,9 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = REPO_ROOT / "web"
 DASHBOARD = WEB_DIR / "dashboard.html"
+ECONOMIC_CALENDAR = WEB_DIR / "economic-calendar.html"
 FLOW_API = REPO_ROOT / "flow_api.py"
+ROUTERS_DIR = REPO_ROOT / "routers"
 
 # Every section the dashboard renders. Each one must exist as an element id.
 DASHBOARD_SECTION_IDS = [
@@ -108,16 +110,15 @@ def _scoped_declarations(script: str):
         elif char == "}":
             if len(scope) > 1:
                 scope.pop()
-        elif char.isalpha() or char in "_$":
+        elif (char.isalpha() or char in "_$") and (
+            i == 0 or not (cleaned[i - 1].isalnum() or cleaned[i - 1] in "_$")
+        ):
             # Only start a word at a token boundary.
-            if i == 0 or not (cleaned[i - 1].isalnum() or cleaned[i - 1] in "_$"):
-                match = decl_re.match(cleaned, i)
-                if match:
-                    found.append(
-                        (tuple(scope), match.group(0).split()[0], match.group(1))
-                    )
-                    i = match.end()
-                    continue
+            match = decl_re.match(cleaned, i)
+            if match:
+                found.append((tuple(scope), match.group(0).split()[0], match.group(1)))
+                i = match.end()
+                continue
         i += 1
 
     return found
@@ -125,7 +126,11 @@ def _scoped_declarations(script: str):
 
 def _inline_scripts(html: str) -> list:
     """Return the contents of every inline <script> block (no src=)."""
-    return re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", html, flags=re.S)
+    return re.findall(
+        r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script[^>]*>",
+        html,
+        flags=re.DOTALL | re.IGNORECASE,
+    )
 
 
 class TestDashboardPageContracts(unittest.TestCase):
@@ -156,20 +161,26 @@ class TestDashboardPageContracts(unittest.TestCase):
             self.assertIn(f'id="{required}"', html, f"missing id #{required}")
 
     def test_dashboard_has_no_horizontal_overflow_guard(self):
-        """The page should pin to the viewport instead of scrolling the body."""
+        """Desktop can pin the board, but phones must keep vertical scroll."""
         html = DASHBOARD.read_text(encoding="utf-8")
-        self.assertIn("overflow: hidden", html)
-        self.assertIn("height: 100vh", html)
+        self.assertNotIn("html, body { height: 100%; overflow: hidden; }", html)
+        self.assertIn("@media (max-width: 768px)", html)
+        self.assertIn("overflow-y: auto", html)
+        self.assertIn("overflow: visible", html)
+        self.assertIn(".db-row.half", html)
+        self.assertIn("grid-template-columns: minmax(0, 1fr)", html)
 
     def test_dashboard_uses_relative_api_base(self):
         """API calls must use the serving origin so CORS never breaks."""
         html = DASHBOARD.read_text(encoding="utf-8")
-        self.assertIn("const API = window.location.origin", html)
+        self.assertIn(
+            "const API = window.OOBIR_API_BASE || window.location.origin", html
+        )
         self.assertNotIn("192.168.1.248", html)
 
     def test_dashboard_links_to_core_pages(self):
-        """The nav should expose the main analysis pages."""
-        html = DASHBOARD.read_text(encoding="utf-8")
+        """The shared nav should expose the main analysis pages."""
+        nav_js = (WEB_DIR / "nav.js").read_text(encoding="utf-8")
         for href in [
             "search.html",
             "index.html",
@@ -180,12 +191,18 @@ class TestDashboardPageContracts(unittest.TestCase):
             "watchlist.html",
             "calendar.html",
         ]:
-            self.assertIn(f'href="{href}"', html)
+            self.assertIn(f"href: '{href}'", nav_js)
 
     def test_dashboard_marks_itself_active_in_nav(self):
         """The dashboard should be the active nav item on its own page."""
         html = DASHBOARD.read_text(encoding="utf-8")
-        self.assertIn('href="dashboard.html" class="active"', html)
+        nav_js = (WEB_DIR / "nav.js").read_text(encoding="utf-8")
+        self.assertIn("data-nav", html)
+        self.assertIn('<script src="nav.js"></script>', html)
+        hrefs = re.findall(r"href:\s*'([^']+)'", nav_js)
+        self.assertEqual(hrefs[-1], "dashboard.html")
+        self.assertIn("item.href === active", nav_js)
+        self.assertIn("classList.add('active')", nav_js)
 
 
 class TestDashboardLoadingStates(unittest.TestCase):
@@ -416,15 +433,17 @@ class TestDashboardApiContract(unittest.TestCase):
     def test_dashboard_endpoints_exist_in_api(self):
         """Dashboard API calls must map to real routes."""
         html = DASHBOARD.read_text(encoding="utf-8")
-        api_source = FLOW_API.read_text(encoding="utf-8")
+        api_sources = [FLOW_API, *sorted(ROUTERS_DIR.glob("*.py"))]
 
         routes = set()
-        for match in re.finditer(r'@app\.get\("(/api/[^"]+)"', api_source):
-            route = match.group(1)
-            # Collapse FastAPI path params so /api/predict/{symbol} matches
-            # a call to /api/predict/AAPL.
-            route = re.sub(r"\{[^}]+\}", "*", route)
-            routes.add(route)
+        for api_source in api_sources:
+            source = api_source.read_text(encoding="utf-8")
+            for match in re.finditer(r'@(?:app|router)\.get\("(/api/[^"]+)"', source):
+                route = match.group(1)
+                # Collapse FastAPI path params so /api/predict/{symbol} matches
+                # a call to /api/predict/AAPL.
+                route = re.sub(r"\{[^}]+\}", "*", route)
+                routes.add(route)
 
         called = set()
         for match in re.finditer(r"api\(\s*[`'](/api/[^`'?]+)", html):
@@ -443,13 +462,22 @@ class TestDashboardApiContract(unittest.TestCase):
             )
             self.assertTrue(
                 match_found,
-                f"dashboard calls {path} but no matching route exists in flow_api.py",
+                f"dashboard calls {path} but no matching route exists in the API",
             )
 
-    def test_dashboard_uses_x_api_key_header(self):
-        """Requests must carry the API key header."""
-        html = DASHBOARD.read_text(encoding="utf-8")
-        self.assertIn("X-API-Key", html)
+    def test_frontend_does_not_send_api_key(self):
+        """Browser code must not carry the API key.
+
+        Same origin requests rely on the nginx proxy to attach the key, so no
+        key or X-API-Key header should ever reach the client.
+        """
+        for page in (DASHBOARD, ECONOMIC_CALENDAR):
+            html = page.read_text(encoding="utf-8")
+            self.assertNotIn(
+                "test-api-key-12345", html, f"{page.name} leaks the test key"
+            )
+            self.assertNotIn("X-API-Key", html, f"{page.name} sets an X-API-Key header")
+            self.assertNotIn("x-api-key", html, f"{page.name} sets an x-api-key header")
 
 
 class TestDashboardDiscovery(unittest.TestCase):
@@ -464,46 +492,44 @@ class TestDashboardDiscovery(unittest.TestCase):
         """Every HTML page that renders the shared app-nav."""
         return sorted(p.name for p in WEB_DIR.glob("*.html"))
 
+    def _nav_hrefs(self):
+        """Read the canonical link list from its one shared source."""
+        nav_js = (WEB_DIR / "nav.js").read_text(encoding="utf-8")
+        return re.findall(r"href:\s*'([^']+)'", nav_js)
+
     def test_every_page_nav_links_to_dashboard(self):
-        """Each page's primary nav should offer a link to the dashboard."""
+        """Every page mounts the shared nav, which links to the dashboard."""
         missing = []
         for name in self._nav_pages():
             html = (WEB_DIR / name).read_text(encoding="utf-8")
-            nav = re.search(r'<nav class="app-nav".*?</nav>', html, flags=re.S)
-            if not nav:
-                continue
-            if 'href="dashboard.html"' not in nav.group(0):
+            if "data-nav" not in html or '<script src="nav.js"></script>' not in html:
                 missing.append(name)
 
-        self.assertEqual(missing, [], f"Pages without a dashboard nav link: {missing}")
-
-    def test_dashboard_nav_link_is_last_in_nav(self):
-        """The dashboard link should sit at the end of the nav for consistency."""
-        out_of_place = []
-        for name in self._nav_pages():
-            html = (WEB_DIR / name).read_text(encoding="utf-8")
-            nav = re.search(r'<nav class="app-nav".*?</nav>', html, flags=re.S)
-            if not nav:
-                continue
-            links = re.findall(r'<a href="([^"]+)"', nav.group(0))
-            if "dashboard.html" in links and links[-1] != "dashboard.html":
-                out_of_place.append(f"{name}: {links[-1]}")
-
+        self.assertIn("dashboard.html", self._nav_hrefs())
         self.assertEqual(
-            out_of_place, [], f"Dashboard link is not last: {out_of_place}"
+            missing, [], f"Pages not mounting the shared nav include: {missing}"
         )
 
+    def test_dashboard_nav_link_is_last_in_nav(self):
+        """The dashboard link should sit at the end of the canonical nav."""
+        links = self._nav_hrefs()
+        self.assertTrue(links, "nav.js should define the canonical link list")
+        self.assertEqual(links[-1], "dashboard.html")
+        self.assertEqual(links.count("dashboard.html"), 1)
+
     def test_dashboard_is_active_on_its_own_page(self):
-        """The dashboard should be marked active in its own nav."""
+        """The shared include should mark the dashboard active by filename."""
         html = (WEB_DIR / "dashboard.html").read_text(encoding="utf-8")
-        self.assertIn('href="dashboard.html" class="active"', html)
+        nav_js = (WEB_DIR / "nav.js").read_text(encoding="utf-8")
+        self.assertIn("data-nav", html)
+        self.assertIn("function activeHref()", nav_js)
+        self.assertIn("item.href === active", nav_js)
+        self.assertIn("classList.add('active')", nav_js)
 
     def test_no_other_page_marks_dashboard_active(self):
-        """Only the dashboard itself may mark the link active."""
+        """Only the shared logic may mark the dashboard link active."""
         offenders = []
         for name in self._nav_pages():
-            if name == "dashboard.html":
-                continue
             html = (WEB_DIR / name).read_text(encoding="utf-8")
             if 'href="dashboard.html" class="active"' in html:
                 offenders.append(name)
@@ -529,7 +555,7 @@ class TestDashboardDiscovery(unittest.TestCase):
     def test_search_page_has_market_briefing_quick_link(self):
         """The landing page's quick links should include the briefing."""
         html = (WEB_DIR / "search.html").read_text(encoding="utf-8")
-        row = re.search(r'<div class="link-row".*?</div>', html, flags=re.S)
+        row = re.search(r'<div class="link-row".*?</div>', html, flags=re.DOTALL)
         self.assertIsNotNone(row, "search page should have a quick-link row")
         self.assertIn('href="dashboard.html"', row.group(0))
         self.assertIn("Market Briefing", row.group(0))

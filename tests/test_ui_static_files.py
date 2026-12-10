@@ -110,12 +110,18 @@ class TestAppJsContracts(unittest.TestCase):
         self.assertIn("exploration-rail", js)
         self.assertIn("recentTickers", js)
 
-    def test_stocks_page_has_dynamic_featured_tickers(self):
-        """The stock page should source featured tickers dynamically from the API."""
+    def test_stocks_page_uses_registered_screener_route(self):
+        """The stock page must call routes the GET-only web proxy can serve."""
         html = (WEB_DIR / "stocks.html").read_text(encoding="utf-8")
-        self.assertNotIn("const FEATURED_TICKERS", html)
-        self.assertNotIn("const fallbackTickers = ['SI=F'", html)
-        self.assertIn("const fallbackTickers = []", html)
+        self.assertNotIn("/api/featured-tickers", html)
+        self.assertNotIn("/api/screen-undervalued-growth", html)
+        self.assertIn("/api/screen-undervalued`", html)
+
+    def test_app_js_uses_registered_screener_route(self):
+        """The shared app script must not call routes that are not registered."""
+        js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+        self.assertNotIn("/api/screen-undervalued-growth", js)
+        self.assertIn("/api/screen-undervalued`", js)
 
     def test_keyboard_shortcuts_present(self):
         """Keyboard shortcuts should support fast search focus."""
@@ -124,6 +130,30 @@ class TestAppJsContracts(unittest.TestCase):
         self.assertIn("event.key === '/'", js)
         self.assertIn("event.key.toLowerCase() === 'k'", js)
         self.assertIn("event.ctrlKey || event.metaKey", js)
+
+
+class TestBrowserApiContracts(unittest.TestCase):
+    """Browser calls must use GET routes the web proxy can forward."""
+
+    def test_holdings_pages_use_get_batch_fundamentals(self):
+        for page in ("portfolio.html", "watchlist.html", "dividends.html"):
+            with self.subTest(page=page):
+                html = (WEB_DIR / page).read_text(encoding="utf-8")
+                self.assertIn("/api/batch/fundamentals?symbols=", html)
+                self.assertNotIn("method: 'POST'", html)
+                self.assertNotIn('method: "POST"', html)
+
+    def test_holdings_pages_parse_symbol_keyed_batch_fundamentals(self):
+        """GET batch fundamentals returns a symbol-keyed object, not a results array."""
+        for page in ("portfolio.html", "watchlist.html"):
+            with self.subTest(page=page):
+                html = (WEB_DIR / page).read_text(encoding="utf-8")
+                self.assertIn("/api/batch/fundamentals?symbols=", html)
+                self.assertNotIn("method: 'POST'", html)
+                self.assertNotIn('method: "POST"', html)
+                self.assertIn("Object.entries(data)", html)
+                self.assertIn("!s.error", html)
+                self.assertNotIn("data.results", html)
 
 
 class TestSearchPageContracts(unittest.TestCase):
@@ -138,11 +168,14 @@ class TestSearchPageContracts(unittest.TestCase):
         self.assertIn("function renderRecentTickers()", html)
 
     def test_search_page_top_nav_links_present(self):
-        """Search page should provide top-level navigation links."""
+        """Search page should mount the shared top-level navigation."""
         html = (WEB_DIR / "search.html").read_text(encoding="utf-8")
+        nav_js = (WEB_DIR / "nav.js").read_text(encoding="utf-8")
 
         self.assertIn('class="app-header"', html)
         self.assertIn('class="app-nav"', html)
+        self.assertIn("data-nav", html)
+        self.assertIn('<script src="nav.js"></script>', html)
         for href in [
             "search.html",
             "index.html",
@@ -152,23 +185,47 @@ class TestSearchPageContracts(unittest.TestCase):
             "metals.html",
             "commodities.html",
         ]:
-            self.assertIn(f'href="{href}"', html)
+            self.assertIn(f"href: '{href}'", nav_js)
 
 
 # ---------------------------------------------------------------------------
 # Shared nav contract helpers
 # ---------------------------------------------------------------------------
 
-ALL_NAV_PAGES = [
+CANONICAL_NAV_HREFS = [
     "search.html",
     "index.html",
     "screener.html",
     "markets.html",
+    "sectors.html",
+    "stocks.html",
+    "predictions.html",
+    "money-flow.html",
+    "dividends.html",
     "crypto.html",
     "metals.html",
     "commodities.html",
+    "portfolio.html",
+    "watchlist.html",
+    "options.html",
+    "backtest.html",
+    "correlations.html",
+    "compare-sectors.html",
+    "news-timeline.html",
+    "calendar.html",
+    "optimizer.html",
+    "correlation-matrix.html",
+    "volatility.html",
     "dashboard.html",
 ]
+
+ALL_NAV_PAGES = sorted(path.name for path in WEB_DIR.glob("*.html"))
+
+
+def _canonical_nav_hrefs() -> list:
+    """Read the one shared nav source instead of trusting duplicated markup."""
+    nav_js = (WEB_DIR / "nav.js").read_text(encoding="utf-8")
+    return re.findall(r"href:\s*'([^']+)'", nav_js)
 
 
 def _has_class(html: str, class_name: str) -> bool:
@@ -185,30 +242,28 @@ def _has_class(html: str, class_name: str) -> bool:
 
 
 def _assert_shared_header(test_case: unittest.TestCase, html: str) -> None:
-    """Assert canonical app-header structure is present."""
-    test_case.assertTrue(
-        _has_class(html, "app-header"), "canonical app-header class missing"
-    )
-    test_case.assertTrue(
-        _has_class(html, "app-header-content"), "canonical app-header-content missing"
-    )
-    test_case.assertTrue(
-        _has_class(html, "app-header-left"), "canonical app-header-left missing"
-    )
-    test_case.assertTrue(_has_class(html, "app-brand"), "canonical app-brand missing")
+    """Assert the page mounts the shared nav include and keeps its chrome."""
+    test_case.assertIn('name="viewport"', html, "viewport meta tag missing")
     test_case.assertTrue(_has_class(html, "app-nav"), "canonical app-nav missing")
-    for href in ALL_NAV_PAGES:
-        test_case.assertIn(f'href="{href}"', html)
+    test_case.assertIn("data-nav", html, "shared nav mount hook missing")
+    test_case.assertIn(
+        '<script src="nav.js"></script>', html, "shared nav script missing"
+    )
+    # The include owns the links; pages must not duplicate the list inline.
+    empty_nav = re.search(
+        r"<nav[^>]*\bdata-nav\b[^>]*>\s*</nav>", html, flags=re.IGNORECASE
+    )
+    test_case.assertIsNotNone(
+        empty_nav, "nav should be an empty shared mount point, not an inline list"
+    )
 
 
 class TestNavConsistency(unittest.TestCase):
-    """Every page must share the same canonical header/nav structure."""
+    """Every page must share the same canonical nav include."""
 
     def _check_page(self, filename: str) -> None:
         html = (WEB_DIR / filename).read_text(encoding="utf-8")
         _assert_shared_header(self, html)
-        # The page itself must be marked active in its own nav
-        self.assertIn(f'href="{filename}" class="active"', html)
 
     def test_search_nav(self):
         """search.html nav is consistent."""
@@ -230,13 +285,63 @@ class TestNavConsistency(unittest.TestCase):
         """crypto.html nav is consistent."""
         self._check_page("crypto.html")
 
-    def test_metals_nav(self):
-        """metals.html nav is consistent."""
-        self._check_page("metals.html")
+    def test_every_page_mounts_shared_nav(self):
+        """Every HTML page should include the hook, script and viewport meta."""
+        problems = []
+        for name in ALL_NAV_PAGES:
+            html = (WEB_DIR / name).read_text(encoding="utf-8")
+            if 'name="viewport"' not in html:
+                problems.append(f"{name}: missing viewport")
+            if "data-nav" not in html:
+                problems.append(f"{name}: missing data-nav hook")
+            if '<script src="nav.js"></script>' not in html:
+                problems.append(f"{name}: missing nav.js include")
+        self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_commodities_nav(self):
-        """commodities.html nav is consistent."""
-        self._check_page("commodities.html")
+    def test_canonical_link_list_lives_in_one_shared_source(self):
+        """The link order should exist once, in nav.js, with Briefing last."""
+        hrefs = _canonical_nav_hrefs()
+        self.assertEqual(hrefs, CANONICAL_NAV_HREFS)
+        self.assertEqual(len(hrefs), 24)
+        self.assertEqual(hrefs[-1], "dashboard.html")
+
+    def test_pages_do_not_duplicate_canonical_nav_links(self):
+        """Pages should mount the include rather than copy the link list."""
+        offenders = []
+        for name in ALL_NAV_PAGES:
+            html = (WEB_DIR / name).read_text(encoding="utf-8")
+            for href in CANONICAL_NAV_HREFS:
+                if f'<a href="{href}"' in html and "data-nav" in html:
+                    # Quick-link rows are allowed, inline nav duplicates are not.
+                    nav = re.search(
+                        r"<nav[^>]*\bdata-nav\b[^>]*>(.*?)</nav>",
+                        html,
+                        flags=re.DOTALL | re.IGNORECASE,
+                    )
+                    if nav and f'href="{href}"' in nav.group(1):
+                        offenders.append(f"{name}: {href}")
+        self.assertEqual(offenders, [], "\n".join(offenders))
+
+    def test_nav_active_logic_reads_filename_and_aliases(self):
+        """nav.js should mark the current page active, including aliases."""
+        nav_js = (WEB_DIR / "nav.js").read_text(encoding="utf-8")
+        self.assertIn("function currentFile()", nav_js)
+        self.assertIn("function activeHref()", nav_js)
+        self.assertIn("'economic-calendar.html': 'calendar.html'", nav_js)
+        self.assertIn("'sector-rotation.html': 'compare-sectors.html'", nav_js)
+        self.assertIn("item.href === active", nav_js)
+        self.assertIn("classList.add('active')", nav_js)
+
+    def test_index_landing_and_results_navs_both_use_shared_include(self):
+        """index.html has two nav regions; both must be shared mount points."""
+        html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+        navs = re.findall(
+            r'<nav[^>]*class="[^"]*app-nav[^"]*"[^>]*>', html, flags=re.IGNORECASE
+        )
+        self.assertEqual(len(navs), 2)
+        for opening in navs:
+            self.assertIn("data-nav", opening)
+        self.assertIn('class="app-nav results-top-nav" data-nav', html)
 
     def test_dashboard_nav(self):
         """dashboard.html nav is consistent."""
@@ -258,9 +363,10 @@ class TestCryptoPageContracts(unittest.TestCase):
             self.assertIn(f'data-ticker="{ticker}"', html)
 
     def test_crypto_page_loads_charts_via_api(self):
-        """Chart-loading script should call the price-history API."""
+        """Chart loading should use the shared batch helper."""
         html = (WEB_DIR / "crypto.html").read_text(encoding="utf-8")
-        self.assertIn("api/price-history/", html)
+        self.assertIn('<script src="request-queue.js"></script>', html)
+        self.assertIn("fetchPriceHistoryBatch", html)
         self.assertIn("loadCryptoCharts", html)
 
 
@@ -279,9 +385,10 @@ class TestMetalsPageContracts(unittest.TestCase):
             self.assertIn(f'data-ticker="{ticker}"', html)
 
     def test_metals_page_loads_charts_via_api(self):
-        """Chart-loading script should call the price-history API."""
+        """Chart loading should use the shared batch helper."""
         html = (WEB_DIR / "metals.html").read_text(encoding="utf-8")
-        self.assertIn("api/price-history/", html)
+        self.assertIn('<script src="request-queue.js"></script>', html)
+        self.assertIn("fetchPriceHistoryBatch", html)
         self.assertIn("loadMetalsCharts", html)
 
 
@@ -306,9 +413,10 @@ class TestCommoditiesPageContracts(unittest.TestCase):
             self.assertIn(label, html)
 
     def test_commodities_page_loads_charts_via_api(self):
-        """Chart-loading script should call the price-history API."""
+        """Chart loading should use the shared batch helper."""
         html = (WEB_DIR / "commodities.html").read_text(encoding="utf-8")
-        self.assertIn("api/price-history/", html)
+        self.assertIn('<script src="request-queue.js"></script>', html)
+        self.assertIn("fetchPriceHistoryBatch", html)
         self.assertIn("loadCommoditiesCharts", html)
 
 

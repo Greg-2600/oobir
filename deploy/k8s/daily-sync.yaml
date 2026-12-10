@@ -1,0 +1,69 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oobir-daily-sync
+  namespace: oobir
+  labels:
+    app.kubernetes.io/name: oobir
+    app.kubernetes.io/component: daily-sync
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: oobir
+      app.kubernetes.io/component: daily-sync
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: oobir
+        app.kubernetes.io/component: daily-sync
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: netweather
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: NotIn
+                    values:
+                      - netweather-agent-1
+      containers:
+        - name: daily-sync
+          image: ghcr.io/greg-2600/oobir@sha256:1d9a2560171f86270fafc8503880c00f9bc8494bc4600983810bcd26ce707ce4
+          imagePullPolicy: IfNotPresent
+          command:
+            - python
+            - scripts/daily_sync_scheduler.py
+          env:
+            - name: TZ
+              value: "America/New_York"
+            - name: SYNC_HOUR
+              value: "18"
+            - name: SYNC_MINUTE
+              value: "0"
+            - name: SYNC_ON_STARTUP
+              value: "0"
+            - name: PGHOST
+              value: "oobir-postgres"
+            - name: PGPORT
+              value: "5432"
+            - name: PGDATABASE
+              value: "oobir"
+            - name: PGUSER
+              value: "oobir"
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: oobir-secrets
+                  key: POSTGRES_PASSWORD
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 512Mi

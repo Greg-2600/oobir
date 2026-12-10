@@ -3,7 +3,7 @@
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Crypto - OOBIR</title>
+        <title>Crypto — OOBIR</title>
         <link rel="stylesheet" href="styles.css">
         <link rel="icon" href="favicon.svg" type="image/svg+xml">
         <style>
@@ -105,8 +105,8 @@
         .stock-card.trend-up   { border-left: 3px solid #10b981; }
         .stock-card.trend-down { border-left: 3px solid #ef4444; }
         .stock-card.trend-neutral { background: white; border-color: #e5e7eb; }
-        .stock-card.trend-up .stock-price   { color: #059669; }
-        .stock-card.trend-down .stock-price { color: #dc2626; }
+        .stock-card.trend-up .stock-price   { color: #065f46; }
+        .stock-card.trend-down .stock-price { color: #b91c1c; }
         .stock-card.trend-up:hover, .stock-card.trend-down:hover { transform: translateY(-2px); }
 
         .stock-card-header {
@@ -139,7 +139,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            color: #9ca3af;
+            color: #4b5563;
             font-size: 0.85em;
             border: 1px solid #e5e7eb;
             position: relative;
@@ -170,40 +170,13 @@
                         <a class="app-brand" href="search.html">OOBIR</a>
                         <span class="app-page-label">Crypto</span>
                     </div>
-                    <nav class="app-nav" aria-label="Primary navigation">
-                        <a href="search.html">Search</a>
-                        <a href="index.html">Stock Screen</a>
-                        <a href="screener.html">Fundamentals</a>
-                        <a href="markets.html">Markets</a>
-                        <a href="sectors.html">Sectors</a>
-                        <a href="stocks.html">AI Picks</a>
-                        <a href="predictions.html">AI Predictions</a>
-                        <a href="money-flow.html">Money Flow</a>
-                        <a href="crypto.html" class="active">Crypto</a>
-                        <a href="metals.html">Metals</a>
-                        <a href="portfolio.html">Portfolio</a>
-                        <a href="watchlist.html">Watchlist</a>
-                        <a href="options.html">Options</a>
-                        <a href="backtest.html">Backtest</a>
-                          <a href="correlations.html">Correlations</a>
-                        <a href="compare-sectors.html">Compare</a>
-                        <a href="optimizer.html">Optimizer</a>
-                        <a href="correlation-matrix.html">Corr Matrix</a>
-                        <a href="volatility.html">Volatility</a>
-                        <a href="news-timeline.html">News</a>
-                        <a href="calendar.html">Calendar</a>
-                        <a href="predictions.html">AI</a>
-                        <a href="news-timeline.html">News</a>
-                        <a href="calendar.html">Calendar</a>
-                        <a href="commodities.html">Commodities</a>
-                        <a href="dashboard.html">Briefing</a>
-                    </nav>
+                    <nav class="app-nav" data-nav aria-label="Primary navigation"></nav>
                     <button id="theme-toggle" class="theme-toggle" aria-label="Toggle dark mode">🌙</button>
                 </div>
             </header>
 
             <div class="crypto-header-section">
-                <h1>₿ Crypto Dashboard</h1>
+                <h1 class="page-title">₿ Crypto Dashboard</h1>
                 <p class="hero-subtitle">30-day mini candlesticks with 5-day trend signals</p>
                 <div class="hero-tags">
                     <span class="pill">Live OHLC mini charts</span>
@@ -447,6 +420,7 @@
         </div>
 
         <script src="config.js"></script>
+        <script src="request-queue.js"></script>
         <script>
         const CRYPTO_META = {
             'BTC-USD':       { category: 'layer1',     label: 'Layer 1' },
@@ -644,65 +618,69 @@
         }
 
         async function loadCryptoCharts() {
-            const apiBase = (typeof window !== 'undefined' && window.OOBIR_API_BASE)
-                ? window.OOBIR_API_BASE
-                : (window.location.hostname === 'localhost'
-                    ? 'http://localhost:8000'
-                    : `${window.location.protocol}//${window.location.hostname}:8000`);
+            const apiBase = window.OOBIR_API_BASE || window.location.origin;
 
             const cards = document.querySelectorAll('.stock-card');
+            const entries = [];
             for (const card of cards) {
                 const ticker  = card.getAttribute('data-ticker');
                 const chartEl = card.querySelector('.mini-chart');
                 const priceEl = card.querySelector('.stock-price');
                 if (!ticker || !chartEl) continue;
                 decorateCard(card, ticker);
+                chartEl.textContent = 'Loading...';
+                entries.push({ card, ticker, chartEl, priceEl });
+            }
+            if (entries.length === 0) return;
+
+            let rowsByTicker = {};
+            try {
+                rowsByTicker = await window.OOBIR_REQUESTS.fetchPriceHistoryBatch(
+                    apiBase,
+                    entries.map(entry => entry.ticker)
+                );
+            } catch (err) {
+                console.error('crypto chart error', err);
+            }
+
+            for (const entry of entries) {
+                const card = entry.card;
+                const ticker = entry.ticker;
+                const chartEl = entry.chartEl;
+                const priceEl = entry.priceEl;
+                const data = rowsByTicker[ticker] || [];
+                const recent = data.slice(-30);
+                if (!recent || recent.length === 0) {
+                    chartEl.textContent = 'No data';
+                    if (priceEl) priceEl.textContent = '—';
+                    continue;
+                }
+                drawCandles(chartEl, recent);
+
                 try {
-                    const res = await fetch(`${apiBase}/api/price-history/${encodeURIComponent(ticker)}?days=30`);
-                    if (!res.ok) { chartEl.textContent = 'No data'; continue; }
-                    let json = await res.json();
-                    let data = [];
-                    if (Array.isArray(json)) data = json;
-                    else if (json.data && Array.isArray(json.data)) data = json.data;
-                    else if (json.prices && Array.isArray(json.prices)) data = json.prices;
-
-                    const recent = data.slice(-30);
-                    if (!recent || recent.length === 0) {
-                        chartEl.textContent = 'No data';
-                        if (priceEl) priceEl.textContent = '—';
-                        continue;
-                    }
-                    drawCandles(chartEl, recent);
-
-                    try {
-                        const closes = recent.map(p => Number(p.Close ?? p.close ?? p.c ?? NaN)).filter(v => !isNaN(v));
-                        card.classList.remove('trend-up', 'trend-down', 'trend-neutral');
-                        if (closes.length >= 5) {
-                            const last  = closes[closes.length - 1];
-                            const prior = closes[closes.length - 5];
-                            const pct = prior === 0 ? 0 : (last - prior) / Math.abs(prior);
-                            const dir = pct > 0 ? 'up' : (pct < 0 ? 'down' : 'flat');
-                            card.classList.add(dir === 'flat' ? 'trend-neutral' : 'trend-' + dir);
-                            setTrendBadge(card, dir, pct);
-                        } else if (closes.length >= 2) {
-                            const last = closes[closes.length - 1];
-                            const prev = closes[closes.length - 2];
-                            const pct  = prev === 0 ? 0 : (last - prev) / Math.abs(prev);
-                            const dir  = last > prev ? 'up' : (last < prev ? 'down' : 'flat');
-                            card.classList.add(dir === 'flat' ? 'trend-neutral' : 'trend-' + dir);
-                            setTrendBadge(card, dir, pct);
-                        } else {
-                            card.classList.add('trend-neutral');
-                            setTrendBadge(card, 'flat', 0);
-                        }
-                    } catch (e) {
+                    const closes = recent.map(p => Number(p.Close ?? p.close ?? p.c ?? NaN)).filter(v => !isNaN(v));
+                    card.classList.remove('trend-up', 'trend-down', 'trend-neutral');
+                    if (closes.length >= 5) {
+                        const last  = closes[closes.length - 1];
+                        const prior = closes[closes.length - 5];
+                        const pct = prior === 0 ? 0 : (last - prior) / Math.abs(prior);
+                        const dir = pct > 0 ? 'up' : (pct < 0 ? 'down' : 'flat');
+                        card.classList.add(dir === 'flat' ? 'trend-neutral' : 'trend-' + dir);
+                        setTrendBadge(card, dir, pct);
+                    } else if (closes.length >= 2) {
+                        const last = closes[closes.length - 1];
+                        const prev = closes[closes.length - 2];
+                        const pct  = prev === 0 ? 0 : (last - prev) / Math.abs(prev);
+                        const dir  = last > prev ? 'up' : (last < prev ? 'down' : 'flat');
+                        card.classList.add(dir === 'flat' ? 'trend-neutral' : 'trend-' + dir);
+                        setTrendBadge(card, dir, pct);
+                    } else {
                         card.classList.add('trend-neutral');
                         setTrendBadge(card, 'flat', 0);
                     }
-                } catch (err) {
-                    chartEl.textContent = 'Error';
-                    if (priceEl) priceEl.textContent = '—';
-                    console.error('crypto chart error', ticker, err);
+                } catch (e) {
+                    card.classList.add('trend-neutral');
+                    setTrendBadge(card, 'flat', 0);
                 }
             }
         }
@@ -730,6 +708,6 @@
             if (themeToggle) themeToggle.addEventListener('click', toggleTheme);
             applyTheme(getPreferredTheme());
         })();        </script>
-    </script>
+    <script src="nav.js"></script>
 </body>
 </html>

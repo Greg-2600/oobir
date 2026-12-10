@@ -11,6 +11,7 @@ os.environ["OOBIR_AUTH_ENABLED"] = "true"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
+
 import flow_api
 
 flow_api.API_KEYS.add(TEST_API_KEY)
@@ -39,9 +40,8 @@ _TC.__init__ = _patched_tc_init
 # ---------------------------------------------------------------------------
 import tempfile
 
-_test_db_file = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
-_test_db_path = Path(_test_db_file.name)
-_test_db_file.close()
+with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as _test_db_file:
+    _test_db_path = Path(_test_db_file.name)
 
 import db as _db_module
 
@@ -56,14 +56,54 @@ def api_key_header():
 
 
 @pytest.fixture(scope="function", autouse=True)
+def enable_ai_for_legacy_modules(request, monkeypatch):
+    """Legacy AI route tests predate the opt-in default; keep them explicit."""
+    module = getattr(request, "module", None)
+    filename = Path(getattr(module, "__file__", "")).name
+    if filename == "test_web_ui_integration.py":
+        monkeypatch.setenv("OOBIR_AI_ENABLED", "true")
+        monkeypatch.delenv("OOBIR_LLM_BACKEND", raising=False)
+
+
+@pytest.fixture(scope="function", autouse=True)
+def reset_llm_backends():
+    """Keep the process-wide LLM backend registry isolated per test."""
+    import llm_backends
+
+    with llm_backends._LOCK:
+        llm_backends._BACKENDS.clear()
+        llm_backends._DEFAULT = None
+    yield
+    with llm_backends._LOCK:
+        llm_backends._BACKENDS.clear()
+        llm_backends._DEFAULT = None
+
+
+@pytest.fixture(scope="function", autouse=True)
 def reset_test_db():
     """Reset the SQLite connection and clear cache before each test."""
+    if _db_module._conn is not None:
+        try:
+            _db_module._conn.close()
+        except Exception:
+            pass
     _db_module._conn = None
+    with _db_module._lru_lock:
+        _db_module._lru_cache.clear()
     try:
-        conn = _db_module.get_db_conn()
+        conn = _db_module._get_conn()
         conn.execute("DELETE FROM cache")
         conn.commit()
+        conn.close()
     except Exception:
         pass
-    yield
     _db_module._conn = None
+    yield
+    if _db_module._conn is not None:
+        try:
+            _db_module._conn.close()
+        except Exception:
+            pass
+    _db_module._conn = None
+    with _db_module._lru_lock:
+        _db_module._lru_cache.clear()

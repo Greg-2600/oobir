@@ -472,21 +472,15 @@ class TestDataEndpoints(unittest.TestCase):
         mock_get_decision_engine.assert_called_with("AAPL", ["MSFT", "NVDA"])
 
     @patch("db_timescale.get_conn")
-    @patch("db_timescale.list_fundamental_tickers")
-    @patch("db_timescale.fetch_latest_fundamentals_bulk")
-    @patch("db_timescale.fetch_latest_fundamentals")
+    @patch("db_timescale.fetch_related_fundamentals")
     def test_related_stocks_endpoint_returns_ranked_results(
         self,
-        mock_fetch_fundamentals,
-        mock_fetch_fundamentals_bulk,
-        mock_list_tickers,
+        mock_fetch_related,
         mock_get_conn,
     ):
         """Test related stocks endpoint returns similarity-ranked related symbols."""
         mock_conn = MagicMock()
         mock_get_conn.return_value = mock_conn
-
-        mock_list_tickers.return_value = ["TSLA", "RIVN", "NIO", "F", "GM"]
 
         fundamentals_map = {
             "TSLA": {
@@ -541,10 +535,10 @@ class TestDataEndpoints(unittest.TestCase):
             },
         }
 
-        mock_fetch_fundamentals.return_value = fundamentals_map["TSLA"]
-        mock_fetch_fundamentals_bulk.return_value = {
-            ticker: fundamentals_map[ticker] for ticker in ["RIVN", "NIO", "F", "GM"]
-        }
+        mock_fetch_related.return_value = [
+            {"ticker": ticker, "raw_info": fundamentals_map[ticker]["raw_info"]}
+            for ticker in ["TSLA", "RIVN", "NIO", "F", "GM"]
+        ]
 
         response = self.client.get("/api/related-stocks/TSLA?limit=3")
 
@@ -560,21 +554,15 @@ class TestDataEndpoints(unittest.TestCase):
         mock_conn.close.assert_called_once()
 
     @patch("db_timescale.get_conn")
-    @patch("db_timescale.list_fundamental_tickers")
-    @patch("db_timescale.fetch_latest_fundamentals_bulk")
-    @patch("db_timescale.fetch_latest_fundamentals")
+    @patch("db_timescale.fetch_related_fundamentals")
     def test_related_stocks_respects_exclude_list(
         self,
-        mock_fetch_fundamentals,
-        mock_fetch_fundamentals_bulk,
-        mock_list_tickers,
+        mock_fetch_related,
         mock_get_conn,
     ):
         """Test related stocks endpoint does not return explicitly excluded symbols."""
         mock_conn = MagicMock()
         mock_get_conn.return_value = mock_conn
-
-        mock_list_tickers.return_value = ["TSLA", "RIVN", "NIO", "F"]
 
         fundamentals = {
             "raw_info": {
@@ -586,12 +574,10 @@ class TestDataEndpoints(unittest.TestCase):
                 "dividendYield": 0.0,
             }
         }
-        mock_fetch_fundamentals.return_value = fundamentals
-        mock_fetch_fundamentals_bulk.return_value = {
-            "RIVN": fundamentals,
-            "NIO": fundamentals,
-            "F": fundamentals,
-        }
+        mock_fetch_related.return_value = [
+            {"ticker": ticker, "raw_info": fundamentals["raw_info"]}
+            for ticker in ["TSLA", "RIVN", "NIO", "F"]
+        ]
 
         response = self.client.get("/api/related-stocks/TSLA?limit=3&exclude=RIVN,NIO")
 
@@ -790,6 +776,43 @@ class TestDataEndpoints(unittest.TestCase):
 
         self.assertEqual(response.status_code, 500)
 
+    @patch("flow.get_money_flow_stocks")
+    def test_money_flow_screener_rejects_invalid_period(self, mock_get_money_flow):
+        """Invalid periods are rejected before any market-data call."""
+        response = self.client.get(
+            "/api/screener/money-flow?period=decade&direction=in"
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("period", response.json()["detail"])
+        mock_get_money_flow.assert_not_called()
+
+    @patch("flow.get_money_flow_stocks")
+    def test_money_flow_screener_rejects_invalid_direction(self, mock_get_money_flow):
+        """Invalid directions are rejected before any market-data call."""
+        response = self.client.get(
+            "/api/screener/money-flow?period=day&direction=sideways"
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("direction", response.json()["detail"])
+        mock_get_money_flow.assert_not_called()
+
+    @patch("db.get_cached_data", return_value=None)
+    @patch("db.set_cached_data")
+    @patch("flow.ensure_ollama")
+    @patch("flow.get_money_flow_stocks")
+    def test_money_flow_screener_normalizes_case(
+        self, mock_get_money_flow, mock_ensure_ollama, mock_set_cache, mock_get_cache
+    ):
+        """Period and direction are normalized to lowercase."""
+        mock_get_money_flow.return_value = []
+
+        response = self.client.get("/api/screener/money-flow?period=DAY&direction=IN")
+
+        self.assertEqual(response.status_code, 200)
+        mock_get_money_flow.assert_called_once_with("day", "in", 25)
+
     @patch("db.get_cached_data", return_value=None)
     @patch("db.set_cached_data")
     @patch("flow_api.get_fundamentals_payload")
@@ -833,34 +856,40 @@ class TestDataEndpoints(unittest.TestCase):
 
     @patch("db.get_cached_data", return_value=None)
     @patch("db.set_cached_data")
-    @patch("flow_api.get_price_history_payload")
+    @patch("db_timescale.fetch_price_history_bulk")
+    @patch("db_timescale.get_conn")
     def test_batch_price_history(
-        self, mock_get_price_history, mock_set_cache, mock_get_cache
+        self, mock_get_conn, mock_bulk, mock_set_cache, mock_get_cache
     ):
         """Test batch price history endpoint."""
-        mock_get_price_history.side_effect = [
-            {"data": [{"Date": "2024-01-01", "Close": 150.0}]},
-            {"data": [{"Date": "2024-01-01", "Close": 140.0}]},
-        ]
+        rows = [{"Date": "2024-01-01", "Close": 150.0}]
+        mock_bulk.return_value = {"AAPL": rows, "GOOGL": rows}
 
         response = self.client.post("/api/batch/price-history", json=["AAPL", "GOOGL"])
 
         self.assertEqual(response.status_code, 200)
         data = response.json()
-        self.assertIn("AAPL", data)
-        self.assertIn("GOOGL", data)
+        self.assertEqual(data["AAPL"], {"data": rows})
+        self.assertEqual(data["GOOGL"], {"data": rows})
+        self.assertEqual(mock_get_conn.call_count, 1)
 
     @patch("db.get_cached_data", return_value=None)
     @patch("db.set_cached_data")
-    @patch("flow_api.get_price_history_payload")
+    @patch("flow_api._price_history_from_provider")
+    @patch("db_timescale.fetch_price_history_bulk")
+    @patch("db_timescale.get_conn")
     def test_batch_price_history_partial_error(
-        self, mock_get_price_history, mock_set_cache, mock_get_cache
+        self,
+        mock_get_conn,
+        mock_bulk,
+        mock_provider,
+        mock_set_cache,
+        mock_get_cache,
     ):
         """Test batch price history handles partial errors."""
-        mock_get_price_history.side_effect = [
-            {"data": [{"Date": "2024-01-01", "Close": 150.0}]},
-            Exception("Failed to fetch"),
-        ]
+        rows = [{"Date": "2024-01-01", "Close": 150.0}]
+        mock_bulk.return_value = {"AAPL": rows}
+        mock_provider.side_effect = Exception("Failed to fetch")
 
         response = self.client.post(
             "/api/batch/price-history", json=["AAPL", "INVALID"]
@@ -871,6 +900,7 @@ class TestDataEndpoints(unittest.TestCase):
         self.assertIn("AAPL", data)
         self.assertIn("INVALID", data)
         self.assertIn("error", data["INVALID"])
+        self.assertEqual(mock_get_conn.call_count, 1)
 
     @patch("db.get_cached_data", return_value=None)
     @patch("db.set_cached_data")
@@ -989,12 +1019,12 @@ class TestDataEndpoints(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("csv", response.json()["detail"])
 
-    def test_export_fundamentals_invalid_format(self):
+    def test_export_fundamentals_invalid_format_simple(self):
         """Test export fundamentals returns 400 for invalid format."""
         response = self.client.get("/api/export/fundamentals/AAPL?format=xml")
         self.assertEqual(response.status_code, 400)
 
-    def test_export_price_history_invalid_format(self):
+    def test_export_price_history_invalid_format_simple(self):
         """Test export price history returns 400 for invalid format."""
         response = self.client.get("/api/export/price-history/AAPL?format=xml")
         self.assertEqual(response.status_code, 400)

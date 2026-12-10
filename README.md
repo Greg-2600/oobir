@@ -5,8 +5,12 @@
 ![Docker](https://img.shields.io/badge/Cloud_Native-Docker-blue?logo=docker)
 ![AI](https://img.shields.io/badge/AI-Ollama_LLM-purple?logo=ai)
 ![HTML5](https://img.shields.io/badge/Web_UI-HTML5_CSS3_JS-orange?logo=html5)
-![Tests](https://img.shields.io/badge/Tests-420_Passing-brightgreen)
+![Tests](https://img.shields.io/badge/Tests-1216_Passing-brightgreen)
 ![Status](https://img.shields.io/badge/Status-Production_Ready-success)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23966299.svg)](https://doi.org/10.5281/zenodo.23966299)
+[![CI](https://github.com/Greg-2600/oobir/actions/workflows/ci.yml/badge.svg)](https://github.com/Greg-2600/oobir/actions/workflows/ci.yml)
+[![Security](https://github.com/Greg-2600/oobir/actions/workflows/security.yml/badge.svg)](https://github.com/Greg-2600/oobir/actions/workflows/security.yml)
+[![UI Selenium Smoke](https://github.com/Greg-2600/oobir/actions/workflows/ui-selenium.yml/badge.svg)](https://github.com/Greg-2600/oobir/actions/workflows/ui-selenium.yml)
 
 > **Enterprise-grade stock analysis combining REST APIs, AI-powered insights, technical & fundamental analysis in a cloud-native architecture**
 
@@ -15,7 +19,8 @@
 **OOBIR** is a production-ready **REST API-first stock analysis platform** powered by artificial intelligence and built with modern cloud-native architecture. Developed in **Python** with **FastAPI**, containerized with **Docker**, and enhanced by **Ollama LLM**, OOBIR delivers comprehensive stock market intelligence through both **fundamental** and **technical analysis** approaches.
 
 **Key Differentiators:**
-- 🔌 **REST API First**: 44 production-ready endpoints including data, AI analysis, ownership/analyst data, trading strategy, ML prediction, batch export, and screener routes with auto-generated OpenAPI docs
+
+- 🔌 **REST API First**: 50 production-ready endpoints including data, AI analysis, ownership/analyst data, trading strategy, ML prediction, batch export, and screener routes with auto-generated OpenAPI docs
 - 🤖 **AI-Powered**: Local Ollama LLM (Llama 3.2) for privacy-preserving intelligent analysis
 - ☁️ **Cloud-Native**: Docker containerization for deployment anywhere (AWS, Azure, GCP, on-premises)
 - 🐍 **Python-Driven**: Modern Python 3.11+ with type hints, async support, and clean architecture
@@ -26,23 +31,26 @@
 
 - [Quick Start](#-quick-start-2-minutes)
 - [Bootstrapping Historical Data](#bootstrapping-historical-data)
+- [Operations Guide](docs/OPERATIONS.md)
+- [Azure k3s Deployment](docs/AZURE_K3S.md)
+- [API Versioning and Deprecation Policy](docs/API_VERSIONING.md)
 - [Key Features](#-key-features)
 - [Machine Learning Predictions](#machine-learning-predictions)
-- [REST API](#-rest-api)
+- [REST API](#rest-api)
 - [Testing](#testing)
 - [Troubleshooting](#troubleshooting)
 
 ### Technology Stack
 
 | Layer | Technology | Purpose |
-|-------|-----------|---------|
+| ------- | ----------- | --------- |
 | **Backend** | Python 3.11+ | Core business logic and data processing |
 | **REST API** | FastAPI | High-performance async API endpoints |
 | **AI/LLM** | Ollama (Llama 3.2) | Local, privacy-preserving AI analysis |
 | **ML** | scikit-learn | Gradient-boosted price-direction model + backtesting |
 | **Frontend** | HTML5/CSS3/JavaScript | Interactive Web dashboard |
 | **Containers** | Docker & Docker Compose | Cloud-native deployment |
-| **Data Source** | yfinance | Real-time market data |
+| **Data Source** | yfinance (Stooq fallback for price history) | Real-time market data |
 | **Time-Series DB** | TimescaleDB | Price history & technical indicator storage |
 
 ### Analysis Capabilities
@@ -61,28 +69,33 @@
 - **💼 Portfolio Tracker**: Holdings with P&L, sector allocation donut chart, and localStorage persistence
 - **⭐ Watchlist**: Sortable multi-ticker watchlist with price/volume/change data and localStorage persistence
 - **🏦 Options Analyzer**: Live option chain with calls/puts, Greeks (delta/gamma/theta/vega), and P&L builder
-- **🌐 REST API**: 30 production-ready endpoints with OpenAPI documentation
+- **🌐 REST API**: 50 production-ready endpoints with OpenAPI documentation
 - **☁️ Cloud-Native**: Docker containerization for any cloud (AWS, Azure, GCP) or on-premises
-
 
 ## 📸 Screenshots
 
 ### Landing Page — Stock Screener
+
 ![Landing Page](docs/screenshots/01_landing_page.png)
 
 ### Stock Analysis — Overview & Trading Strategy
+
 ![Stock Overview](docs/screenshots/02_stock_overview.png)
 
 ### Company Summary & Price History Chart
+
 ![Fundamentals & Chart](docs/screenshots/04_fundamentals_data.png)
 
 ### REST API Documentation (Swagger UI)
+
 ![API Docs](docs/screenshots/05_api_docs.png)
 
 ### Stock Screener Page
+
 ![Stock Screener](docs/screenshots/06_stock_screener.png)
 
 ### Market Briefing — Daily Dashboard
+
 ![Market Briefing](docs/screenshots/07_market_briefing.png)
 
 ---
@@ -90,14 +103,28 @@
 ## ⚡ Quick Start (2 Minutes)
 
 ### Using Docker (Recommended)
+
 ```bash
-# 1. Start all services
+# 1. Create .env and replace the placeholder credentials
+#    Compose requires POSTGRES_PASSWORD and OOBIR_API_KEYS.
+cp .env.example .env
+
+# 2. Start the stack. AI analysis is off by default and Ollama is optional.
 docker compose up -d --build
 
-# 2. Download AI model
-docker compose exec ollama ollama pull huihui_ai/llama3.2-abliterate:3b
+# 3. Optional: enable AI. Use the local Ollama profile:
+docker compose --profile ollama up -d --build
+docker compose --profile ollama exec oobir_ollama ollama pull huihui_ai/llama3.2-abliterate:3b
+# Then set OOBIR_AI_ENABLED=true for the app.
+#
+# Or use a hosted OpenAI-compatible backend instead of Ollama:
+# OOBIR_AI_ENABLED=true
+# OOBIR_LLM_BACKEND=openai_compatible
+# OOBIR_LLM_BASE_URL=https://your-provider.example/v1
+# OOBIR_LLM_MODEL=your-model-name
+# OOBIR_LLM_API_KEY=replace-with-your-provider-api-key
 
-# 3. Access the platform
+# 4. Access the platform
 # 🌐 Web UI: http://localhost:2009
 # 📚 API Docs: http://localhost:2010/docs
 # ✅ Health Check: curl http://localhost:2010/health
@@ -105,19 +132,27 @@ docker compose exec ollama ollama pull huihui_ai/llama3.2-abliterate:3b
 # Note: UI port 2009 is intentional, chosen to reflect Bitcoin's first year (2009).
 ```
 
+PostgreSQL is not published on the host; it is reachable only from other
+Compose services at `postgres:5432`. Compose has no default database password
+or API key. Copy `.env.example` to `.env`, change both values, and keep the
+result out of git. Set `OOBIR_ENV=production` (or `prod`) to make the app refuse
+to start when `OOBIR_API_KEYS` or `PGPASSWORD` is missing instead of using the
+development fallbacks.
+
 ### Local Development
+
 ```bash
 # 1. Setup Python environment
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 
-# 2. Start API server
+# 2. Start API server (direct runs default to 127.0.0.1:8000)
 python flow_api.py
-# API runs on http://localhost:2010
+# API runs on http://localhost:8000
 
 # 3. Serve Web UI (separate terminal)
 cd web && python -m http.server 2009
-# Web UI on http://localhost:2009
+# Open http://localhost:2009/?api_base=http://localhost:8000
 ```
 
 **That's it!** Search for any stock ticker (e.g., AAPL, MSFT, TSLA) in the Web UI to see real-time analysis.
@@ -138,6 +173,9 @@ scripts/bootstrap_db_data.sh sp500_tickers.txt
 
 # Increase fetch batch size (default: 50)
 BATCH_SIZE=75 scripts/bootstrap_db_data.sh
+
+# The sync tooling accepts the same cap under its shared variable
+OOBIR_SYNC_BATCH_SIZE=75 scripts/bootstrap_db_data.sh
 ```
 
 The script handles everything in one shot: fetches price history and fundamentals from Yahoo Finance, loads both into Postgres, computes technical indicators, and prints a summary of loaded ticker counts.
@@ -167,9 +205,45 @@ docker compose exec daily-sync python scripts/daily_sync.py AAPL MSFT TSLA
 docker compose exec daily-sync python scripts/daily_sync.py --prices-only
 docker compose exec daily-sync python scripts/daily_sync.py --fundamentals-only
 ```
+
+When no tickers are given, the sync also adds S&P 500 members that are not in
+the database yet. It adds up to 50 new members per run and fetches about one
+year of prices for each new member. The constituent list comes from the public
+Wikipedia page when it is reachable and has a plausible size, otherwise the
+checked in `sp500_tickers.txt` is used. The other file,
+`sp500_missing_tickers.txt`, stays unchanged because the ML universe reads it
+and it is an older subset of the index. Runs with explicit tickers keep the
+previous behavior and do not preload.
+
+Resource limits and locking keep one sync from consuming all RAM on a 4 GB
+server:
+
+| Variable | Default | Purpose |
+| -------- | ------- | ------- |
+| `OOBIR_SYNC_BATCH_SIZE` | `50` | Tickers fetched per batch. A short pause between batches lets memory be released. |
+| `OOBIR_SYNC_MAX_TICKERS` | `0` | Optional per-run cap; `0` or unset means all tracked tickers. |
+| `OOBIR_SYNC_BATCH_PAUSE` | `1.0` | Seconds to sleep between batches. |
+| `OOBIR_SYNC_LOCK` | `oobir-daily-sync.lock` in the process temporary directory (`tempfile.gettempdir()`, often `/tmp`, overridable with `TMPDIR`) | Process lock. A second sync exits non-zero without fetching. |
+| `OOBIR_HEAVY_JOB_LOCK` | off | Optional shared lock path (or `1` for `oobir-heavy-job.lock` in the process temporary directory) used by both sync and ML jobs. |
+| `OOBIR_SP500_PRELOAD` | `1` | Set to `0` to turn off the preload of new S&P 500 members. |
+| `OOBIR_SP500_PRELOAD_MAX_NEW` | `50` | New index members added per run. `0` adds none. |
+| `OOBIR_SP500_PRELOAD_PERIOD` | `1y` | yfinance period for the first fetch of a new member. |
+| `OOBIR_SP500_SOURCE` | `auto` | Set to `fallback` to skip Wikipedia and use `sp500_tickers.txt`. |
+
+The `--no-sp500-preload` flag turns off preload for one run. The
+`OOBIR_SYNC_MAX_TICKERS` cap applies to the combined list, with tracked tickers
+first. If the cap leaves no room, no new members are added that run and the
+sync says so in its preload summary.
+
+Do not run a full daily sync and an ML train/backtest at the same time on a small
+host. For an explicit cross-guard, set `OOBIR_HEAVY_JOB_LOCK` to the same path
+for the sync and the API/ML process; a running sync then rejects a new ML job
+(and vice versa). The sync always holds its own `OOBIR_SYNC_LOCK`.
+
 ## 🎯 Key Features
 
 ### 1. Interactive Web Dashboard
+
 - **Real-time stock search** with instant data loading
 - **Professional candlestick charts** with hover tooltips
 - **Technical indicators overlay**: SMA 20 (blue), SMA 50 (orange), Bollinger Bands (purple)
@@ -191,6 +265,7 @@ docker compose exec daily-sync python scripts/daily_sync.py --fundamentals-only
 - **Custom Favicon**: SVG favicon (`favicon.svg`) with blue rounded rectangle and "oo" monogram, matching the brand across all HTML pages
 
 ### 2. Market Briefing Dashboard
+
 - **Single-screen daily overview** (`web/dashboard.html`) that fits the viewport without scrolling
 - **Everything at a glance**: index snapshot, futures & pre-market, Fear & Greed, top movers, ML direction signals, earnings this week, key macro events and sector rotation
 - **Hourly auto-refresh** with a manual refresh button
@@ -200,13 +275,15 @@ docker compose exec daily-sync python scripts/daily_sync.py --fundamentals-only
 - **Easy to find** — linked from the header nav on every page, plus a promo banner on the landing page and a quick link on the search page
 
 ### 3. Comprehensive REST API
-- **44 production endpoints** spanning data, ownership/analyst data, AI analysis, trading strategy, ML prediction, batch export, screener, caching, and health checks
+
+- **50 production endpoints** spanning data, ownership/analyst data, AI analysis, trading strategy, ML prediction, batch export, screener, caching, and health checks
 - **Auto-generated documentation** with Swagger UI
 - **CORS enabled** for web applications
 - **Health monitoring** for app and AI services
 - **Error handling** with meaningful HTTP status codes
 
 ### 4. Machine Learning Price-Direction Lab
+
 - **Pure scikit-learn** directional model — no LLM in the request path
 - **Interactive Model Lab** (`web/predictions.html`) with live-tunable model, horizon, margin, feature groups, folds, and train cap
 - **Four estimator families**: gradient boosting, random forest, extra trees, logistic regression
@@ -215,6 +292,7 @@ docker compose exec daily-sync python scripts/daily_sync.py --fundamentals-only
 - **Date-bounded TimescaleDB history fetch** and in-process result caching for responsiveness
 
 ### 5. AI-Powered Analysis & Trading Strategy
+
 - **Fundamental analysis**: Company metrics, growth trends, financial health
 - **Technical analysis**: Chart patterns, indicator interpretation, trend identification
 - **Balance sheet analysis**: Asset quality, debt levels, liquidity
@@ -224,6 +302,7 @@ docker compose exec daily-sync python scripts/daily_sync.py --fundamentals-only
 - **Trading strategy**: Entry/exit targets, stop loss, risk/reward ratios, timeframe—all intelligently calculated from technical indicators and analyst targets
 
 ### 6. Intelligent Caching Layer
+
 - **Market-aware SQLite caching** for all data and AI endpoints
 - **Smart expiration logic** respecting US stock market hours (9:30 AM - 4:00 PM ET)
 - **Cache management APIs** for stats, selective invalidation, and full flush
@@ -231,6 +310,7 @@ docker compose exec daily-sync python scripts/daily_sync.py --fundamentals-only
 - **Transparent operation** with automatic cache hit/miss handling—no configuration needed
 
 ### 7. Cloud-Native Architecture
+
 - **Docker containerization** for consistent deployment
 - **Multi-container orchestration** with Docker Compose
 - **Service mesh** (Ollama + FastAPI + Nginx) with automatic health checks
@@ -240,6 +320,7 @@ docker compose exec daily-sync python scripts/daily_sync.py --fundamentals-only
 ### 8. Dual Analysis Approach
 
 **Fundamental Analysis:**
+
 - P/E ratio, market cap, EPS, dividend yield
 - Balance sheet: assets, liabilities, equity
 - Income statement: revenue, operating income, net income
@@ -247,6 +328,7 @@ docker compose exec daily-sync python scripts/daily_sync.py --fundamentals-only
 - Earnings calendar and corporate events
 
 **Technical Analysis:**
+
 - 120+ days of OHLCV (candlestick) data
 - Moving averages: SMA 20, SMA 50
 - Volatility indicators: Bollinger Bands
@@ -257,6 +339,7 @@ docker compose exec daily-sync python scripts/daily_sync.py --fundamentals-only
 ### 9. Intelligent Trading Strategy Generation
 
 **Automatically Generated Entry/Exit Strategy:**
+
 - **Entry Targets**: Calculated from technical support levels and analyst targets
 - **Exit Targets**: Three levels (conservative 5%, moderate 10%, aggressive 20%)
 - **Stop Loss**: Determined from key technical support and SMA levels
@@ -266,6 +349,7 @@ docker compose exec daily-sync python scripts/daily_sync.py --fundamentals-only
 - **Integrated Analysis**: Combines RSI, MACD, Moving Averages, Bollinger Bands with analyst price targets
 
 **Strategy Types:**
+
 - **LONG**: Bullish setup with bullish technical signals (≥65% bullish indicators)
 - **SHORT**: Bearish setup with bearish signals (≤35% bullish indicators)
 - **WAIT**: Neutral/mixed signals with unclear direction (<35% or >65% threshold not met)
@@ -277,6 +361,7 @@ All strategies are displayed in the Web UI with color-coded cards (green for LON
 Ten dedicated single-page tools for deep-dive market analysis, all accessible from the main nav on every page:
 
 #### 📊 Correlation Matrix (`correlation-matrix.html`)
+
 - **N×N rolling correlation heatmap** for up to 40 tickers with configurable window (5–200 days)
 - **Hierarchical clustering dendrogram** auto-reorders rows/columns by similarity
 - **Color scale** from red (negative) through white (zero) to blue (positive)
@@ -284,6 +369,7 @@ Ten dedicated single-page tools for deep-dive market analysis, all accessible fr
 - **NaN guards** and missing-data handling for incomplete datasets
 
 #### 📉 Volatility Dashboard (`volatility.html`)
+
 - **Implied Volatility (IV)** chart over rolling 6-month windows
 - **IV Rank** — current IV vs. the 1-year range (0–100%)
 - **IV Percentile** — percentage of days in the past year below current IV
@@ -292,6 +378,7 @@ Ten dedicated single-page tools for deep-dive market analysis, all accessible fr
 - **Stock vs. Market** comparison using SPY as the market proxy
 
 #### 🔄 Backtester (`backtest.html`)
+
 - **Monte Carlo simulation** (1,000–50,000 runs) with configurable initial capital ($1K–$10M)
 - **Entry/Exit strategies**: SMA crossover, buy-and-hold, and custom price targets
 - **Position sizing**: Fixed amount or fixed % of portfolio
@@ -299,6 +386,7 @@ Ten dedicated single-page tools for deep-dive market analysis, all accessible fr
 - **NaN guard** preventing crashes when no trades occur (e.g., SMA crossover produces no signals)
 
 #### 🎯 Portfolio Optimizer (`optimizer.html`)
+
 - **Efficient Frontier** computation across 10–100 portfolios with risk-free rate
 - **Tangency portfolio** highlighted — maximum Sharpe ratio
 - **Risk/Return scatter** with color-coded portfolios (green = efficient, red = dominated)
@@ -306,18 +394,21 @@ Ten dedicated single-page tools for deep-dive market analysis, all accessible fr
 - **Null-safe**: Handles empty or zero-variance inputs gracefully
 
 #### 📰 News Sentiment Timeline (`news-timeline.html`)
+
 - **Price vs. sentiment overlay chart** — normalized price line with bullish/bearish article bars grouped by week
 - **Mock news fallback** when yfinance returns no articles (ensures page always renders)
 - **Sentiment-colored article cards** — green (bullish >0.2), red (bearish <-0.2), gray (neutral)
 - **Source attribution** and date display on each article
 
 #### 📅 Earnings & Dividend Calendar (`calendar.html`)
+
 - **Upcoming earnings** with confirmed/expected badges, EPS estimates, and time-of-day (BM/AM/PM)
 - **Historical earnings** surprise data (actual vs. estimated)
 - **Dividend dates**: Ex-date, pay date, amount, yield — with a dividend calendar heatmap
 - **Market indices**: Broad market events (FOMC, CPI, NFP) as informational chips
 
 #### 💼 Portfolio Tracker (`portfolio.html`)
+
 - **Holdings table**: Ticker, shares, cost basis, current price, total value, unrealized P&L ($ and %)
 - **Sector allocation donut chart** with labeled percentages
 - **Individual ticker cards** with 7-day mini-chart, P&L, and yield
@@ -325,12 +416,14 @@ Ten dedicated single-page tools for deep-dive market analysis, all accessible fr
 - **State persisted** in localStorage — survives page refreshes
 
 #### ⭐ Watchlist (`watchlist.html`)
+
 - **Sortable watchlist table**: Ticker, price, 1D/1W/1M change, volume, market cap, P/E
 - **Color-coded change cells**: Green for up, red for down
 - **"Add ticker" chip** to append new tickers without navigating away
 - **localStorage persistence** — watchlist survives browser restarts
 
 #### 🏦 Options Analyzer (`options.html`)
+
 - **Option chain table** for a given ticker at a given expiration
 - **Calls and puts** split into In-The-Money and Out-of-The-Money sections
 - **Columns**: Strike, Last, Chg, Bid, Ask, Volume, Open Interest, IV, Delta, Gamma, Theta, Vega
@@ -338,11 +431,13 @@ Ten dedicated single-page tools for deep-dive market analysis, all accessible fr
 - **Expiration date picker** — fetch chains for any available expiry
 
 #### 📈 Sector Comparison (`compare-sectors.html`)
+
 - **Compare up to 6 sectors/industries** across 8 metrics: 1-month return, 1-year return, P/E, Forward P/E, PEG, Div Yield, 52-week beta, 5-year revenue growth
 - **Horizontal bar chart** per metric with best-in-class highlighted in blue
 - **Ranking table** with weighted composite score
 
 #### 📋 Market Briefing (`dashboard.html`)
+>
 > 📖 **Deep dive:** see [`docs/MARKET_BRIEFING.md`](docs/MARKET_BRIEFING.md).
 
 The single-page daily market overview — everything worth knowing at a glance, on one screen, refreshed automatically.
@@ -366,7 +461,7 @@ The dashboard needs no API key configuration of its own: it calls the same-origi
 #### Where to find it
 
 | Entry point | What you see |
-|---|---|
+| --- | --- |
 | **Header nav** on every page | A `Briefing` link, last in the primary nav |
 | **Stock Screen** (`index.html`) | A promo banner above the Market Radar, with a "Refreshes hourly" badge |
 | **Search** (`search.html`) | A "Market Briefing" quick-link pill |
@@ -377,20 +472,20 @@ The dashboard needs no API key configuration of its own: it calls the same-origi
 - **TimescaleDB** (PostgreSQL extension) as the primary time-series store for price history and technical indicators
 - **Hypertable partitioning** on `price_history` and `technical_indicators` tables for fast queries on large datasets
 - **Chunk pruning** on date-bounded fetches — ML price history queries avoid scanning expired chunks
-- **Batch fundamentals API** (`POST /api/batch/fundamentals`) for bulk-loading S&P 500+ tickers in a single call
+- **Batch fundamentals API** (`GET`/`POST /api/batch/fundamentals`) for bulk-loading S&P 500+ tickers in a single call; the GET form accepts `?symbols=AAPL,MSFT` and works through the read-only web proxy
 - **Incremental sync** via `daily-sync` container that runs on weekdays at 6 PM ET
 
 ## 🏗️ Architecture
 
 ### System Architecture
 
-```
+```text
 ┌─────────────────────────────────────────────────────────────┐
 │                    PRESENTATION LAYER                        │
 │  ┌──────────────┬──────────────┬──────────────────────────┐ │
 │  │  CLI Tool    │   REST API   │   Interactive Web UI     │ │
 │  │  (flow.py)   │ (FastAPI)    │   (HTML5/CSS3/JS)        │ │
-│  │              │ • 44 Endpoints│   • Candlestick Charts  │ │
+│  │              │ • 50 Endpoints│   • Candlestick Charts  │ │
 │  │              │ • OpenAPI Docs│   • Real-time Search    │ │
 │  │              │ • Health Checks│  • ML Model Lab        │ │
 │  └──────────────┴──────────────┴──────────────────────────┘ │
@@ -421,7 +516,7 @@ The dashboard needs no API key configuration of its own: it calls the same-origi
 
 ### Container Architecture (Docker)
 
-```
+```text
 ┌──────────────────────────────────────────────────────────────────┐
 │                        Docker Host                                │
 │                                                                   │
@@ -430,7 +525,7 @@ The dashboard needs no API key configuration of its own: it calls the same-origi
 │  │  (oobir_   │  │  (oobir_   │  │  (oobir_   │  │  (oobir_   │ │
 │  │   web)     │  │   app)     │  │  ollama)   │  │  postgres) │ │
 │  │            │  │            │  │            │  │            │ │
-│  │ Port: 2009 │  │ Port: 2010 │  │ Port:11436 │  │ Port: 5432 │ │
+│  │ Port: 2009 │  │ Port: 2010 │  │ 11436 opt. │  │ internal   │ │
 │  │            │  │            │  │            │  │            │ │
 │  │ Serves:    │  │ Provides:  │  │ Runs:      │  │ Stores:    │ │
 │  │ • Web UI   │  │ • REST API │  │ • LLM      │  │ • Prices   │ │
@@ -461,7 +556,8 @@ The cache system respects US stock market hours (9:30 AM - 4:00 PM ET, Mon-Fri) 
 - **Absolute TTL**: All data expires after 24 hours regardless of market state
 
 **Example Timeline:**
-```
+
+```text
 Monday 9:20 AM  → Cache price history
 Monday 9:30 AM  → Market opens: cache expires (data is from before open)
 Monday 11:00 AM → Fetch fresh data, cache it
@@ -474,7 +570,7 @@ Tuesday 9:31 AM → Market opens: cache expires (old data from before open)
 #### Cache Features
 
 | Feature | Details |
-|---------|---------|
+| --------- | --------- |
 | **Storage** | SQLite database (`cache.db`, auto-initialized) |
 | **Endpoints** | All data endpoints leverage caching automatically |
 | **Statistics** | Track hits, misses, and memory usage via API |
@@ -498,6 +594,7 @@ curl -X POST http://localhost:2010/api/cache-flush
 ```
 
 **Sample Statistics Response:**
+
 ```json
 {
   "total_entries": 45,
@@ -521,6 +618,7 @@ curl -X POST http://localhost:2010/api/cache-flush
 #### Implementation Details
 
 **Market-Aware Expiration Logic** (in `db.py`):
+
 ```python
 def _should_expire_cache(cached_at_str: str) -> bool:
     # Always expire if older than 24 hours
@@ -540,11 +638,13 @@ def _should_expire_cache(cached_at_str: str) -> bool:
 ```
 
 **FastAPI Integration** (in `flow_api.py`):
+
 - All data endpoints automatically cache results using `with_cache()` wrapper
 - AI analysis endpoints use `with_ai_cache()` with `market_aware=True` flag
 - Cache hits return immediately; misses trigger fresh API calls
 
 **Testing**: Comprehensive test suite in `tests/test_cache_layer.py` covers:
+
 - CRUD operations (set, get, clear)
 - Market-aware expiration with datetime mocking
 - Complex data serialization (nested dicts, lists, empty data)
@@ -564,8 +664,9 @@ Run cache tests: `pytest tests/test_cache_layer.py -v`
 ## Features
 
 ### 🎨 Interactive Web Dashboard
+
 - **Real-Time Stock Search**: Search any ticker symbol with instant data loading
-- **Enhanced Stock Header**: 
+- **Enhanced Stock Header**:
   - Company name with sector/industry display
   - Horizontal price trend summary (1D/1W/1M % change, 52W range, volume vs avg)
   - Clickable OOBIR logo for quick return to landing page
@@ -576,7 +677,7 @@ Run cache tests: `pytest tests/test_cache_layer.py -v`
   - Bollinger Bands (purple shaded area) - 20-period with 2 standard deviations
   - Hover tooltips showing OHLC data
 - **Smart Card Display**: Automatically hides empty data cards when no information available
-- **Comprehensive Financial Data**: 
+- **Comprehensive Financial Data**:
   - Fundamentals (P/E ratio, market cap, earnings, etc.)
   - Price history (120+ days of OHLCV data)
   - Balance sheet metrics
@@ -590,6 +691,7 @@ Run cache tests: `pytest tests/test_cache_layer.py -v`
 - **Responsive Design**: Optimized for desktop and tablet viewing
 
 ### 📋 Market Briefing Dashboard
+
 - **One-Screen Daily Overview**: The whole day's market picture on a single viewport — no scrolling
 - **Nine Live Cards**:
   - Index snapshot (SPY / QQQ / DIA / IWM) with fund names
@@ -606,6 +708,7 @@ Run cache tests: `pytest tests/test_cache_layer.py -v`
 - **Auto-Refresh**: Rebuilds itself every 60 minutes
 
 ### 🤖 Advanced AI & LLM Capabilities
+
 - **LLM-Powered Intelligence**: Integrated Ollama LLM (huihui_ai/llama3.2-abliterate:3b) for sophisticated AI analysis
 - **9 Specialized AI Analysis Functions**: Fundamental, technical, balance sheet, income statement, and full report generation
 - **AI Technical Analysis**: LLM-powered analysis of technical indicators (precomputed SMA, RSI, MACD, Bollinger Bands, volume)
@@ -613,8 +716,8 @@ Run cache tests: `pytest tests/test_cache_layer.py -v`
 - **Intelligent Recommendations**: AI-generated buy/sell/hold recommendations available in detailed, sentence, or single-word formats
 - **Context-Aware Reasoning**: LLM synthesizes multiple data sources to provide nuanced, multi-perspective analysis
 
-
 ### 🧠 Machine Learning Prediction Lab
+
 - **Scikit-Learn Directional Model**: Predicts UP / FLAT / DOWN forward return with no LLM in the request path
 - **Integrated into Stock Results**: Full Model Lab is embedded directly in the stock results page (no page navigation needed) — scroll to "AI Predictions" section chip
 - **Interactive Model Lab**: Tune model family, horizon, flat band, feature groups, folds, and training cap live from the AI Predictions page
@@ -622,16 +725,17 @@ Run cache tests: `pytest tests/test_cache_layer.py -v`
 - **Walk-Forward Backtesting**: Honest out-of-sample metrics (accuracy, balanced accuracy, per-class F1, majority baseline)
 - **Explainability**: Permutation-importance feature drivers and training-set class balance per run
 - **Fast & Cached**: Date-bounded TimescaleDB history fetch plus in-process caching of identical configurations
-- **CLI Tooling**: `python -m ml train|predict|backtest` for reproducible offline experiments
-
+- **CLI Tooling**: `python -m ml train|predict|backtest|registry` for reproducible offline experiments
 
 ### 📊 Data Intelligence Layer
+
 - **Multi-Source Financial Data**: Real-time and historical data across fundamentals, technicals, options, and analyst consensus
 - **Earnings Intelligence**: Calendar events, quarterly financials, and historical trends
 - **Market Sentiment**: Real-time news aggregation with AI-powered sentiment analysis
 - **Stock Screening**: Algorithmic screening for undervalued large-cap stocks
 
 ### 🐳 Cloud & Container Deployment
+
 - **Docker-First Architecture**: Containerized application with Docker Compose orchestration
 - **Cloud-Native Ready**: Deploy to AWS, Azure, GCP, or on-premises with identical reproducibility
 - **Service Mesh Integration**: Multi-container setup (app + web + Ollama) with automatic health checks
@@ -640,30 +744,47 @@ Run cache tests: `pytest tests/test_cache_layer.py -v`
 
 ### Code Quality & Linting
 
-OOBIR maintains strict code quality standards with multi-language linting:
-
-- **Black** (`flow_api.py`, `db.py`, `db_timescale.py`, `ml/`, `tests/`): PEP 8 compliant formatting — 31 files, 0 reformatting needed
-- **mypy** (`flow_api.py`, `db.py`, `db_timescale.py`, `ml/`): Full type checking with `--ignore-missing-imports` — 0 errors in 13 source files
-- **Bandit** (`flow_api.py`, `db.py`, `db_timescale.py`, `ml/`): Security analysis — 0 High, 0 Medium, 0 Low issues (2 intentional `# nosec` suppressions)
-- **pylint** (`flow_api.py`, `db.py`, `db_timescale.py`): 10.00/10 score, 0 errors
-- **ESLint** (`web/*.js`): 0 errors, 0 warnings — consistent JS across all web pages
-- **Pytest** (`tests/`): 420 tests passing (ignore=tests/ui), 76% code coverage
+Contributor PRs must pass the offline gates in `.github/workflows/ci.yml` and
+`.github/workflows/security.yml`. Run the same checks locally before pushing:
 
 ```bash
-# Run all linters
-black --check flow_api.py db.py db_timescale.py ml/ tests/
-mypy flow_api.py db.py db_timescale.py ml/ --ignore-missing-imports
-bandit -r flow_api.py db.py db_timescale.py ml/
-pylint flow_api.py db.py db_timescale.py --disable=all --enable=E
-npx eslint web/*.js
-pytest tests/ --ignore=tests/ui --tb=no -q
+# Python lint and formatting (configured in .ruff.toml)
+ruff check .
+ruff format --check .
+
+# JavaScript (configured in eslint.config.cjs)
+npm ci --no-audit --no-fund
+npm run lint:js
+
+# Shell scripts
+shellcheck -x scripts/*.sh tests/scripts/*.sh
+
+# YAML and GitHub Actions workflows
+yamllint .github docker-compose.yml
+
+# Markdown (configured in .markdownlint-cli2.jsonc)
+npx markdownlint-cli2 "README.md" "docs/**/*.md"
+
+# SQL migrations
+sqlfluff lint db/init
+
+# Python security scan
+bandit -q -r . -x ./.git,./tests,./node_modules
+
+# Offline test suite with the CI coverage floor
+pytest --ignore=tests/ui --cov=. --cov-fail-under=81
 ```
 
+CI also runs Hadolint on the `Dockerfile`, Actionlint on the workflows, and
+CodeQL/Gitleaks security scans. The Selenium browser tests under `tests/ui/`
+run in the separate `ui-selenium.yml` workflow because they need a browser.
+
 ### 🚀 REST API & Platform Features
-- **40+ Comprehensive Endpoints**: data, AI analysis, trading strategy, ML prediction, batch export, screener, cache management, and health checks
+
+- **50 Comprehensive Endpoints**: data, AI analysis, trading strategy, ML prediction, batch export, screener, cache management, and health checks
 - **REST API with AutoDocs**: Full OpenAPI 3.0/Swagger documentation auto-generated by FastAPI
 - **Triple Interface Architecture**: Identical functionality via CLI, REST API, and Web UI without code duplication
-- **Health Monitoring**: Real-time service health checks for app and Ollama LLM with graceful fallbacks
+- **Health Monitoring**: Real-time health checks for the app, Ollama, SQLite cache, and configured PostgreSQL/TimescaleDB with graceful fallbacks
 - **Production Error Handling**: Comprehensive error responses with actionable messages and proper HTTP status codes
 - **Enterprise Scalability**: Stateless design supports horizontal scaling via Docker and Kubernetes orchestration
 
@@ -682,6 +803,7 @@ pip install -r requirements.txt
 ### Dependencies
 
 **Core Libraries:**
+
 - FastAPI: REST API framework
 - yfinance: Stock data fetching
 - ollama: LLM integration
@@ -690,9 +812,11 @@ pip install -r requirements.txt
 - pandas / numpy: Data processing and numerical computing
 
 **Frontend:**
+
 - HTML5, CSS3, vanilla JavaScript (no external dependencies)
 
 **Development:**
+
 - pytest: Testing framework
 - unittest.mock: Test mocking
 
@@ -703,23 +827,27 @@ See `requirements.txt` and `dev-requirements.txt` for full list.
 ### Accessing the Web Dashboard
 
 **With Docker (Recommended):**
+
 ```bash
 docker compose up -d
 # Open browser to http://localhost:2009
 ```
 
 **Locally:**
+
 ```bash
-# Terminal 1: Start API server
+# Terminal 1: Start API server (direct runs default to 127.0.0.1:8000)
 python flow_api.py
-# Runs on http://localhost:2010
+# Runs on http://localhost:8000
 
 # Terminal 2: Serve web UI
 cd web && python -m http.server 2009
-# Open http://localhost:2009 in browser
+# Open http://localhost:2009/?api_base=http://localhost:8000 in browser
+# The static server does not proxy /api/, so pass the API base explicitly.
 ```
 
 **Remote Deployment:**
+
 ```bash
 # After SSH to remote server
 # Web UI: http://192.168.1.248:2009
@@ -761,7 +889,7 @@ cd web && python -m http.server 2009
 
 ### Web UI Files
 
-```
+```text
 web/
 ├── index.html             # Main stock analysis page
 ├── stocks.html            # AI Picks
@@ -793,22 +921,31 @@ web/
 ### Customizing the Web UI
 
 **Change API Base URL:**
-Edit `web/config.js`:
-```javascript
-const API_BASE_URL = 'http://192.168.1.248:2010'; // Change to your API server
+`web/config.js` resolves the API base for every page. By default it uses the
+page origin, which works because Nginx proxies `/api/`. To override it without
+editing files, open the page with an `api_base` query parameter:
+
+```text
+http://192.168.1.248:2009/?api_base=http://192.168.1.248:8180
 ```
+
+The same value can be supplied through
+`<meta name="oobir-api-base" content="http://...">` or by setting
+`window.OOBIR_API_BASE` before `config.js` loads. Only absolute `http://` or
+`https://` values are accepted, and the UI origin must be allowed by
+`OOBIR_CORS_ORIGINS` for cross-origin calls.
 
 **Styling:**
 Edit `web/styles.css` to customize colors, fonts, layout, etc.
 
 **Chart Colors:**
 In `web/app.js`, modify the color constants in `renderPriceHistory()`:
+
 - Green candles: `#22c55e`
 - Red candles: `#ef4444`
 - SMA 20: `#3b82f6`
 - SMA 50: `#f59e0b`
 - Bollinger Bands: `#a78bfa`
-
 
 ## CLI Usage
 
@@ -828,49 +965,95 @@ python flow.py TSLA get_analyst_price_targets
 python flow.py --list
 ```
 
-### AI Analysis (Requires Ollama)
+### AI Analysis (Opt-In)
 
-**Using environment variable:**
+AI analysis is disabled by default. Set `OOBIR_AI_ENABLED=true` (or `1`) to
+enable it. Without that flag, AI routes return HTTP 503 and no model is called;
+the rest of the API starts normally even when Ollama is not running.
+
+**Local Ollama backend (default when AI is enabled):**
+
 ```bash
+export OOBIR_AI_ENABLED=true
 export OLLAMA_HOST=http://192.168.1.248:11436
 python flow.py AAPL get_ai_fundamental_analysis
 ```
 
+**Hosted OpenAI-compatible backend:**
+
+```bash
+export OOBIR_AI_ENABLED=true
+export OOBIR_LLM_BACKEND=openai_compatible
+export OOBIR_LLM_BASE_URL=https://your-provider.example/v1
+export OOBIR_LLM_MODEL=your-model-name
+export OOBIR_LLM_API_KEY=replace-with-your-provider-api-key
+python flow.py AAPL get_ai_fundamental_analysis
+```
+
+`OPENAI_API_KEY` is accepted as a fallback for `OOBIR_LLM_API_KEY`. Never commit
+or log keys. Gemini has no dedicated backend; point `openai_compatible` at a
+Gemini OpenAI-compatible gateway if needed.
+
 **Using --host flag:**
+
 ```bash
 python flow.py --host http://192.168.1.248:11436 AAPL get_ai_fundamental_analysis
 ```
 
 **Inside Docker container:**
+
 ```bash
-docker compose exec app python flow.py --host http://ollama:11434 AAPL get_ai_fundamental_analysis
+docker compose exec app python flow.py --host http://oobir_ollama:11434 AAPL get_ai_fundamental_analysis
 ```
 
 ## REST API
 
+All `/api/*` routes are API version 1. See the
+[API versioning and deprecation policy](docs/API_VERSIONING.md) for compatibility
+rules and the deprecation process before building a client against these routes.
+
 ### Starting the API Server
 
 **Locally:**
+
 ```bash
 python flow_api.py
-# API: http://localhost:2010
-# Docs: http://localhost:2010/docs
+# API: http://localhost:8000 (direct-run default)
+# Docs: http://localhost:8000/docs
 ```
 
 **With Docker:**
+
 ```bash
 docker compose up -d
 # API: http://localhost:2010
 # Docs: http://localhost:2010/docs
 ```
 
+### Authentication
+
+All `/api/*` routes except `/api/health*` and `/api/cache*`, plus `/metrics`,
+require an `X-API-Key` request header. Accepted keys come from the
+comma-separated `OOBIR_API_KEYS` variable; in development mode an unset or empty
+value falls back to `dev-api-key-change-in-production`, while production mode
+refuses to start without a key. Set `OOBIR_AUTH_ENABLED=false` only for a local
+run that does not need authentication. See
+[OPERATIONS.md](docs/OPERATIONS.md#environment-variables) for the full list.
+
 ### API Endpoints
 
 **Health:**
-- `GET /health` - Application health check
-- `GET /health/ollama` - Ollama service health check
 
-**Data Endpoints (14):**
+- `GET /api/health` - Application health check with `ai_enabled`, `ai_backend` (`none` when off), and `ollama_status`. AI being off or Ollama being unreachable does not fail this endpoint.
+- `GET /health/ollama` - Ollama service health check
+- `GET /health/deps` - Dependency health for the selected AI backend, yfinance, the SQLite cache, and PostgreSQL/TimescaleDB. When AI is off, Ollama is reported as `disabled` and is not required. The cache check opens SQLite and runs a trivial query; the database check runs only when PostgreSQL is configured, uses a short timeout, and reports `ok`, `degraded`, or `unconfigured` without exposing connection details. Degraded required dependencies return HTTP 503; an unconfigured database and disabled AI do not.
+
+**Observability:**
+
+- `GET /metrics` - In-process request counts, error counts by status class, and latency summaries in Prometheus text format. Uses route templates for bounded labels and requires `X-API-Key` like other non-health endpoints. See [OPERATIONS.md](docs/OPERATIONS.md) for scrape configuration, dashboard panels, and starter alerts.
+
+**Data Endpoints (12):**
+
 - `GET /api/fundamentals/{symbol}` - Company fundamentals
 - `GET /api/price-history/{symbol}` - Historical price data
 - `GET /api/analyst-targets/{symbol}` - Analyst consensus
@@ -880,16 +1063,25 @@ docker compose up -d
 - `GET /api/option-chain/{symbol}` - Options data
 - `GET /api/news/{symbol}` - Recent news articles
 - `GET /api/screen-undervalued` - Stock screener
-- `POST /api/batch/fundamentals` - Bulk fundamentals for multiple tickers (body: `{"tickers": ["AAPL","MSFT"]}`)
+- `GET /api/batch/fundamentals?symbols=AAPL,MSFT` - Bulk fundamentals for browser callers (comma-separated query, up to 500 symbols)
+- `POST /api/batch/fundamentals` - Bulk fundamentals for multiple tickers (body: JSON array, e.g. `["AAPL","MSFT"]`; up to 500 symbols per request)
+- `POST /api/batch/price-history` - Bulk price history for multiple tickers (body: JSON array, e.g. `["AAPL","MSFT"]`; up to 500 symbols per request)
 
 **Ownership & Analyst Data Endpoints (4):**
+
 - `GET /api/recommendations/{symbol}` - Analyst recommendations summary (strong buy/buy/hold/sell/strong sell by period)
 - `GET /api/institutional-holders/{symbol}` - Top institutional shareholders with % held, shares, and value
 - `GET /api/insider-transactions/{symbol}` - Recent insider buy/sell transactions
 - `GET /api/analyst-upgrades/{symbol}` - Recent analyst upgrades, downgrades, and price target changes
 
-**AI Analysis Endpoints (10):**
+**Related Stocks Endpoint:**
+
+- `GET /api/related-stocks/{symbol}` — Similarity-ranked stocks for exploring from a ticker, based on price level, recent % move, volume profile and dividend profile. Query parameters: `limit` (number of matches, default `3`, accepted range `1-10`) and `exclude` (comma-separated tickers omitted from the result; entries are trimmed, matched case-insensitively, and the requested symbol is always excluded). Returns `symbol` plus `related`, a list of objects with `ticker`, `name`, `score`, `reason`, `price`, `change_pct`, `dividend_yield`, `has_dividend` and `link`. Market-data failures return 503; other failures return a generic 500 response. No LLM is called.
+
+**AI Analysis Endpoints (9):**
+> AI is opt-in. When `OOBIR_AI_ENABLED` is unset or false, these routes return HTTP 503 with an "AI analysis is disabled" detail and no model is called. When AI is enabled but the selected backend cannot be used, they return HTTP 503 with a safe configuration error instead of a 500 or a hang.
 > Preferred fast path: the UI "AI Recommendation" uses fundamental analysis for quicker responses.
+
 - `GET /api/ai/fundamental-analysis/{symbol}` - AI fundamental analysis (preferred for speed)
 - `GET /api/ai/balance-sheet-analysis/{symbol}` - AI balance sheet analysis
 - `GET /api/ai/income-stmt-analysis/{symbol}` - AI income statement analysis
@@ -901,9 +1093,15 @@ docker compose up -d
 - `GET /api/ai/full-report/{symbol}` - Comprehensive AI report
 
 **Trading Strategy Endpoint:**
+
 - `GET /api/trading-strategy/{symbol}` - AI-driven trading strategy with entry/exit targets, stop loss, risk/reward ratio, and timeframe
 
+**Decision Engine Endpoint:**
+
+- `GET /api/decision-engine/{symbol}` — Deterministic, non-LLM decision payload built from price momentum, valuation, quality, income and risk signals. Returns `action`/`action_label`, `score`, `base_score`, `confidence`, `risk_gates`, `reason_codes`, `metrics`, `component_scores` and `portfolio_adjustments`. The optional `portfolio` query parameter is a comma-separated list of existing holdings; duplicate entries and the requested symbol itself are removed, and at most 12 tickers are used for the sector-overlap and correlation penalties. Market-data failures return 503; other failures return a generic 500 response.
+
 **Machine Learning Prediction Endpoints** (scikit-learn, no LLM in the request path):
+
 - `GET /api/predict/{symbol}?horizon=5` - Trained ML directional forecast (direction + up/flat/down probabilities)
 - `GET /api/predict/{symbol}/backtest?horizon=5` - Walk-forward backtest metrics for a single symbol
 - `GET /api/predict/{symbol}/features?top_n=5` - Top model feature contributions
@@ -911,23 +1109,29 @@ docker compose up -d
 - `GET /api/ml/options` - Selectable models, feature groups, defaults, and bounds for the lab
 
 **Cache Management Endpoints:**
+
 - `GET /api/cache/stats` — Aggregate cache statistics (total, valid, expired, by endpoint)
 - `DELETE /api/cache/{symbol}` — Clear all cache entries for a symbol
 - `DELETE /api/cache/expired` — Purge all expired cache entries
 
 **Fundamentals Database Endpoints:**
+
 - `GET /api/fundamentals-db` — Search/filter stored fundamentals (sector, market cap, P/E, ROE, …); `limit` is capped at 500
 - `GET /api/fundamentals-db/sectors` — Distinct sectors available in the database
 - `GET /api/fundamentals-db/{symbol}` — Stored fundamentals for one symbol
 
-Caching applies to both data endpoints and AI endpoints. AI caching includes an Ollama availability check before inference; plain-string AI responses are cached safely.
+**Single-page snapshot:**
+
+- `GET /api/stock-snapshot/{symbol}` — One payload for the stock analysis page: returns `symbol` plus `fundamentals`, `price_history`, `news`, `analyst_targets`, `calendar`, `option_chain`, `related_stocks` and `decision_engine`. Query parameters: `related_limit` (number of related stocks, default `3`, accepted range `1-10`), `exclude` (comma-separated tickers omitted from related stocks) and `portfolio` (comma-separated holdings passed to the decision engine; after removing the requested symbol and duplicates, at most 12 tickers are used). Sections are fetched independently: when a provider other than market data fails, that section is `null` and its message is recorded under the matching key in `section_errors` while the response stays 200. Market-data failures return 503 (with `Retry-After` when available); an out-of-range `related_limit` returns 422.
+
+Caching applies to both data endpoints and AI endpoints. AI routes first check that AI is enabled and the selected backend is usable; plain-string AI responses are cached safely.
 
 ### Endpoints Used by the Market Briefing
 
 The dashboard (`web/dashboard.html`) is built entirely on the existing API — no bespoke endpoint is required:
 
 | Endpoint | Used for |
-|---|---|
+| --- | --- |
 | `GET /api/price-history/{symbol}?days=2` | Index snapshot and top movers |
 | `GET /api/fundamentals-db?limit=500` | Company names in one bulk call |
 | `GET /api/fundamentals/{symbol}` | Fallback name lookup for tickers outside the bulk list |
@@ -938,16 +1142,20 @@ The dashboard (`web/dashboard.html`) is built entirely on the existing API — n
 ### Example API Calls
 
 ```bash
+# Use one of the keys in OOBIR_API_KEYS. Outside Compose in development mode,
+# an unset OOBIR_API_KEYS falls back to this key:
+export API_KEY=dev-api-key-change-in-production
+
 # Get fundamentals
-curl http://localhost:2010/api/fundamentals/AAPL
+curl -H "X-API-Key: $API_KEY" http://localhost:2010/api/fundamentals/AAPL
 # Get AI fundamental analysis
-curl http://localhost:2010/api/ai/fundamental-analysis/AAPL
+curl -H "X-API-Key: $API_KEY" http://localhost:2010/api/ai/fundamental-analysis/AAPL
 
 # Get news sentiment
-curl http://localhost:2010/api/ai/news-sentiment/CHTR
+curl -H "X-API-Key: $API_KEY" http://localhost:2010/api/ai/news-sentiment/CHTR
 
 # Get ML directional prediction
-curl "http://localhost:2010/api/predict/AAPL?horizon=5"
+curl -H "X-API-Key: $API_KEY" "http://localhost:2010/api/predict/AAPL?horizon=5"
 
 # Interactive API documentation
 open http://localhost:2010/docs
@@ -962,7 +1170,7 @@ OOBIR ships a scikit-learn **price-direction model** plus an interactive **AI Pr
 ### How it works
 
 | Stage | Module | What it does |
-|-------|--------|--------------|
+| ------- | -------- | -------------- |
 | Features | `ml/features.py` | Builds 17 trailing technical features (returns, volatility, volume, SMA gaps, RSI, Bollinger %B, MACD). All windows end at row `t`, so there is **no look-ahead leakage**. |
 | Labels | `ml/labels.py` | Labels each row by the sign of `Close[t+h] / Close[t] - 1`; returns inside a symmetric `margin` band become FLAT. |
 | Models | `ml/model.py` | Selectable estimator families with versioned `.joblib` persistence and permutation-importance feature drivers. |
@@ -974,7 +1182,7 @@ OOBIR ships a scikit-learn **price-direction model** plus an interactive **AI Pr
 The 17 features are organised into toggleable families so you can isolate signal:
 
 | Group | Features | Count |
-|-------|----------|-------|
+| ------- | ---------- | ------- |
 | `returns` | `ret_1`, `ret_5`, `ret_10`, `log_ret_1` | 4 |
 | `volatility` | `volatility_10`, `volatility_20`, `return_std_10` | 3 |
 | `volume` | `volume_zscore_20` | 1 |
@@ -986,7 +1194,7 @@ The 17 features are organised into toggleable families so you can isolate signal
 ### Model families
 
 | Key | Label | Notes |
-|-----|-------|-------|
+| ----- | ------- | ------- |
 | `hist_gbm` | Hist Gradient Boosting | Default workhorse; fast, handles missing values natively. |
 | `random_forest` | Random Forest | Bagged trees; robust, slower to fit. |
 | `extra_trees` | Extra Trees | Randomized splits; fast and high-variance. |
@@ -1007,31 +1215,43 @@ python -m ml train --size 20
 # Inspect a single ticker without an API call
 python -m ml predict --ticker AAPL
 python -m ml backtest --ticker AAPL
+
+# List the model versions recorded in the persisted registry
+python -m ml registry
+python -m ml registry --json
+
+# Retrain on weekdays (offline, from stored history) and refresh the registry
+python scripts/ml_retrain_scheduler.py
+python scripts/ml_retrain_scheduler.py --once  # single run for cron
 ```
 
-Artifacts are written to `models/` (gitignored). If `/api/predict/{symbol}` reports a 503, the model has not been trained yet — run `python -m ml train` and restart the API. The interactive **explore** endpoint trains on demand and does not require a saved artifact.
+Artifacts are written to `models/` (gitignored). If `/api/predict/{symbol}` reports a 503, the model has not been trained yet — run `python -m ml train` and restart the API. The interactive **explore** endpoint trains on demand and does not require a saved artifact. Every save also updates `models/registry.json` so each artifact can be traced back to the metadata it was trained with.
 
 ### Configurability
 
 Key knobs can be set via environment variables (defaults in `ml/config.py`):
 
 | Variable | Default | Purpose |
-|----------|---------|---------|
+| ---------- | --------- | --------- |
 | `OOOBIR_ML_HORIZON` | `5` | Forward-return horizon in trading days |
 | `OOOBIR_ML_MARGIN` | `0.0` | Symmetric band around zero treated as "FLAT" |
 | `OOOBIR_ML_WINDOW` | `250` | Trailing window used per feature vector |
 | `OOOBIR_ML_MIN_HISTORY` | `120` | Minimum history rows for a usable prediction |
 | `OOOBIR_ML_MODEL_DIR` | `models/` | Where model artifacts live |
+| `OOOBIR_ML_BT_MIN_TRAIN` | `60` | Minimum walk-forward training rows |
 | `OOOBIR_ML_BT_FOLDS` | `3` | Default walk-forward folds |
 | `OOOBIR_ML_BT_MAX_TRAIN` | `200` | Cap on each fold's training window |
+| `OOOBIR_ML_MAX_CONCURRENT` | `1` | Heavy train/backtest jobs allowed at once in-process |
 | `OOOBIR_ML_ENABLE` | off | Master switch for surfacing ML output broadly |
+| `ML_RETRAIN_HOUR` / `ML_RETRAIN_MINUTE` | `19:00` | Weekday retraining time used by `ml_retrain_scheduler.py` |
+| `ML_RETRAIN_ON_STARTUP` | off | Retrain immediately when the scheduler starts |
 
 ### Interactive Model Lab
 
 The **AI Predictions** page (`web/predictions.html`) exposes a *Model Lab* panel where you can tune the experiment live — no retraining script required. Every run calls `GET /api/predict/{symbol}/explore` with these knobs:
 
 | Knob | Endpoint param | Range | Effect |
-|------|----------------|-------|--------|
+| ------ | ---------------- | ------- | -------- |
 | Model family | `model_name` | `hist_gbm`, `random_forest`, `extra_trees`, `logistic` | Estimator used for both the live call and the backtest |
 | Forecast horizon | `horizon` | 1–60 | Forward-return window for the label |
 | Flat band | `margin` | 0–0.10 | Returns within ±band labelled FLAT (0 = pure up/down) |
@@ -1055,17 +1275,49 @@ One-click presets (**Baseline**, **Trend**, **Long-horizon**) are included. Iden
 - ML price history is fetched with a **date-bounded** TimescaleDB query so chunk pruning keeps the planner fast (avoids multi-second planning on hypertables with thousands of chunks).
 - Backtest folds cap the training window (`max_train`) to stay responsive on long series.
 - Explore results are cached by `(symbol, model, horizon, margin, feature_groups, folds, max_train)`.
+- Only one heavy train/backtest runs at a time by default (`OOOBIR_ML_MAX_CONCURRENT=1`). Concurrent requests fail fast with HTTP 429 instead of starting another memory-heavy fit. Set `OOBIR_HEAVY_JOB_LOCK` to also reject ML work while a daily sync is running.
 
 > Predictions are advisory and not investment advice. Market regimes change — the ML signal is intended to complement (not replace) the LLM analysis and your own judgment. Short-horizon directional accuracy is typically close to the majority-class baseline; the backtest endpoint reports `balanced_accuracy` and `beats_baseline` so you can judge the model honestly rather than relying on headline accuracy.
 
-
 ## Docker Deployment
+
+See the [Operations Guide](docs/OPERATIONS.md) for ports, environment variables, health checks, metrics dashboards and alerts, cache and data paths, and the `daily-sync` container.
+
+### Kubernetes (Azure k3s)
+
+Unapplied manifests for the existing Azure k3s cluster live under `deploy/k8s/`
+and are documented in [docs/AZURE_K3S.md](docs/AZURE_K3S.md). They pin every pod
+to the amd64 `netweather` node, use `ClusterIP` Services, omit Ollama, and expect
+the existing Traefik `letsencrypt` resolver for `oobir.westcountytech.com`. DNS,
+image publishing, and `kubectl apply` remain separate operator-approved steps;
+this change does not make the stack live.
+
+Images for the Azure k3s host are published to `ghcr.io/greg-2600/oobir` for
+`linux/amd64` only. Publishing is handled by the
+`.github/workflows/publish-image.yml` workflow and waits for operator approval of
+that workflow; feature-branch pushes do not publish. Once approved, the workflow
+can be started manually or by pushing a `v*` tag, and it tags the image with the
+Git SHA and with the version tag when one is present.
+
+The API's CORS origins can be overridden with `OOBIR_CORS_ORIGINS`, a
+comma-separated list such as `https://ui.example.com,https://admin.example.com`
+(whitespace is trimmed and empty entries ignored). When unset or empty, the
+built-in local and LAN origins are used. Setting `*` allows any origin but
+automatically disables credentialed CORS requests; use explicit origins for
+authenticated browsers.
 
 ### Local Deployment
 
 ```bash
-# Build and start
+# Create .env and replace the placeholder credentials
+cp .env.example .env
+
+# Build and start (AI is off by default and Ollama is not started)
 docker compose up -d --build
+
+# Optional: enable AI with the local Ollama model server
+docker compose --profile ollama up -d --build
+# Set OOBIR_AI_ENABLED=true for the app (or configure a hosted backend).
 
 # Check logs
 docker compose logs -f app
@@ -1073,6 +1325,12 @@ docker compose logs -f app
 # Stop services
 docker compose down
 ```
+
+Compose requires `POSTGRES_PASSWORD` and `OOBIR_API_KEYS` from the environment
+and fails if either is unset. PostgreSQL is not published on host port 5432.
+`OOBIR_ENV` defaults to `development`; use `production` (or `prod`) to enable
+fail-closed credential checks. Compose no longer pins Yahoo Finance IPs through
+`extra_hosts`; containers use DNS for those hostnames.
 
 ### Remote Deployment
 
@@ -1086,18 +1344,22 @@ Automated deployment script for remote servers:
 ```
 
 **Manual Steps:**
+
 1. SSH to remote server
 2. Clone repository
-3. Run `docker compose up -d --build`
-4. Pull model: `docker compose exec ollama ollama pull huihui_ai/llama3.2-abliterate:3b`
-5. Verify: `curl http://localhost:2010/health`
+3. Copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` and `OOBIR_API_KEYS`
+4. Run `docker compose up -d --build` (add `--profile ollama` to include Ollama)
+5. Pull model: `docker compose --profile ollama exec oobir_ollama ollama pull huihui_ai/llama3.2-abliterate:3b`
+6. Verify: `curl http://localhost:2010/health`
 
 Notes:
+
 - The deploy script forces rebuild (`up -d --build`) to ensure new code is included in the app image.
 - If `docker compose` is unavailable, use `docker-compose` with the same flags.
 - First-time model download can take time; the model is cached in the `ollama_data` volume.
 
 **Undeploy Behavior:**
+
 - The undeploy script preserves the Ollama model volume (`ollama_data`) so you don't re-download the model each time.
 - SQLite cache file (`cache.db`) is preserved for future reference.
 - To completely remove Ollama models, manually remove the `ollama_data` volume after undeploy.
@@ -1115,7 +1377,7 @@ Removes containers, volumes, and cleans up resources while preserving the Ollama
 ### Data Functions (9)
 
 | Function | Description |
-|----------|-------------|
+| ---------- | ------------- |
 | `get_fundamentals(ticker)` | Quarterly fundamentals (P/E, market cap, EPS, etc.) |
 | `get_price_history(ticker)` | 121 days of historical OHLCV data |
 | `get_analyst_price_targets(ticker)` | Analyst consensus and price targets |
@@ -1128,10 +1390,14 @@ Removes containers, volumes, and cleans up resources while preserving the Ollama
 
 ### AI Analysis Functions (10)
 
-Requires Ollama with `huihui_ai/llama3.2-abliterate:3b` model installed.
+Opt-in: set `OOBIR_AI_ENABLED=true`. The default local backend requires Ollama
+with the `huihui_ai/llama3.2-abliterate:3b` model installed; select
+`OOBIR_LLM_BACKEND=openai_compatible` to use a hosted OpenAI-compatible model
+instead. With AI off, the API returns 503 for these routes and starts without
+Ollama.
 
 | Function | Description |
-|----------|-------------|
+| ---------- | ------------- |
 | `get_ai_fundamental_analysis(ticker)` | AI analysis of fundamental metrics |
 | `get_ai_balance_sheet_analysis(ticker)` | AI insights on balance sheet health |
 | `get_ai_quarterly_income_stm_analysis(ticker)` | AI analysis of income trends |
@@ -1147,13 +1413,13 @@ Requires Ollama with `huihui_ai/llama3.2-abliterate:3b` model installed.
 
 ### System Architecture
 
-```
+```text
 ┌───────────────────────────────────────────────────────────┐
 │                 Presentation Layer                        │
 ├───────────────────────────────────────────────────────────┤
 │   CLI Interface  │  REST API       │  Web UI              │
 │   (flow.py)      │  (flow_api.py)  │  (HTML5/CSS3/JS)     │
-│                  │  • 44 Endpoints │                      │
+│                  │  • 50 Endpoints │                      │
 │                  │  • OpenAPI Docs │  • Real-time search  │
 │                  │  • Health check │  • Charts & data     │
 │                  │                 │  • ML model lab      │
@@ -1190,7 +1456,7 @@ Requires Ollama with `huihui_ai/llama3.2-abliterate:3b` model installed.
 
 ### Frontend Architecture (Web UI)
 
-```
+```text
 ┌─────────────────────────────────────────┐
 │          Web UI (HTML5/CSS3/JS)          │
 ├─────────────────────────────────────────┤
@@ -1207,7 +1473,7 @@ Requires Ollama with `huihui_ai/llama3.2-abliterate:3b` model installed.
 │  • Handle user interactions              │
 │  • On-demand AI button loading           │
 ├─────────────────────────────────────────┤
-│    REST API (FastAPI) - 44 Endpoints     │
+│    REST API (FastAPI) - 47 Endpoints     │
 └─────────────────────────────────────────┘
 ```
 
@@ -1224,19 +1490,22 @@ Requires Ollama with `huihui_ai/llama3.2-abliterate:3b` model installed.
 
 ### Technology Stack
 
-**Core Infrastructure**
+#### Core Infrastructure
+
 - **Language**: Python 3.11+ (modern, type-hint compatible)
 - **Web Framework**: FastAPI (async-ready, auto-documented REST APIs)
 - **Financial Data**: yfinance (open-source, free stock market data)
 - **LLM Integration**: Ollama with huihui_ai/llama3.2-abliterate:3b (local, privacy-preserving)
 - **Containerization**: Docker & Docker Compose (reproducible deployments)
 
-**Testing & Quality**
+#### Testing & Quality
+
 - **Test Framework**: pytest with API, integration, static-contract, and Selenium UI coverage
 - **Mocking**: unittest.mock (external dependency isolation)
 - **Code Quality**: Type hints, docstrings, PEP 8 compliance
 
-**Documentation**
+#### Documentation
+
 - **API Docs**: OpenAPI 3.0 specification (auto-generated by FastAPI)
 - **Interactive Docs**: Swagger UI + ReDoc (built into FastAPI)
 - **Code Documentation**: Comprehensive docstrings and README
@@ -1248,6 +1517,7 @@ Requires Ollama with `huihui_ai/llama3.2-abliterate:3b` model installed.
 OOBIR employs a rigorous testing strategy across API, cache, and UI layers, with fast local checks and targeted browser smoke tests in CI.
 
 #### Test Architecture
+
 - **Unit Tests**: Individual function testing with mocked external dependencies
 - **Integration Tests**: End-to-end API endpoint testing with proper response validation
 - **Web UI Integration**: Comprehensive testing of frontend-backend communication
@@ -1256,8 +1526,9 @@ OOBIR employs a rigorous testing strategy across API, cache, and UI layers, with
 - **Database Cache Mocking**: All endpoints test both cache miss and cache write paths using `@patch('db.get_cached_data')` and `@patch('db.set_cached_data')`
 
 #### Test Breakdown
+
 | Category | Coverage |
-|----------|----------|
+| ---------- | ---------- |
 | Data Endpoints | Data retrieval, formatting, and endpoint responses |
 | AI Analysis Endpoints | AI analysis paths, prompts, and error handling |
 | Technical Indicators | Indicator calculations and integration hooks |
@@ -1282,7 +1553,8 @@ docker compose exec app pytest tests/ -v
 ```
 
 #### Test Quality Metrics
-- ✅ **40+ API endpoints covered**: data, AI analysis, trading strategy, ML prediction, batch export, screener, and health checks
+
+- ✅ **50 API endpoints covered**: data, AI analysis, trading strategy, ML prediction, batch export, screener, and health checks
 - ✅ **100% endpoint coverage**: All REST endpoints fully tested
 - ✅ **Web UI integration validated**: Frontend-backend communication verified
 - ✅ **Success and error paths verified**: Both happy paths and error cases tested
@@ -1290,11 +1562,12 @@ docker compose exec app pytest tests/ -v
 - ✅ **Database caching behavior verified**: Cache hits/misses tested in all endpoints
 - ✅ **Cache behavior verified**: Tests validate `set_cached_data()` is called exactly once per successful request
 - ✅ **CI browser smoke tests**: GitHub Actions validates critical Selenium user flows on headless Chrome
-- ✅ **Code coverage**: 76% overall — ml/config.py (100%), db_timescale.py (88%), ml/explore.py (95%), ml/labels.py (95%), flow_api.py (67%)
+- ✅ **Code coverage**: 97.66% overall — ml/config.py (100%), db_timescale.py (100%), ml/explore.py (100%), ml/labels.py (100%), flow_api.py (99%)
 
 #### Test Files
 
 **tests/test_data_endpoints.py** (18 tests)
+
 - Fundamentals retrieval and validation
 - Price history data accuracy
 - Analyst targets and consensus data
@@ -1307,6 +1580,7 @@ docker compose exec app pytest tests/ -v
 - **Cache write verification**: Each test asserts `mock_set_cache.assert_called_once()`
 
 **tests/test_ai_analysis_endpoints.py** (57 tests)
+
 - Fundamental analysis accuracy
 - Balance sheet analysis
 - Technical analysis
@@ -1318,6 +1592,7 @@ docker compose exec app pytest tests/ -v
 - **All AI tests mock database caching**: Cache mocks simulate cache misses and verify AI response caching
 
 **tests/test_ml.py** (116 tests)
+
 - ml/config: default bounds, validation, clamp logic
 - ml/train: dataset building, model training, backtest orchestration
 - ml/dataset: feature matrix assembly, label computation, no-look-ahead guarantee
@@ -1326,40 +1601,48 @@ docker compose exec app pytest tests/ -v
 - ml/features: technical feature computation (returns, volatility, SMA gaps, RSI, Bollinger %B, MACD)
 
 **tests/test_db_timescale.py** (15 tests)
+
 - TimescaleDB hypertable creation, price history upserts, technical indicator inserts
 - Date-bounded fetches with chunk pruning
 - Batch operations and stats queries
 
 **tests/test_stock_snapshot.py** (13 tests)
+
 - Stock snapshot endpoint with mocked TimescaleDB data
 - Screener endpoint (money-flow, undervalued)
 - Batch fundamentals endpoint
 - Error handling for invalid tickers
 
 **tests/test_batch_export.py** (6 tests)
+
 - Batch fundamentals endpoint
 - Batch price history endpoint
 - Export fundamentals endpoint
 - Export price history endpoint
 
 **tests/test_security.py** (7 tests)
+
 - API key authentication on protected endpoints
 - Missing/invalid key rejection
 
 **tests/test_cache_layer.py** (16 tests)
+
 - SQLite cache set/get/clear operations
 - Market-aware expiration logic with US market hours
 - Complex data serialization
 
 **tests/test_technical_indicators.py** (2 tests)
+
 - SMA, RSI, MACD, Bollinger Bands calculations
 
 **tests/test_web_ui_integration.py** (21 tests)
+
 - Frontend-backend contract validation
 - Error path testing for invalid inputs
 - Cache behavior verification
 
 **tests/test_ui_static_files.py** (32 tests)
+
 - Static file existence and content validation
 - ML Model Lab UI element contracts (predictions.html)
 
@@ -1391,7 +1674,7 @@ docker compose exec app pytest tests/ -v
 ### Test Coverage
 
 - ✅ **Comprehensive multi-layer test suite** (API, cache, ML, integration, and Selenium UI)
-- ✅ All 44 API endpoints covered, including ownership/analyst data, ML prediction, batch export, screener, and model-lab routes
+- ✅ All 50 API endpoints covered, including ownership/analyst data, ML prediction, batch export, screener, and model-lab routes
 - ✅ Web UI integration validated
 - ✅ Success and error paths verified
 - ✅ Proper mocking of external dependencies (Ollama, yfinance, SQLite cache)
@@ -1482,16 +1765,19 @@ The project includes comprehensive test coverage across multiple layers:
 - **Flow Helper Tests** (`tests/test_flow_helpers.py`): Tests for the `flow.py` data-fetch helpers, including the ownership and analyst endpoints
 - **Dashboard UI Tests** (`tests/test_dashboard_ui.py`): Static contract tests for the Market Briefing page — section ids, loading states, company-name wiring, tooltip system, the API routes it calls, and discoverability (nav link on every page, landing-page promo, search quick link)
 - **Static UI Contract Tests** (`tests/test_ui_static_files.py`): HTML/JS structure contracts for every page
+- **PostgreSQL/TimescaleDB Integration Tests** (`tests/test_postgres_integration.py`): Starts a throwaway local server when the PostgreSQL binaries are installed, applies the real `db/init` schema, and exercises `db_timescale.py` plus the daily sync helpers. Skips automatically when no server is available.
 - **UI Tests** (`tests/ui/test_ui.py`): Selenium-based browser automation tests for frontend interactions
 
 ### Running Tests
 
 Run all tests:
+
 ```bash
 pytest tests/ -v
 ```
 
 Run specific test file:
+
 ```bash
 pytest tests/test_cache_layer.py -v
 pytest tests/test_data_endpoints.py -v
@@ -1500,15 +1786,29 @@ pytest tests/test_dashboard_ui.py -v
 ```
 
 Run tests with coverage report:
+
 ```bash
 pytest tests/ --cov=. --cov-report=html
 ```
 
 Run UI tests:
+
 ```bash
 # Requires Selenium and Chrome/Firefox WebDriver
 ./scripts/test_ui.sh
 ```
+
+Run PostgreSQL/TimescaleDB integration tests:
+
+```bash
+# Uses the PostgreSQL server binaries on PATH, or set OOBIR_TEST_PG_BINDIR
+pytest tests/test_postgres_integration.py -v
+```
+
+The integration tests start a temporary server on a Unix socket, apply the
+`db/init` schema, and never touch a configured production database. They skip
+automatically when the server binaries are unavailable, so the default offline
+test run still works without PostgreSQL.
 
 ### Testing the Cache Layer
 
@@ -1537,14 +1837,17 @@ pytest tests/test_cache_layer.py::TestMarketAwareCaching -v
 ### Ollama Connection Issues
 
 ```bash
+# Start the optional Ollama profile first if it is not running
+docker compose --profile ollama up -d
+
 # Check if Ollama is running (mapped to host port 11436 in compose)
 curl http://localhost:11436/api/tags
 
 # Verify model is downloaded
-docker compose exec ollama ollama list
+docker compose --profile ollama exec oobir_ollama ollama list
 
 # Pull model if missing
-docker compose exec ollama ollama pull huihui_ai/llama3.2-abliterate:3b
+docker compose --profile ollama exec oobir_ollama ollama pull huihui_ai/llama3.2-abliterate:3b
 ```
 
 ### API Port Already in Use
@@ -1571,18 +1874,19 @@ pytest tests/test_data_endpoints.py -v
 
 See LICENSE file for details.
 
-Cite this software using [CITATION.cff](CITATION.cff).
+Cite this software using [CITATION.cff](CITATION.cff). DOI: [10.5281/zenodo.23966300](https://doi.org/10.5281/zenodo.23966300).
 
 ## Support & Contributing
 
 For issues, questions, or contributions:
+
 - **Issues & Bugs**: Please open an issue on GitHub with detailed reproduction steps
 - **Feature Requests**: Describe the feature and expected behavior
 - **Pull Requests**: Welcome! Please ensure tests pass and code follows project style
 
 ---
 
-**Last Updated**: October 2026
-**Version**: 2.0.0
+**Last Updated**: December 2026
+**Version**: 1.0.0
 **Status**: ✅ Production Ready  
 **Features**: AI Analysis • Market-Aware Caching • Technical Indicators • REST API • Cloud-Native

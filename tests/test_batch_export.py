@@ -1,5 +1,6 @@
 """Tests for batch endpoints and data export functionality."""
 
+import json
 import os
 import sys
 import unittest
@@ -35,10 +36,40 @@ class TestBatchEndpoints(unittest.TestCase):
         self.assertIn("AAPL", data)
         self.assertIn("GOOGL", data)
 
-    @patch("flow_api.get_price_history_payload")
-    def test_batch_price_history(self, mock_payload):
+    @patch("flow_api.get_fundamentals_payload")
+    def test_batch_fundamentals_get_query(self, mock_payload):
+        """GET batch fundamentals is the read-only form used by browser pages."""
+        mock_payload.side_effect = lambda s: {"symbol": s, "pe_ratio": 25.5}
+
+        response = self.client.get(
+            "/api/batch/fundamentals?symbols=AAPL,GOOGL",
+            headers={"X-API-Key": self.api_key},
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(set(data), {"AAPL", "GOOGL"})
+        self.assertEqual(mock_payload.call_args_list[0].args[0], "AAPL")
+        self.assertEqual(mock_payload.call_args_list[1].args[0], "GOOGL")
+
+    @patch("flow_api.db.set_cached_data")
+    @patch("flow_api.db_timescale.fetch_price_history_bulk")
+    @patch("flow_api.db_timescale.get_conn")
+    @patch("flow_api.db.get_cached_data", return_value=None)
+    def test_batch_price_history(self, _mock_get, mock_conn, mock_bulk, _mock_set):
         """Test batch price history endpoint."""
-        mock_payload.side_effect = lambda s: {"symbol": s, "data": []}
+        rows = [
+            {
+                "Date": "2024-01-01T00:00:00+00:00",
+                "Open": 150.0,
+                "High": 151.0,
+                "Low": 149.0,
+                "Close": 150.5,
+                "Volume": 1000,
+                "Dividends": 0.0,
+                "Stock Splits": 0.0,
+            }
+        ]
+        mock_bulk.return_value = {"AAPL": rows, "MSFT": rows}
 
         response = self.client.post(
             "/api/batch/price-history",
@@ -47,8 +78,324 @@ class TestBatchEndpoints(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
         data = response.json()
-        self.assertIn("AAPL", data)
-        self.assertIn("MSFT", data)
+        self.assertEqual(data["AAPL"], {"data": rows})
+        self.assertEqual(data["MSFT"], {"data": rows})
+        self.assertEqual(mock_conn.call_count, 1)
+
+
+class TestBatchFundamentalsLookup(unittest.TestCase):
+    """Cold batch requests should use one database query, not one per ticker."""
+
+    @patch("flow_api.db.set_cached_data")
+    @patch("flow_api.get_fundamentals_payload")
+    @patch("flow_api.db_timescale.fetch_latest_fundamentals_bulk")
+    @patch("flow_api.db_timescale.get_conn")
+    @patch("flow_api.db.get_cached_data", return_value=None)
+    def test_uses_one_bulk_query_for_cold_symbols(
+        self, _mock_get, mock_conn, mock_bulk, mock_single, mock_set
+    ):
+        symbols = [f"SYM{index}" for index in range(50)]
+        mock_bulk.return_value = {
+            symbol: {
+                "ticker": symbol,
+                "raw_info": {"currentPrice": 10.0, "trailingPE": 5.0},
+            }
+            for symbol in symbols
+        }
+
+        response = flow_api._batch_fundamentals_response(symbols)
+        data = json.loads(response.body)
+
+        self.assertEqual(mock_conn.call_count, 1)
+        mock_bulk.assert_called_once()
+        self.assertEqual(mock_bulk.call_args.args[1], symbols)
+        mock_single.assert_not_called()
+        self.assertEqual(set(data), set(symbols))
+        self.assertEqual(data["SYM0"]["symbol"], "SYM0")
+        self.assertEqual(data["SYM0"]["pe_ratio"], 5.0)
+        self.assertEqual(mock_set.call_count, len(symbols))
+
+    @patch("flow_api.db.set_cached_data")
+    @patch("flow_api.db_timescale.fetch_latest_fundamentals_bulk")
+    @patch("flow_api.db_timescale.fetch_latest_fundamentals")
+    @patch("flow_api.db_timescale.get_conn")
+    @patch("flow_api.db.get_cached_data", return_value=None)
+    def test_bulk_payload_matches_single_symbol_path(
+        self, _mock_get, _mock_conn, mock_single_fetch, mock_bulk, _mock_set
+    ):
+        rows = {
+            "AAPL": {
+                "ticker": "AAPL",
+                "fetched_at": "2026-12-05T21:00:00+00:00",
+                "raw_info": {"currentPrice": 100.0, "trailingPE": 20.0},
+            },
+            "MSFT": {
+                "ticker": "MSFT",
+                "currentPrice": 200.0,
+                "previousClose": 199.0,
+            },
+        }
+        symbols = ["AAPL", "MSFT"]
+        mock_single_fetch.side_effect = lambda _conn, symbol: rows[symbol]
+        mock_bulk.return_value = rows
+
+        expected = {
+            symbol: flow_api.get_fundamentals_payload(symbol) for symbol in symbols
+        }
+        response = flow_api._batch_fundamentals_response(symbols)
+
+        self.assertEqual(json.loads(response.body), expected)
+
+    @patch("flow_api.db_timescale.get_conn")
+    @patch("flow_api.db.get_cached_data")
+    def test_warm_cache_skips_database(self, mock_get, mock_conn):
+        mock_get.side_effect = lambda _endpoint, symbol: {"symbol": symbol}
+
+        response = flow_api._batch_fundamentals_response(["AAPL", "MSFT"])
+        data = json.loads(response.body)
+
+        self.assertEqual(data, {"AAPL": {"symbol": "AAPL"}, "MSFT": {"symbol": "MSFT"}})
+        mock_conn.assert_not_called()
+
+    @patch("flow_api.db.set_cached_data")
+    @patch("flow_api.get_fundamentals_payload", return_value={"symbol": "MSFT"})
+    @patch("flow_api.db_timescale.fetch_latest_fundamentals_bulk")
+    @patch("flow_api.db_timescale.get_conn")
+    @patch("flow_api.db.get_cached_data", return_value=None)
+    def test_missing_bulk_row_falls_back_to_single_symbol(
+        self, _mock_get, _mock_conn, mock_bulk, mock_single, _mock_set
+    ):
+        mock_bulk.return_value = {
+            "AAPL": {"ticker": "AAPL", "currentPrice": 100.0},
+        }
+
+        response = flow_api._batch_fundamentals_response(["AAPL", "MSFT"])
+        data = json.loads(response.body)
+
+        self.assertEqual(data["AAPL"]["symbol"], "AAPL")
+        self.assertEqual(data["MSFT"], {"symbol": "MSFT"})
+        mock_single.assert_called_once_with("MSFT")
+
+    @patch("flow_api.get_fundamentals_payload")
+    @patch("flow_api.db_timescale.fetch_latest_fundamentals_bulk")
+    @patch("flow_api.db_timescale.get_conn")
+    @patch("flow_api.db.get_cached_data", return_value=None)
+    def test_bulk_failure_falls_back_per_symbol(
+        self, _mock_get, _mock_conn, mock_bulk, mock_single
+    ):
+        mock_bulk.side_effect = RuntimeError("database down")
+        mock_single.side_effect = lambda symbol: {"symbol": symbol}
+
+        response = flow_api._batch_fundamentals_response(["AAPL", "MSFT"])
+        data = json.loads(response.body)
+
+        self.assertEqual(data, {"AAPL": {"symbol": "AAPL"}, "MSFT": {"symbol": "MSFT"}})
+        self.assertEqual(mock_single.call_count, 2)
+
+
+class TestBatchPriceHistoryLookup(unittest.TestCase):
+    """Cold batch requests should use one database query, not one per ticker."""
+
+    @staticmethod
+    def _rows(close=10.0):
+        return [
+            {
+                "Date": "2024-01-01T00:00:00+00:00",
+                "Open": close,
+                "High": close + 1,
+                "Low": close - 1,
+                "Close": close,
+                "Volume": 1000,
+                "Dividends": 0.0,
+                "Stock Splits": 0.0,
+            }
+        ]
+
+    @patch("flow_api.db.set_cached_data")
+    @patch("flow_api._price_history_from_provider")
+    @patch("flow_api.db_timescale.fetch_price_history_bulk")
+    @patch("flow_api.db_timescale.get_conn")
+    @patch("flow_api.db.get_cached_data", return_value=None)
+    def test_uses_one_bulk_query_for_cold_symbols(
+        self, _mock_get, mock_conn, mock_bulk, mock_provider, mock_set
+    ):
+        symbols = [f"SYM{index}" for index in range(50)]
+        rows = self._rows()
+        mock_bulk.return_value = {symbol: rows for symbol in symbols}
+
+        response = flow_api._batch_price_history_response(symbols)
+        data = json.loads(response.body)
+
+        self.assertEqual(mock_conn.call_count, 1)
+        mock_bulk.assert_called_once_with(
+            mock_conn.return_value, symbols, limit=flow_api.PRICE_HISTORY_WINDOW
+        )
+        mock_provider.assert_not_called()
+        self.assertEqual(set(data), set(symbols))
+        self.assertEqual(data["SYM0"], {"data": rows})
+        self.assertEqual(mock_set.call_count, len(symbols))
+
+    @patch("flow_api.db.set_cached_data")
+    @patch("flow_api._price_history_from_provider")
+    @patch("flow_api.db_timescale.fetch_price_history_bulk")
+    @patch("flow_api.db_timescale.get_conn")
+    @patch("flow_api.db.get_cached_data")
+    def test_warm_cache_skips_database(
+        self, mock_get, mock_conn, _mock_bulk, _mock_provider, _mock_set
+    ):
+        rows = self._rows()
+        mock_get.side_effect = lambda _endpoint, _symbol: {"data": rows}
+
+        response = flow_api._batch_price_history_response(["AAPL", "MSFT"])
+        data = json.loads(response.body)
+
+        self.assertEqual(data, {"AAPL": {"data": rows}, "MSFT": {"data": rows}})
+        mock_conn.assert_not_called()
+
+    @patch("flow_api.db.set_cached_data")
+    @patch("flow_api._price_history_from_provider")
+    @patch("flow_api.db_timescale.fetch_price_history")
+    @patch("flow_api.db_timescale.fetch_price_history_bulk")
+    @patch("flow_api.db_timescale.get_conn")
+    @patch("flow_api.db.get_cached_data", return_value=None)
+    def test_missing_bulk_row_uses_provider_without_another_db_query(
+        self,
+        _mock_get,
+        mock_conn,
+        mock_bulk,
+        _mock_single_fetch,
+        mock_provider,
+        _mock_set,
+    ):
+        rows = self._rows()
+        mock_bulk.return_value = {"AAPL": rows}
+        mock_provider.return_value = {"data": rows}
+
+        response = flow_api._batch_price_history_response(["AAPL", "MSFT"])
+        data = json.loads(response.body)
+
+        self.assertEqual(mock_conn.call_count, 1)
+        mock_provider.assert_called_once_with("MSFT")
+        mock_bulk.assert_called_once()
+        self.assertEqual(data["AAPL"], {"data": rows})
+        self.assertEqual(data["MSFT"], {"data": rows})
+
+    @patch("flow_api.get_price_history_payload")
+    @patch("flow_api.db_timescale.fetch_price_history_bulk")
+    @patch("flow_api.db_timescale.get_conn")
+    @patch("flow_api.db.get_cached_data", return_value=None)
+    def test_bulk_failure_falls_back_per_symbol(
+        self, _mock_get, _mock_conn, mock_bulk, mock_single
+    ):
+        mock_bulk.side_effect = RuntimeError("database down")
+        mock_single.side_effect = lambda symbol: {"symbol": symbol, "data": []}
+
+        response = flow_api._batch_price_history_response(["AAPL", "MSFT"])
+        data = json.loads(response.body)
+
+        self.assertEqual(data["AAPL"]["symbol"], "AAPL")
+        self.assertEqual(data["MSFT"]["symbol"], "MSFT")
+        self.assertEqual(mock_single.call_count, 2)
+
+    @patch("flow_api.db.set_cached_data")
+    @patch("flow_api._price_history_from_provider")
+    @patch("flow_api.db_timescale.fetch_price_history_bulk")
+    @patch("flow_api.db_timescale.get_conn")
+    @patch("flow_api.db.get_cached_data", return_value=None)
+    def test_oversized_cached_payload_is_trimmed(
+        self, mock_get, _mock_conn, mock_bulk, _mock_provider, mock_set
+    ):
+        cached = {
+            "data": [
+                {"Close": float(index)}
+                for index in range(flow_api.PRICE_HISTORY_WINDOW + 5)
+            ]
+        }
+        mock_get.side_effect = lambda _endpoint, symbol: (
+            cached if symbol == "AAPL" else None
+        )
+        mock_bulk.return_value = {"MSFT": self._rows()}
+
+        response = flow_api._batch_price_history_response(["AAPL", "MSFT"])
+        data = json.loads(response.body)
+
+        self.assertEqual(len(data["AAPL"]["data"]), flow_api.PRICE_HISTORY_WINDOW)
+        mock_set.assert_any_call("price-history", data["AAPL"], "AAPL")
+
+
+class TestBatchSymbolValidation(unittest.TestCase):
+    """Batch routes should reject malformed or oversized symbol lists."""
+
+    def setUp(self):
+        self.client = TestClient(flow_api.app)
+        self.api_key = "test-api-key-12345"
+
+    @patch("flow_api.get_fundamentals_payload")
+    def test_batch_fundamentals_rejects_invalid_symbol(self, mock_payload):
+        response = self.client.post(
+            "/api/batch/fundamentals",
+            json=["AAPL", "../etc/passwd"],
+            headers={"X-API-Key": self.api_key},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("not valid", response.json()["detail"])
+        mock_payload.assert_not_called()
+
+    def test_batch_fundamentals_get_rejects_invalid_symbol(self):
+        response = self.client.get(
+            "/api/batch/fundamentals?symbols=AAPL,%2E%2E%2Fetc%2Fpasswd",
+            headers={"X-API-Key": self.api_key},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("not valid", response.json()["detail"])
+
+    def test_batch_fundamentals_get_rejects_empty_symbols(self):
+        response = self.client.get(
+            "/api/batch/fundamentals?symbols=,,",
+            headers={"X-API-Key": self.api_key},
+        )
+        self.assertEqual(response.status_code, 422)
+
+    @patch("flow_api.get_price_history_payload")
+    def test_batch_price_history_rejects_invalid_symbol(self, mock_payload):
+        response = self.client.post(
+            "/api/batch/price-history",
+            json=["AAPL;DROP", "MSFT"],
+            headers={"X-API-Key": self.api_key},
+        )
+        self.assertEqual(response.status_code, 400)
+        mock_payload.assert_not_called()
+
+    @patch("flow_api.get_fundamentals_payload")
+    def test_batch_fundamentals_normalizes_symbols(self, mock_payload):
+        mock_payload.return_value = {"ok": True}
+
+        response = self.client.post(
+            "/api/batch/fundamentals",
+            json=[" aapl ", "Msft"],
+            headers={"X-API-Key": self.api_key},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(mock_payload.call_args_list[0].args[0], "AAPL")
+        self.assertEqual(mock_payload.call_args_list[1].args[0], "MSFT")
+        self.assertEqual(set(response.json()), {"AAPL", "MSFT"})
+
+    def test_batch_rejects_empty_symbol_list(self):
+        for endpoint in ("/api/batch/fundamentals", "/api/batch/price-history"):
+            with self.subTest(endpoint=endpoint):
+                response = self.client.post(
+                    endpoint, json=[], headers={"X-API-Key": self.api_key}
+                )
+                self.assertEqual(response.status_code, 422)
+
+    def test_batch_rejects_too_many_symbols(self):
+        symbols = [f"T{i}" for i in range(flow_api.MAX_BATCH_SYMBOLS + 1)]
+        for endpoint in ("/api/batch/fundamentals", "/api/batch/price-history"):
+            with self.subTest(endpoint=endpoint):
+                response = self.client.post(
+                    endpoint, json=symbols, headers={"X-API-Key": self.api_key}
+                )
+                self.assertEqual(response.status_code, 422)
 
 
 class TestExportEndpoints(unittest.TestCase):
@@ -103,9 +450,11 @@ class TestHealthEndpoints(unittest.TestCase):
 
     def test_health_deps_endpoint(self):
         """Test /health/deps endpoint structure."""
-        with patch("requests.get") as mock_get, patch(
-            "db.get_cache_stats"
-        ) as mock_cache, patch("db_timescale.get_conn") as mock_conn:
+        with (
+            patch("requests.get") as mock_get,
+            patch("db.get_cache_stats") as mock_cache,
+            patch("db_timescale.get_conn") as mock_conn,
+        ):
             mock_response = MagicMock()
             mock_response.status_code = 200
             mock_get.return_value = mock_response

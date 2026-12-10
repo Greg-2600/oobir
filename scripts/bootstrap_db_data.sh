@@ -8,7 +8,9 @@ set -euo pipefail
 #   scripts/bootstrap_db_data.sh sp500_tickers.txt
 #
 # Optional env vars:
-#   BATCH_SIZE=50              Number of tickers per fetch invocation.
+#   BATCH_SIZE=50              Number of tickers per fetch invocation. Falls
+#                              back to OOBIR_SYNC_BATCH_SIZE when unset.
+#   OOBIR_SYNC_BATCH_SIZE=50   Shared batch-size default for sync tooling.
 #   APP_SERVICE=app            Docker Compose service name for the app container.
 #   POSTGRES_SERVICE=postgres  Docker Compose service name for the Postgres container.
 
@@ -17,7 +19,7 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "${REPO_ROOT}"
 
 TICKER_FILE="${1:-sp500_tickers.txt}"
-BATCH_SIZE="${BATCH_SIZE:-50}"
+BATCH_SIZE="${BATCH_SIZE:-${OOBIR_SYNC_BATCH_SIZE:-50}}"
 APP_SERVICE="${APP_SERVICE:-app}"
 POSTGRES_SERVICE="${POSTGRES_SERVICE:-postgres}"
 
@@ -44,6 +46,7 @@ echo "Batch size: ${BATCH_SIZE}"
 "${COMPOSE_CMD[@]}" exec -T "${POSTGRES_SERVICE}" true
 
 echo "Starting fetch + load pipeline..."
+# shellcheck disable=SC2016  # The remote shell must expand these variables.
 "${COMPOSE_CMD[@]}" exec -T \
   -e TICKER_FILE="${TICKER_FILE}" \
   -e BATCH_SIZE="${BATCH_SIZE}" \
