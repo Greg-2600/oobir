@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import threading
+from collections import OrderedDict
 from datetime import UTC, datetime
 
 import joblib
@@ -28,6 +29,27 @@ from . import config, features, registry
 from .limits import guarded
 
 _LOCK = threading.Lock()
+
+# Deserializing the joblib artifact costs tens of milliseconds for the default
+# model, and the prediction routes load the same artifact on every request
+# (once per symbol in a batch). Keep the most recently loaded artifacts in
+# memory, keyed by path, mtime and size so a retrained model is picked up
+# without a process restart.
+_LOAD_CACHE_LOCK = threading.Lock()
+_LOAD_CACHE_MAX = 8
+_LOAD_CACHE: OrderedDict[tuple[str, int, int], Predictor] = OrderedDict()
+
+
+def clear_load_cache() -> None:
+    """Drop cached predictors, mainly for tests and explicit reloads."""
+    with _LOAD_CACHE_LOCK:
+        _LOAD_CACHE.clear()
+
+
+def _load_cache_key(path: str) -> tuple[str, int, int]:
+    stat = os.stat(path)
+    return (os.path.abspath(path), stat.st_mtime_ns, stat.st_size)
+
 
 # Selectable estimator families for the interactive lab. Each entry is a
 # factory plus a short human label and a "cost" hint used by the UI.
@@ -236,13 +258,28 @@ class Predictor:
             raise FileNotFoundError(
                 f"No trained model at {path}. Run `python -m ml train`."
             )
-        artifact = joblib.load(path)
-        return Predictor(
-            estimator=artifact["estimator"],
-            feature_names=artifact["feature_names"],
-            classes=artifact["classes"],
-            meta=artifact.get("meta", {}),
-        )
+
+        key = _load_cache_key(path)
+        # Hold the lock while deserializing so concurrent requests share one
+        # load instead of racing to decode the same artifact.
+        with _LOAD_CACHE_LOCK:
+            cached = _LOAD_CACHE.get(key)
+            if cached is not None:
+                _LOAD_CACHE.move_to_end(key)
+                return cached
+
+            artifact = joblib.load(path)
+            predictor = Predictor(
+                estimator=artifact["estimator"],
+                feature_names=artifact["feature_names"],
+                classes=artifact["classes"],
+                meta=artifact.get("meta", {}),
+            )
+            _LOAD_CACHE[key] = predictor
+            _LOAD_CACHE.move_to_end(key)
+            while len(_LOAD_CACHE) > _LOAD_CACHE_MAX:
+                _LOAD_CACHE.popitem(last=False)
+            return predictor
 
 
 @guarded("train")
