@@ -1515,6 +1515,49 @@ def get_ml_price_history_payload(symbol: str):
     return payload
 
 
+def _prefetch_ml_price_history(tickers: list[str]) -> None:
+    """Warm the long ML price-history cache for a batch in one query.
+
+    ``/api/batch/predict`` predicts each symbol independently. Without this
+    prefetch every cold symbol opens its own TimescaleDB connection and runs
+    its own history query, so a 500-symbol batch can open 500 connections for
+    one request. Fetch all missing tickers with one bulk query and store the
+    rows under the same cache key the per-symbol helper reads. Symbols the
+    bulk query cannot resolve keep the existing per-symbol fallback.
+    """
+    if not tickers or not db_timescale.is_configured():
+        return
+
+    missing = [
+        ticker
+        for ticker in tickers
+        if db.get_cached_data("ml-price-history", ticker) is None
+    ]
+    if not missing:
+        return
+
+    try:
+        conn = db_timescale.get_conn()
+        try:
+            histories = db_timescale.fetch_price_history_bulk(
+                conn, missing, limit=ML_HISTORY_LIMIT
+            )
+        finally:
+            conn.close()
+    except Exception as exc:  # pylint: disable=broad-except
+        logger.warning(
+            "Batch ML price-history lookup failed, falling back per symbol: %s",
+            exc,
+        )
+        return
+
+    for ticker, rows in histories.items():
+        if not rows:
+            continue
+        payload = serialize_value({"data": rows})
+        db.set_cached_data("ml-price-history", payload, ticker)
+
+
 def _ml_price_frame(symbol: str):
     """Return an ML-ready OHLCV DataFrame for a symbol or raise HTTPException."""
     payload = get_ml_price_history_payload(symbol)

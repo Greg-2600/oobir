@@ -110,6 +110,9 @@ def get_batch_predict_query(
     requested = flow_api._normalize_batch_symbols(
         [symbol for symbol in symbols.split(",") if symbol.strip()]
     )
+    # Warm the long histories with one query instead of one connection and
+    # query per ticker inside the prediction loop.
+    flow_api._prefetch_ml_price_history(requested)
     results = {}
     for symbol in requested:
         try:
