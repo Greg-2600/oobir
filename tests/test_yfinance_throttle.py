@@ -34,6 +34,10 @@ class TestYFinanceThrottle(unittest.TestCase):
             patch("db.get_cached_data", return_value=None),
             patch("db.set_cached_data"),
             patch("db_timescale.get_conn", side_effect=RuntimeError("db offline")),
+            patch(
+                "flow_api.market_data_fallback.fetch_price_history",
+                return_value=None,
+            ),
         )
         for db_patch in self.db_patches:
             db_patch.start()

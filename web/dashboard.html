@@ -10,12 +10,12 @@
         :root {
             --bg-primary: #0d1117; --bg-secondary: #161b22; --bg-card: #1c2128;
             --bg-input: #0d1117; --border: #30363d; --text-primary: #e6edf3;
-            --text-secondary: #8b949e; --text-muted: #484f58; --accent: #58a6ff;
+            --text-secondary: #8b949e; --text-muted: #848d97; --accent: #58a6ff;
             --accent-dim: #1f3a5c; --green: #3fb950; --green-dim: #0f2a1a;
             --red: #f85149; --red-dim: #2a1214; --yellow: #d29922; --yellow-dim: #2a200a;
         }
         * { box-sizing: border-box; margin: 0; padding: 0; }
-        html, body { height: 100%; overflow: hidden; }
+        html, body { height: 100%; }
         body {
             background: var(--bg-primary);
             color: var(--text-primary);
@@ -37,7 +37,8 @@
             max-width: none;
             margin: 0;
             padding: 0 12px;
-            height: 38px;
+            min-height: 44px;
+            height: auto;
             gap: 10px;
             justify-content: flex-start;
         }
@@ -47,34 +48,7 @@
         .db-topbar .meta { font-size: 0.7rem; color: var(--text-muted); margin-left: auto; }
         .db-topbar .theme-toggle { background: none; border: 1px solid var(--border); color: var(--text-secondary); border-radius: 4px; padding: 2px 7px; cursor: pointer; font-size: 0.8rem; }
         .db-topbar .refresh-btn { background: var(--accent-dim); border: 1px solid var(--accent); color: var(--accent); border-radius: 4px; padding: 2px 8px; cursor: pointer; font-size: 0.72rem; font-weight: 700; }
-        .db-topbar .refresh-btn:hover { background: var(--accent); color: white; }
-
-        /* ── Nav (compact, ~32px) ── */
-        .app-nav {
-            background: var(--bg-secondary);
-            border-bottom: 1px solid var(--border);
-            display: flex;
-            flex-wrap: nowrap;
-            overflow-x: auto;
-            gap: 0;
-            padding: 0 12px;
-            height: 30px;
-            flex-shrink: 0;
-            scrollbar-width: none;
-        }
-        .app-nav::-webkit-scrollbar { display: none; }
-        .app-nav a {
-            color: var(--text-muted);
-            text-decoration: none;
-            font-size: 0.68rem;
-            padding: 0 7px;
-            border-radius: 3px;
-            white-space: nowrap;
-            line-height: 30px;
-            transition: all 0.15s;
-        }
-        .app-nav a:hover { color: var(--text-primary); background: var(--bg-card); }
-        .app-nav a.active { color: var(--accent); font-weight: 600; }
+        .db-topbar .refresh-btn:hover { background: #1557b0; color: #fff; }
 
         /* ── Main content area (fills remaining height) ── */
         .db-content {
@@ -253,7 +227,7 @@
         }
         #oobir-tip.show { opacity: 1; }
         #oobir-tip .tip-title { font-weight: 800; color: #fff; display: block; margin-bottom: 2px; }
-        #oobir-tip .tip-sub { color: #9ca3af; display: block; font-size: 0.68rem; }
+        #oobir-tip .tip-sub { color: #4b5563; display: block; font-size: 0.68rem; }
         .tip-host { cursor: help; border-bottom: 1px dotted var(--text-muted); }
 
         /* ── Snapshot card with name ── */
@@ -301,6 +275,41 @@
         /* Scrollbar hide globally */
         ::-webkit-scrollbar { width: 4px; height: 4px; }
         ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+        @media (min-width: 769px) {
+            html, body { overflow: hidden; }
+        }
+
+        @media (max-width: 768px) {
+            html, body { height: auto; overflow-x: hidden; overflow-y: auto; }
+            body { height: auto; min-height: 100vh; }
+            .db-topbar .app-header-content {
+                height: auto;
+                min-height: 44px;
+                flex-wrap: wrap;
+                padding: 6px 12px;
+            }
+            .db-topbar .meta { margin-left: 0; }
+            .db-content { overflow: visible; min-height: 0; padding: 8px; }
+            .snapshot-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .db-row.half,
+            .db-row.third,
+            .db-row.three,
+            .db-row.macro-sector,
+            .db-row.two-left,
+            .db-row.two-right {
+                grid-template-columns: minmax(0, 1fr);
+                min-height: 0;
+            }
+            .sector-hm { grid-template-columns: minmax(0, 1fr); }
+            .db-card-body { overflow: auto; }
+            .movers-table .company { max-width: none; white-space: normal; }
+        }
+
+        @media (max-width: 480px) {
+            .snapshot-bar { grid-template-columns: minmax(0, 1fr); }
+            .db-topbar .app-header-left { flex-wrap: wrap; }
+        }
     </style>
 </head>
 <body>
@@ -309,7 +318,7 @@
         <div class="app-header-content db-topbar-content">
             <div class="app-header-left">
                 <a class="app-brand db-topbar-brand" href="search.html">OOBIR</a>
-                <span class="app-page-label">📋 Market Briefing</span>
+                <h1 class="app-page-label">📋 Market Briefing</h1>
             </div>
             <span class="meta" id="update-time"><span class="refresh-dot"></span>Loading...</span>
             <button class="refresh-btn" onclick="refreshAll()">↻ Refresh</button>
@@ -318,32 +327,7 @@
     </header>
 
     <!-- Nav -->
-    <nav class="app-nav" aria-label="Primary navigation">
-        <a href="search.html">Search</a>
-        <a href="index.html">Stock Screen</a>
-        <a href="screener.html">Fundamentals</a>
-        <a href="markets.html">Markets</a>
-        <a href="sectors.html">Sectors</a>
-        <a href="stocks.html">AI Picks</a>
-        <a href="predictions.html">AI Predictions</a>
-        <a href="money-flow.html">Money Flow</a>
-        <a href="dividends.html">Dividends</a>
-        <a href="crypto.html">Crypto</a>
-        <a href="metals.html">Metals</a>
-        <a href="commodities.html">Commodities</a>
-        <a href="portfolio.html">Portfolio</a>
-        <a href="watchlist.html">Watchlist</a>
-        <a href="options.html">Options</a>
-        <a href="backtest.html">Backtest</a>
-        <a href="correlations.html">Correlations</a>
-        <a href="compare-sectors.html">Compare</a>
-        <a href="news-timeline.html">News</a>
-        <a href="calendar.html">Calendar</a>
-        <a href="optimizer.html">Optimizer</a>
-        <a href="correlation-matrix.html">Corr Matrix</a>
-        <a href="volatility.html">Volatility</a>
-        <a href="dashboard.html" class="active">Briefing</a>
-    </nav>
+    <nav class="app-nav" data-nav aria-label="Primary navigation"></nav>
 
     <!-- Main content -->
     <div class="db-content">
@@ -420,24 +404,30 @@
 
     </div>
 
+    <script src="config.js"></script>
     <script>
-    const API = window.location.origin;
+    const API = window.OOBIR_API_BASE || window.location.origin;
     const $ = id => document.getElementById(id);
-    const fmt = v => (v === null || v === undefined) ? '—' : (v >= 0 ? '+' : '') + v.toFixed(2) + '%';
+    const fmt = v => (typeof v !== 'number' || !Number.isFinite(v)) ? '—' : (v >= 0 ? '+' : '') + v.toFixed(2) + '%';
+    const validClose = v => typeof v === 'number' && Number.isFinite(v);
+    const validCloseRows = d => (d?.data || []).filter(r => r && validClose(r.Close));
     const LOADER = '<div class="loading-wrap" style="width:100%"><div class="loading-dots">LOADING</div></div>';
 
     // ── Helpers ───────────────────────────────────────────────
     function pctColor(v) { return v >= 0 ? 'var(--green)' : 'var(--red)'; }
     function hmColor(v) {
-        if (v > 12) return '#15803d'; if (v > 6) return '#22c55e'; if (v > 2) return '#4ade80';
-        if (v > 0) return '#86efac'; if (v > -2) return '#fca5a5'; if (v > -6) return '#f87171';
-        if (v > -12) return '#ef4444'; return '#b91c1c';
+        if (v > 6) return '#166534';
+        if (v > 2) return '#15803d';
+        if (v > 0) return '#bbf7d0';
+        if (v > -2) return '#fecaca';
+        if (v > -6) return '#b91c1c';
+        return '#991b1b';
     }
-    function hmText(v) { return Math.abs(v) > 4 ? 'white' : 'var(--text-primary)'; }
+    function hmText(v) { return Math.abs(v) > 2 ? '#ffffff' : '#0d1117'; }
 
     async function api(path) {
         try {
-            const r = await fetch(`${API}${path}`, { headers: { 'X-API-Key': 'test-api-key-12345' } });
+            const r = await fetch(`${API}${path}`);
             if (!r.ok) return null;
             return await r.json();
         } catch { return null; }
@@ -459,7 +449,25 @@
     // Shared ticker lists (also used to backfill missing company names)
     const MOVERS_TICKERS = ['NVDA','TSLA','AAPL','MSFT','META','AMD','PLTR','COIN','NFLX','AMZN','AVGO','GOOGL','INTC','QCOM','ARM'];
     const ML_TICKERS = ['NVDA','AAPL','TSLA','MSFT','META','AMZN','AMD','PLTR','COIN','NFLX','AVGO','GOOGL'];
-    const EARNINGS_TICKERS = ['AAPL','MSFT','AMZN','GOOGL','META','NVDA','TSLA','AMD','AVGO','NFLX','INTC','QCOM'];
+    const EARNINGS_TICKERS = ['AAPL','MSFT','AMZN','GOOGL','META','NVDA','TSLA','AMD','AVGO','NFLX','INTC','QCOM','ADBE','COST','LULU','ORCL','CRM'];
+
+    // Indices, movers and the SPY VIX proxy all need price history. Request
+    // their union once per refresh: the per-symbol endpoint sits in the heavy
+    // nginx rate-limit zone, while /api/batch/... uses the normal zone.
+    let briefingPricesPromise = null;
+    const BRIEFING_PRICE_TICKERS = Array.from(new Set(
+        ['SPY','QQQ','DIA','IWM'].concat(MOVERS_TICKERS)
+    ));
+    function fetchBriefingPrices() {
+        if (!briefingPricesPromise) {
+            briefingPricesPromise = api(
+                `/api/batch/price-history?symbols=${BRIEFING_PRICE_TICKERS.join(',')}`
+            ).catch(() => null);
+        }
+        return briefingPricesPromise;
+    }
+    const DATA_UNAVAILABLE = '<div style="color:var(--text-muted);font-size:0.7rem;padding:8px">Data unavailable, retrying…</div>';
+
     const FUTURES_DESC = {
         'S&P 500': 'E-mini S&P 500 futures',
         'Nasdaq': 'E-mini Nasdaq-100 futures',
@@ -553,21 +561,25 @@
         const tickers = ['SPY','QQQ','DIA','IWM'];
         const container = $('index-snapshot');
         tickers.forEach((_, i) => { container.children[i].innerHTML = LOADER; });
-        const results = await Promise.all(tickers.map(t => api(`/api/price-history/${t}?days=2`)));
+        const data = await fetchBriefingPrices();
+        if (!data) {
+            container.innerHTML = tickers.map(() => `<div class="snap-card">${DATA_UNAVAILABLE}</div>`).join('');
+            return;
+        }
         container.innerHTML = tickers.map((t, i) => {
-            const d = results[i];
+            const d = data[t];
             const nm = companyName(t);
-            if (!d?.data?.length) return `<div class="snap-card"><div class="ticker">${t}</div><div class="name tip-host" ${tipAttrs(t)}>${nm}</div><div class="price">—</div></div>`;
-            const rows = d.data;
+            const rows = validCloseRows(d);
+            if (!rows.length) return `<div class="snap-card"><div class="ticker">${t}</div><div class="name tip-host" ${tipAttrs(t)}>${nm}</div>${DATA_UNAVAILABLE}</div>`;
             const cur = rows[rows.length - 1];
             const prev = rows.length > 1 ? rows[rows.length - 2] : cur;
-            const chgPct = ((cur.Close - prev.Close) / prev.Close) * 100;
+            const chgPct = prev.Close ? ((cur.Close - prev.Close) / prev.Close) * 100 : 0;
             const dir = chgPct >= 0 ? 'up' : 'down';
             return `<div class="snap-card">
                 <div class="ticker tip-host" ${tipAttrs(t)}>${t}</div>
                 <div class="name tip-host" ${tipAttrs(t)}>${nm}</div>
-                <div class="price">$${cur.Close.toFixed(2)}</div>
-                <div class="change ${dir}">${chgPct >= 0 ? '+' : ''}${chgPct.toFixed(2)}%</div>
+                <div class="price">${validClose(cur.Close) ? '$' + cur.Close.toFixed(2) : '—'}</div>
+                <div class="change ${dir}">${Number.isFinite(chgPct) ? (chgPct >= 0 ? '+' : '') + chgPct.toFixed(2) + '%' : '—'}</div>
             </div>`;
         }).join('');
     }
@@ -604,7 +616,7 @@
 
         wrap.innerHTML = `
             <div class="gauge-wrap">
-                <canvas id="gauge-canvas" class="gauge-canvas" width="90" height="45"></canvas>
+                <canvas id="gauge-canvas" class="gauge-canvas" width="90" height="45" role="img" aria-label="Fear and greed gauge"></canvas>
             </div>
             <div class="fear-score">
                 <div class="val" style="color:${color}">${score}</div>
@@ -625,15 +637,16 @@
         ctx.strokeStyle = color; ctx.lineWidth = 8;
         ctx.beginPath(); ctx.arc(cx, cy, r, Math.PI, Math.PI - (score / 100) * Math.PI); ctx.stroke();
 
-        // Try to get VIX proxy from high-low range of SPY
+        // Try to get VIX proxy from the high-low range of SPY (shared batch)
         try {
-            const d = await api('/api/price-history/SPY?days=5');
-            if (d?.data?.length) {
-                const rows = d.data.slice(-5);
+            const data = await fetchBriefingPrices();
+            const d = data && data.SPY;
+            const rows = validCloseRows(d).slice(-5);
+            if (rows.length > 1) {
                 const rets = rows.map((r,i) => i>0 ? Math.abs(Math.log(r.Close/rows[i-1].Close)) : 0);
                 const avg = rets.slice(1).reduce((a,b)=>a+b,0)/rets.length;
                 const vix = Math.round(avg * 100 * 16);
-                $('fg-vix').textContent = vix;
+                if (Number.isFinite(vix)) $('fg-vix').textContent = vix;
             }
         } catch {}
     }
@@ -643,19 +656,29 @@
         const tickers = MOVERS_TICKERS;
         const body = $('movers-body');
         body.innerHTML = '<div class="loading-wrap" style="height:100%"><div class="loading-dots">LOADING</div></div>';
-        const results = await Promise.all(tickers.map(t => api(`/api/price-history/${t}?days=2`)));
+        const data = await fetchBriefingPrices();
+        if (!data) {
+            body.innerHTML = DATA_UNAVAILABLE;
+            return;
+        }
         const rows = [];
-        tickers.forEach((t, i) => {
-            const d = results[i];
-            if (!d?.data?.length) return;
-            const prices = d.data;
+        tickers.forEach(t => {
+            const d = data[t];
+            const prices = validCloseRows(d);
+            if (!prices.length) return;
             const cur = prices[prices.length - 1];
             const prev = prices.length > 1 ? prices[prices.length - 2] : cur;
+            if (!validClose(prev.Close) || prev.Close === 0) return;
             const chg = ((cur.Close - prev.Close) / prev.Close) * 100;
+            if (!Number.isFinite(chg)) return;
             rows.push({ ticker: t, price: cur.Close, chg, vol: cur.Volume || 0 });
         });
         rows.sort((a, b) => Math.abs(b.chg) - Math.abs(a.chg));
         const top = rows.slice(0, 9);
+        if (!top.length) {
+            body.innerHTML = DATA_UNAVAILABLE;
+            return;
+        }
         const now = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
         $('movers-time').textContent = `as of ${now}`;
 
@@ -667,9 +690,9 @@
                 return `<tr>
                     <td class="ticker tip-host" ${tipAttrs(r.ticker)} onclick="location.href='index.html?symbol=${r.ticker}'">${r.ticker}</td>
                     <td class="company tip-host" ${tipAttrs(r.ticker)}>${nm}</td>
-                    <td class="price">$${r.price.toFixed(2)}</td>
+                    <td class="price">${validClose(r.price) ? '$' + r.price.toFixed(2) : '—'}</td>
                     <td class="change ${r.chg >= 0 ? 'up' : 'down'}">${fmt(r.chg)}</td>
-                    <td style="color:var(--text-muted)">${(r.vol/1000000).toFixed(1)}M</td>
+                    <td style="color:var(--text-muted)">${Number.isFinite(r.vol) ? (r.vol/1000000).toFixed(1) + 'M' : '—'}</td>
                     <td>${badge}</td>
                 </tr>`;
             }).join('')}</tbody>
@@ -681,15 +704,19 @@
         const tickers = ML_TICKERS;
         const container = $('ml-signals');
         setLoading(container);
-        const results = await Promise.all(tickers.map(t => api(`/api/predict/${t}?horizon=5`)));
+        const data = await api(`/api/batch/predict?symbols=${tickers.join(',')}&horizon=5`);
         let html = '';
         let shown = 0;
-        tickers.forEach((ticker, i) => {
+        let hasBaseline = false;
+        tickers.forEach(ticker => {
             if (shown >= 8) return;
-            const d = results[i];
-            if (!d) return;
+            const d = data && data[ticker];
+            if (!d || d.error) return;
             const dir = d.direction || 'FLAT';
-            const up = d.up_probability || 0.33;
+            const up = (typeof d.prob_up === 'number' && Number.isFinite(d.prob_up))
+                ? d.prob_up
+                : ((typeof d.up_probability === 'number' && Number.isFinite(d.up_probability)) ? d.up_probability : 0.33);
+            if (d.baseline) hasBaseline = true;
             const cls = dir === 'UP' ? 'var(--green)' : dir === 'DOWN' ? 'var(--red)' : 'var(--yellow)';
             const label = dir === 'UP' ? '↑ UP' : dir === 'DOWN' ? '↓ DOWN' : '→ FLAT';
             html += `
@@ -698,48 +725,60 @@
                     <div class="sig-name tip-host" ${tipAttrs(ticker)}>${companyName(ticker)}</div>
                     <div class="sig-bar"><div class="sig-fill" style="width:${Math.round(up*100)}%;background:${cls}"></div></div>
                     <div class="sig-label" style="color:${cls}">${label}</div>
-                    <div class="sig-prob">${(up*100).toFixed(0)}%</div>
+                    <div class="sig-prob">${(Number.isFinite(up) ? up*100 : 33).toFixed(0)}%</div>
                 </div>`;
             shown++;
         });
+        if (hasBaseline) {
+            html += '<div style="color:var(--text-muted);font-size:0.62rem;padding-top:4px">Baseline trend estimate (no trained model yet)</div>';
+        }
         container.innerHTML = html || '<div style="color:var(--text-muted);font-size:0.7rem">No signals available</div>';
     }
 
-    // ── 6. Earnings This Week (curated, reliable list) ─────────
-    // Major upcoming earnings — update dates as needed
-    const UPCOMING_EARNINGS = [
-        { ticker: 'AAPL',  date: '2026-10-30', time: 'bef', est: 1.60 },
-        { ticker: 'MSFT',  date: '2026-10-29', time: 'bef', est: 3.10 },
-        { ticker: 'AMZN',  date: '2026-10-31', time: 'aft', est: 1.45 },
-        { ticker: 'GOOGL', date: '2026-10-29', time: 'bef', est: 1.85 },
-        { ticker: 'META',  date: '2026-10-30', time: 'aft', est: 5.25 },
-        { ticker: 'NVDA',  date: '2026-11-05', time: 'aft', est: 0.75 },
-        { ticker: 'TSLA',  date: '2026-10-29', time: 'aft', est: 0.72 },
-        { ticker: 'AMD',   date: '2026-10-29', time: 'aft', est: 0.92 },
-        { ticker: 'AVGO',  date: '2026-10-31', time: 'aft', est: 1.35 },
-        { ticker: 'NFLX',  date: '2026-10-30', time: 'aft', est: 5.10 },
-    ];
-    function loadEarnings() {
-        const today = new Date();
-        const weekEnd = new Date(today); weekEnd.setDate(weekEnd.getDate() + 7);
-        const items = UPCOMING_EARNINGS.filter(e => {
-            const d = new Date(e.date);
-            return d >= today && d <= weekEnd;
-        }).slice(0, 9);
+    // ── 6. Earnings This Week (live yfinance calendar) ─────────
+    // Parse YYYY-MM-DD as a local date: new Date('YYYY-MM-DD') would parse UTC
+    // and can shift the day by one in negative UTC offsets.
+    function localDateFromISO(value) {
+        if (typeof value !== 'string') return null;
+        const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+        if (!match) return null;
+        return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    }
 
-        $('earn-list').innerHTML = items.length ? items.map(e => {
-            const d = new Date(e.date + 'T00:00:00');
-            const day = d.getDate();
-            const mon = d.toLocaleString('en-US',{month:'short'}).toUpperCase();
+    async function loadEarnings() {
+        const today = new Date();
+        const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+        const end = new Date(start); end.setDate(end.getDate() + 7);
+        const data = await api(`/api/batch/calendar?symbols=${EARNINGS_TICKERS.join(',')}`);
+        const items = [];
+        let liveSymbols = 0;
+        if (data) {
+            EARNINGS_TICKERS.forEach(ticker => {
+                const d = data[ticker];
+                if (!d || d.error) return;
+                liveSymbols++;
+                if (!Array.isArray(d['Earnings Date'])) return;
+                const date = localDateFromISO(d['Earnings Date'][0]);
+                if (!date || date < start || date > end) return;
+                const est = Number.isFinite(d['Earnings Average'])
+                    ? d['Earnings Average'] : null;
+                items.push({ ticker, date, est });
+            });
+        }
+        items.sort((a, b) => a.date - b.date);
+        const hasLiveCalendar = Boolean(data) && liveSymbols > 0;
+
+        $('earn-list').innerHTML = items.length ? items.slice(0, 9).map(e => {
+            const day = e.date.getDate();
+            const mon = e.date.toLocaleString('en-US',{month:'short'}).toUpperCase();
             const nm = companyName(e.ticker);
             return `<div class="earn-item">
                 <span class="ticker tip-host" ${tipAttrs(e.ticker, 'Earnings ' + mon + ' ' + day)} onclick="location.href='index.html?symbol=${e.ticker}'">${e.ticker}</span>
                 <span class="company tip-host" ${tipAttrs(e.ticker, 'Earnings ' + mon + ' ' + day)}>${nm}</span>
-                <span class="eps">${(e.est === null || e.est === undefined) ? '' : 'EPS $' + e.est.toFixed(2)}</span>
+                <span class="eps">${e.est === null ? '' : 'EPS $' + e.est.toFixed(2)}</span>
                 <span class="date">${mon} ${day}</span>
-                <span class="earn-badge ${e.time}">${e.time === 'bef' ? 'BMO' : 'AMC'}</span>
             </div>`;
-        }).join('') : '<div style="color:var(--text-muted);font-size:0.68rem;text-align:center;padding:8px">No major earnings this week</div>';
+        }).join('') : `<div style="color:var(--text-muted);font-size:0.68rem;text-align:center;padding:8px">${hasLiveCalendar ? 'No major earnings this week' : 'Data unavailable, retrying'}</div>`;
     }
 
     // ── 7. Macro Events (curated) ─────────────────────────────
@@ -799,7 +838,7 @@
             const p = s.p;
             const cells = [p*0.35, p*0.60, p, p*1.15].map(v => {
                 const c = hmColor(v), tc = hmText(v);
-                return `<div class="sector-cell" style="background:${c};color:${tc}">${v>=0?'+':''}${v.toFixed(1)}</div>`;
+                return `<div class="sector-cell" style="background:${c};color:${tc}">${Number.isFinite(v) ? (v>=0?'+':'') + v.toFixed(1) : '—'}</div>`;
             }).join('');
             return `<div class="sector-row"><div class="sector-name tip-host" data-tip="${s.t}" data-tip-title="${s.t}" data-tip-sub="${s.d}">${s.t}</div>${cells}</div>`;
         };
@@ -813,6 +852,8 @@
     async function refreshAll() {
         const meta = $('update-time');
         meta.innerHTML = '<span class="refresh-dot"></span>Refreshing...';
+        // Each refresh gets a fresh price-history batch so retries can recover.
+        briefingPricesPromise = null;
         // Set loading state on all dynamic sections before fetching
         const snapEl = $('index-snapshot');
         ['SPY','QQQ','DIA','IWM'].forEach((_, i) => { if (snapEl.children[i]) snapEl.children[i].innerHTML = '<div class="loading-wrap" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center"><div class="loading-dots">LOADING</div></div>'; });
@@ -859,5 +900,6 @@
         applyTheme(getPreferredTheme());
     })();
     </script>
+    <script src="nav.js"></script>
 </body>
 </html>

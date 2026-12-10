@@ -38,6 +38,7 @@ ml/
 ├── labels.py        # forward-return labeling
 ├── dataset.py       # price-payload parsing + dataset assembly
 ├── model.py         # estimator families, persistence, inference
+├── registry.py      # versioned index of saved model artifacts
 ├── backtest.py      # walk-forward validation and metrics
 ├── explore.py       # interactive-lab orchestration + knob clamping
 ├── train.py         # CLI (train / predict / backtest)
@@ -108,6 +109,15 @@ list, and metadata. `save()` writes a `.joblib` artifact plus `meta.json` under
 `models/` (gitignored). Metadata includes the model version, model name,
 horizon, margin, feature list, training timestamp, row count, and permutation
 importances.
+
+Each save also records the artifact in `models/registry.json`, a small versioned
+index maintained by `ml/registry.py`. An entry captures the artifact filename,
+model version, model name, training timestamp, horizon, margin, row count, and
+classes. Re-saving the same artifact filename refreshes its entry instead of
+leaving stale duplicates. The index is advisory: a missing or corrupt
+`registry.json` is treated as empty so it can never break training or
+inference. List it from the CLI with `python -m ml registry` (add `--json` for
+machine-readable output).
 
 ### Explainability
 
@@ -215,6 +225,7 @@ Example response (abridged):
 | ------ | --------- |
 | `200` | Success |
 | `422` | Insufficient history (< `OOOBIR_ML_MIN_HISTORY` rows) or no labelled rows |
+| `429` | Another heavy ML job (or a daily sync sharing `OOBIR_HEAVY_JOB_LOCK`) is already running |
 | `503` | Cached model not trained (only for `/predict`, `/backtest`, `/features`) |
 | `500` | Unexpected error |
 
@@ -227,7 +238,29 @@ python -m ml train --universe sp500 --save       # train + persist + backtest
 python -m ml train --size 20 --live --save        # fetch missing tickers via yfinance
 python -m ml predict --ticker AAPL                # predict from stored history
 python -m ml backtest --ticker AAPL               # walk-forward metrics
+python -m ml registry                             # list saved model versions
+python -m ml registry --json                      # machine-readable registry
 ```
+
+### Scheduled retraining
+
+`scripts/ml_retrain_scheduler.py` retrains the persisted model on weekdays by
+running `python -m ml train`, which saves the new artifact and refreshes
+`models/registry.json`. Training uses stored history only, so the scheduler
+makes no yfinance or LLM calls.
+
+```bash
+python scripts/ml_retrain_scheduler.py           # long-running weekday scheduler
+python scripts/ml_retrain_scheduler.py --once    # single run, e.g. from cron
+python -m ml registry                            # verify the refreshed entry
+```
+
+| Variable | Default | Purpose |
+| -------- | ------- | ------- |
+| `ML_RETRAIN_HOUR` | `19` | Local hour to retrain (0-23) |
+| `ML_RETRAIN_MINUTE` | `0` | Minute to retrain (0-59) |
+| `ML_RETRAIN_ON_STARTUP` | `0` | Set to `1` to retrain as soon as the scheduler starts |
+| `TZ` | system local | Timezone used by the scheduler |
 
 ---
 
@@ -240,6 +273,12 @@ python -m ml backtest --ticker AAPL               # walk-forward metrics
 - **Long-window ML history.** ML endpoints fetch a multi-year window instead of
   the 121-day UI trim, so backtests have enough samples.
 - **Training-window caps.** `max_train` keeps each backtest fold cheap.
+- **One heavy job at a time.** `OOOBIR_ML_MAX_CONCURRENT` defaults to `1`, so a
+  second train/backtest fails fast with HTTP 429 (or `HeavyJobBusy` for library
+  callers) instead of starting another memory-heavy fit. Set
+  `OOBIR_HEAVY_JOB_LOCK` to the same path used by the daily sync to make the two
+  reject each other; never run a full sync and a backtest together on a 4 GB
+  host.
 - **In-process explore cache.** Identical `(symbol, model, horizon, margin,
   feature_groups, folds, max_train)` configurations are cached in a bounded
   FIFO, making repeated runs and preset toggles near-instant.
@@ -258,8 +297,10 @@ All settings are environment-overridable via the `OOOBIR_ML_*` prefix (see
 | `OOOBIR_ML_WINDOW` | `250` | Trailing feature window |
 | `OOOBIR_ML_MIN_HISTORY` | `120` | Minimum rows for a prediction |
 | `OOOBIR_ML_MODEL_DIR` | `models/` | Artifact directory |
+| `OOOBIR_ML_BT_MIN_TRAIN` | `60` | Minimum walk-forward training rows |
 | `OOOBIR_ML_BT_FOLDS` | `3` | Default walk-forward folds |
 | `OOOBIR_ML_BT_MAX_TRAIN` | `200` | Fold training-window cap |
+| `OOOBIR_ML_MAX_CONCURRENT` | `1` | Heavy train/backtest jobs allowed at once in-process |
 | `OOOBIR_ML_ENABLE` | off | Master switch for broader ML surfacing |
 
 ---
@@ -278,10 +319,14 @@ All settings are environment-overridable via the `OOOBIR_ML_*` prefix (see
 - REST endpoints (`/api/ml/options`, `/api/predict/.../explore`) via `TestClient`
 - Static UI contracts for the AI Predictions page
 
+`tests/test_ml_registry.py` covers the persisted registry: save registration,
+replacement of a retrained artifact, newest-first listing, version lookup,
+corrupt-index recovery, and the `python -m ml registry` CLI.
+
 Run them with:
 
 ```bash
-pytest tests/test_ml.py -v
+pytest tests/test_ml.py tests/test_ml_registry.py -v
 ```
 
 ---
@@ -291,7 +336,8 @@ pytest tests/test_ml.py -v
 - Short-horizon direction is a hard, near-random problem; expect accuracy close
   to the majority baseline. Treat the signal as advisory.
 - The model is trained per-request in the lab; the persisted model is a single
-  global artifact. Per-ticker models and periodic retraining are natural next
-  steps.
+  global artifact. Saved artifacts are versioned in `models/registry.json` and
+  can be refreshed on a weekday schedule with `ml_retrain_scheduler.py`;
+  per-ticker models are still a natural next step.
 - Candidate upgrades: gradient boosting (`XGBoost`/`LightGBM`), sequence models
   (LSTM/GRU), richer features (cross-asset, macro), and probability calibration.

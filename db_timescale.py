@@ -7,10 +7,21 @@ import os
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 
-import psycopg2
-from psycopg2.extras import RealDictCursor, execute_values
+import runtime_env
+from lazy_import import LazyModule
+
+# The PostgreSQL driver is only needed once a query actually runs. Idle API
+# workers serve cached JSON and health checks without a database connection.
+psycopg2 = LazyModule("psycopg2")
+extras = LazyModule("psycopg2.extras")
 
 logger = logging.getLogger(__name__)
+
+
+def execute_values(cur, sql, rows, page_size=1000):
+    """Insert many rows through psycopg2, importing the driver on first use."""
+    return extras.execute_values(cur, sql, rows, page_size=page_size)
+
 
 PG_ENV_VARS = ("PGHOST", "PGPORT", "PGDATABASE", "PGUSER", "PGPASSWORD")
 HEALTH_CHECK_TIMEOUT_SECONDS = 2
@@ -27,7 +38,7 @@ def get_conn(connect_timeout: int | None = None):
         "port": int(os.environ.get("PGPORT", "5432")),
         "dbname": os.environ.get("PGDATABASE", "oobir"),
         "user": os.environ.get("PGUSER", "oobir"),
-        "password": os.environ.get("PGPASSWORD", "oobir"),
+        "password": runtime_env.resolve_pg_password(),
     }
     if connect_timeout is not None:
         params["connect_timeout"] = connect_timeout
@@ -83,6 +94,20 @@ def insert_price_history_rows(conn, rows: Iterable[tuple]) -> int:
     return len(rows)
 
 
+def _map_price_history_row(row) -> dict:
+    """Map a price_history row to the UI-friendly yfinance JSON shape."""
+    return {
+        "Date": row["date"].isoformat(),
+        "Open": row["open"],
+        "High": row["high"],
+        "Low": row["low"],
+        "Close": row["close"],
+        "Volume": row["volume"],
+        "Dividends": row["dividends"],
+        "Stock Splits": row["stock_splits"],
+    }
+
+
 def fetch_price_history(
     conn,
     ticker: str,
@@ -110,28 +135,67 @@ def fetch_price_history(
         sql += " LIMIT %s"
         params.append(limit)  # type: ignore[arg-type]
 
-    with conn.cursor(cursor_factory=RealDictCursor) as cur:
+    with conn.cursor(cursor_factory=extras.RealDictCursor) as cur:
         cur.execute(sql, params)
         rows = cur.fetchall()
 
     rows.reverse()
+    return [_map_price_history_row(row) for row in rows]
 
-    # Map to UI-friendly keys matching yfinance JSON (table orientation)
-    mapped = []
+
+def fetch_price_history_bulk(
+    conn,
+    tickers: Iterable[str],
+    limit: int | None = None,
+) -> dict[str, list[dict]]:
+    """Fetch price history for many tickers with one query.
+
+    ``limit`` applies per ticker so a batch request keeps the same row window
+    as ``fetch_price_history``. Each ticker's rows are returned oldest first.
+    """
+    normalized = sorted({str(ticker).upper() for ticker in tickers if ticker})
+    if not normalized:
+        return {}
+
+    params: list = [normalized]
+    if limit is None:
+        sql = """
+            SELECT ticker, date, open, high, low, close, volume,
+                   dividends, stock_splits
+            FROM price_history
+            WHERE ticker = ANY(%s)
+            ORDER BY ticker, date DESC
+        """
+    else:
+        sql = """
+            SELECT ticker, date, open, high, low, close, volume,
+                   dividends, stock_splits
+            FROM (
+                SELECT ticker, date, open, high, low, close, volume,
+                       dividends, stock_splits,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY ticker ORDER BY date DESC
+                       ) AS row_num
+                FROM price_history
+                WHERE ticker = ANY(%s)
+            ) ranked
+            WHERE row_num <= %s
+            ORDER BY ticker, date DESC
+        """
+        params.append(int(limit))
+
+    with conn.cursor(cursor_factory=extras.RealDictCursor) as cur:
+        cur.execute(sql, params)
+        rows = cur.fetchall()
+
+    grouped: dict[str, list[dict]] = {}
     for row in rows:
-        mapped.append(
-            {
-                "Date": row["date"].isoformat(),
-                "Open": row["open"],
-                "High": row["high"],
-                "Low": row["low"],
-                "Close": row["close"],
-                "Volume": row["volume"],
-                "Dividends": row["dividends"],
-                "Stock Splits": row["stock_splits"],
-            }
-        )
-    return mapped
+        ticker = str(row["ticker"]).upper()
+        grouped.setdefault(ticker, []).append(_map_price_history_row(row))
+
+    for ticker_rows in grouped.values():
+        ticker_rows.reverse()
+    return grouped
 
 
 # ── Fundamentals ────────────────────────────────────────────────────────────
@@ -145,7 +209,7 @@ def fetch_latest_fundamentals(conn, ticker: str) -> dict | None:
         ORDER BY fetched_at DESC
         LIMIT 1
     """
-    with conn.cursor(cursor_factory=RealDictCursor) as cur:
+    with conn.cursor(cursor_factory=extras.RealDictCursor) as cur:
         cur.execute(sql, (ticker,))
         row = cur.fetchone()
     if row is None:
@@ -172,7 +236,7 @@ def fetch_latest_fundamentals_bulk(conn, tickers: Iterable[str]) -> dict[str, di
         ORDER BY ticker, fetched_at DESC
     """
 
-    with conn.cursor(cursor_factory=RealDictCursor) as cur:
+    with conn.cursor(cursor_factory=extras.RealDictCursor) as cur:
         cur.execute(sql, (normalized,))
         rows = cur.fetchall()
 
@@ -186,6 +250,48 @@ def fetch_latest_fundamentals_bulk(conn, tickers: Iterable[str]) -> dict[str, di
         if ticker:
             by_ticker[ticker] = result
     return by_ticker
+
+
+def fetch_related_fundamentals(conn) -> list[dict]:
+    """Return latest fundamentals rows with only related-stock fields.
+
+    Related stocks scans every stored ticker for a name, price, volume, and
+    dividend profile. Selecting the full ``raw_info`` document for hundreds of
+    tickers makes the API deserialize megabytes on each snapshot, so project
+    just the JSON keys the scoring path reads while keeping the existing row
+    shape (``raw_info`` plus the flat fallback columns).
+    """
+    sql = """
+        SELECT DISTINCT ON (ticker)
+            ticker, short_name, long_name, current_price, previous_close,
+            dividend_yield,
+            CASE
+                WHEN raw_info IS NULL THEN NULL
+                ELSE jsonb_build_object(
+                    'shortName', raw_info->'shortName',
+                    'longName', raw_info->'longName',
+                    'currentPrice', raw_info->'currentPrice',
+                    'regularMarketPrice', raw_info->'regularMarketPrice',
+                    'previousClose', raw_info->'previousClose',
+                    'regularMarketPreviousClose',
+                        raw_info->'regularMarketPreviousClose',
+                    'averageVolume', raw_info->'averageVolume',
+                    'averageDailyVolume10Day',
+                        raw_info->'averageDailyVolume10Day',
+                    'volume', raw_info->'volume',
+                    'dividendYield', raw_info->'dividendYield',
+                    'trailingAnnualDividendYield',
+                        raw_info->'trailingAnnualDividendYield'
+                )
+            END AS raw_info
+        FROM fundamentals
+        WHERE ticker IS NOT NULL
+        ORDER BY ticker, fetched_at DESC
+    """
+    with conn.cursor(cursor_factory=extras.RealDictCursor) as cur:
+        cur.execute(sql)
+        rows = cur.fetchall()
+    return [dict(row) for row in rows]
 
 
 def list_fundamental_tickers(conn) -> list[str]:
@@ -218,7 +324,7 @@ def fetch_technical_indicators(
         sql += " LIMIT %s"
         params.append(limit)
 
-    with conn.cursor(cursor_factory=RealDictCursor) as cur:
+    with conn.cursor(cursor_factory=extras.RealDictCursor) as cur:
         cur.execute(sql, params)
         rows = cur.fetchall()
 

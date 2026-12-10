@@ -12,11 +12,19 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 import pandas as pd
+import pytest
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import flow_api
+
+
+@pytest.fixture(autouse=True)
+def _enable_ai_for_legacy_route_tests(monkeypatch):
+    """AI is opt-in; these route tests explicitly enable it."""
+    monkeypatch.setenv("OOBIR_AI_ENABLED", "true")
+    monkeypatch.delenv("OOBIR_LLM_BACKEND", raising=False)
 
 
 def _chat_reply(content: str) -> MagicMock:

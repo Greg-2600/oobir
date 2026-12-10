@@ -6,15 +6,24 @@ import os
 import sys
 import unittest
 from datetime import date, datetime
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pandas as pd
+import pytest
 import requests
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import flow_api
+from routers import cache as cache_routes
+
+
+@pytest.fixture(autouse=True)
+def _enable_ai_for_legacy_route_tests(monkeypatch):
+    """AI is opt-in; these route tests explicitly enable it."""
+    monkeypatch.setenv("OOBIR_AI_ENABLED", "true")
+    monkeypatch.delenv("OOBIR_LLM_BACKEND", raising=False)
 
 
 class TestSerializeValueBranches(unittest.TestCase):
@@ -105,7 +114,10 @@ class TestOllamaHealthBranches(unittest.TestCase):
         mock_get.side_effect = RuntimeError("unexpected")
         response = self.client.get("/health/ollama")
         self.assertEqual(response.status_code, 503)
-        self.assertEqual(response.json()["error"], "unexpected")
+        body = response.json()
+        self.assertEqual(body["error"], "Ollama health check failed")
+        self.assertEqual(body["detail"], body["error"])
+        self.assertNotIn("unexpected", response.text)
 
 
 class TestHealthDepsBranches(unittest.TestCase):
@@ -340,12 +352,10 @@ class TestRelatedStocksBranches(unittest.TestCase):
     """Cover fallback and filtering branches in related stocks."""
 
     @patch("flow.get_fundamentals")
-    @patch("db_timescale.fetch_latest_fundamentals_bulk", return_value={})
-    @patch("db_timescale.list_fundamental_tickers", return_value=[])
-    @patch("db_timescale.fetch_latest_fundamentals", return_value=None)
+    @patch("db_timescale.fetch_related_fundamentals", return_value=[])
     @patch("db_timescale.get_conn")
     def test_related_stocks_falls_back_to_flow_fundamentals(
-        self, _mock_conn, _mock_fetch, _mock_tickers, _mock_bulk, mock_flow
+        self, _mock_conn, _mock_related, mock_flow
     ):
         mock_flow.return_value = json.dumps(
             {
@@ -358,32 +368,79 @@ class TestRelatedStocksBranches(unittest.TestCase):
         result = flow_api.get_related_stocks_payload("AAPL", 3, "")
         self.assertEqual(result, {"symbol": "AAPL", "related": []})
 
-    @patch("db_timescale.fetch_latest_fundamentals_bulk")
-    @patch("db_timescale.list_fundamental_tickers", return_value=["ZERO", "OK"])
-    @patch("db_timescale.fetch_latest_fundamentals")
+    @patch("db_timescale.fetch_related_fundamentals")
     @patch("db_timescale.get_conn")
     def test_related_stocks_skips_candidates_without_price(
-        self, _mock_conn, mock_fetch, _mock_tickers, mock_bulk
+        self, _mock_conn, mock_related
     ):
-        mock_fetch.return_value = {
-            "symbol": "AAPL",
-            "currentPrice": 100.0,
-            "previousClose": 99.0,
-            "volume": 1000,
-        }
-        mock_bulk.return_value = {
-            "ZERO": {"symbol": "ZERO"},
-            "OK": {
-                "symbol": "OK",
-                "currentPrice": 101.0,
-                "previousClose": 100.0,
-                "volume": 2000,
+        mock_related.return_value = [
+            {
+                "ticker": "AAPL",
+                "raw_info": {
+                    "symbol": "AAPL",
+                    "currentPrice": 100.0,
+                    "previousClose": 99.0,
+                    "volume": 1000,
+                },
             },
-        }
+            {"ticker": "ZERO", "raw_info": {"symbol": "ZERO"}},
+            {
+                "ticker": "OK",
+                "raw_info": {
+                    "symbol": "OK",
+                    "currentPrice": 101.0,
+                    "previousClose": 100.0,
+                    "volume": 2000,
+                },
+            },
+        ]
         result = flow_api.get_related_stocks_payload("AAPL", 3, "")
         tickers = [row["ticker"] for row in result["related"]]
         self.assertNotIn("ZERO", tickers)
         self.assertIn("OK", tickers)
+
+    @patch("db_timescale.fetch_latest_fundamentals")
+    @patch("db_timescale.fetch_latest_fundamentals_bulk")
+    @patch("db_timescale.list_fundamental_tickers")
+    @patch("db_timescale.fetch_related_fundamentals")
+    @patch("db_timescale.get_conn")
+    def test_related_stocks_uses_one_lean_query(
+        self,
+        mock_get_conn,
+        mock_related,
+        mock_list_tickers,
+        mock_bulk,
+        mock_single,
+    ):
+        mock_related.return_value = [
+            {
+                "ticker": "AAPL",
+                "raw_info": {
+                    "symbol": "AAPL",
+                    "currentPrice": 100.0,
+                    "previousClose": 99.0,
+                    "volume": 1000,
+                },
+            },
+            {
+                "ticker": "OK",
+                "raw_info": {
+                    "symbol": "OK",
+                    "shortName": "OK Corp",
+                    "currentPrice": 101.0,
+                    "previousClose": 100.0,
+                    "volume": 2000,
+                },
+            },
+        ]
+
+        result = flow_api.get_related_stocks_payload("AAPL", 3, "")
+
+        self.assertEqual([row["ticker"] for row in result["related"]], ["OK"])
+        mock_related.assert_called_once_with(mock_get_conn.return_value)
+        mock_list_tickers.assert_not_called()
+        mock_bulk.assert_not_called()
+        mock_single.assert_not_called()
 
 
 class TestDecisionEngineBranches(unittest.TestCase):
@@ -669,13 +726,13 @@ class TestCacheEndpointBranches(unittest.TestCase):
     @patch("db.clear_expired_cache")
     def test_clear_expired_cache_success(self, mock_clear):
         mock_clear.return_value = 3
-        response = flow_api.clear_expired_cache()
+        response = cache_routes.clear_expired_cache()
         self.assertEqual(response.status_code, 200)
 
     @patch("db.clear_expired_cache", side_effect=RuntimeError("boom"))
     def test_clear_expired_cache_error(self, _mock_clear):
         with self.assertRaises(flow_api.HTTPException) as ctx:
-            flow_api.clear_expired_cache()
+            cache_routes.clear_expired_cache()
         self.assertEqual(ctx.exception.status_code, 500)
 
 
@@ -830,54 +887,6 @@ class TestExportListBranches(unittest.TestCase):
         response = self.client.get("/api/export/price-history/AAPL?format=csv")
         self.assertEqual(response.status_code, 200)
         self.assertIn("2024-01-02", response.text)
-
-
-class TestConnectionManager(unittest.IsolatedAsyncioTestCase):
-    """Cover websocket connection bookkeeping and broadcast failures."""
-
-    async def test_connect_disconnect_and_broadcast(self):
-        manager = flow_api.ConnectionManager()
-        websocket = MagicMock()
-        websocket.accept = AsyncMock()
-        websocket.send_text = AsyncMock()
-
-        await manager.connect(websocket, "aapl")
-        self.assertIn("AAPL", manager.active_connections)
-
-        manager.disconnect(websocket, "AAPL")
-        self.assertEqual(manager.active_connections["AAPL"], [])
-
-        manager.disconnect(websocket, "MISSING")
-
-        good = MagicMock()
-        good.send_text = AsyncMock()
-        bad = MagicMock()
-        bad.send_text = AsyncMock(side_effect=RuntimeError("closed"))
-        manager.active_connections["AAPL"] = [good, bad]
-        await manager.broadcast("aapl", "hello")
-        good.send_text.assert_awaited_once_with("hello")
-
-    async def test_connect_existing_symbol_appends(self):
-        manager = flow_api.ConnectionManager()
-        first = MagicMock()
-        first.accept = AsyncMock()
-        second = MagicMock()
-        second.accept = AsyncMock()
-        await manager.connect(first, "AAPL")
-        await manager.connect(second, "AAPL")
-        self.assertEqual(manager.active_connections["AAPL"], [first, second])
-
-
-class TestPriceWebSocket(unittest.TestCase):
-    """Cover the demonstration price websocket endpoint."""
-
-    def test_ping_pong_and_disconnect(self):
-        with (
-            TestClient(flow_api.app) as client,
-            client.websocket_connect("/ws/prices/aapl") as websocket,
-        ):
-            websocket.send_text("ping")
-            self.assertEqual(websocket.receive_text(), "pong")
 
 
 if __name__ == "__main__":

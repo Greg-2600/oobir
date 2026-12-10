@@ -16,8 +16,35 @@ import os
 import sys
 from datetime import date, datetime
 
-import pandas as pd
-import yfinance as yf
+import llm_backends
+from lazy_import import LazyModule
+
+# pandas is only needed while processing price and statement frames. Importing
+# it at module load would add its full dependency graph to every idle worker.
+pd = LazyModule("pandas")
+
+# yfinance pulls in a large dependency graph (curl_cffi, bs4, ...). Import it on
+# first use so an idle API process that never fetches market data stays small.
+_YFINANCE = None
+_MARKET_DATA_ERROR_TYPES = None
+
+
+def _yfinance():
+    """Return the yfinance module, importing it on first use."""
+    global _YFINANCE
+    if _YFINANCE is None:
+        import yfinance
+
+        _YFINANCE = yfinance
+    return _YFINANCE
+
+
+def __getattr__(name):
+    """Expose ``flow.yf`` lazily without importing yfinance at module load."""
+    if name == "yf":
+        return _yfinance()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 # Point ollama client to the docker sidecar container by default.
 # Can be overridden with OLLAMA_HOST env var.
@@ -31,6 +58,14 @@ os.environ.setdefault("OLLAMA_BASE_URL", _default_ollama)
 # cache the `chat` callable in `_CHAT`.
 _CHAT = None
 _CHAT_RESPONSE = None
+
+# Optional per-context override set by ``use_llm_backend``. When unset, the
+# analysis helpers keep using the historical ``_CHAT`` callable.
+_LLM_BACKEND = contextvars.ContextVar("oobir_llm_backend", default=None)
+
+
+class AIUnavailableError(RuntimeError):
+    """Raised when AI analysis is disabled or no usable backend is ready."""
 
 
 class MarketDataError(Exception):
@@ -47,21 +82,6 @@ _RAISE_MARKET_DATA_ERRORS = contextvars.ContextVar(
     "oobir_raise_market_data_errors", default=False
 )
 
-try:
-    from yfinance.exceptions import YFRateLimitError as _YFRateLimitError
-except Exception:  # pylint: disable=broad-except
-    _YFRateLimitError = None
-
-try:
-    from requests import exceptions as _requests_exceptions
-except Exception:  # pylint: disable=broad-except
-    _requests_exceptions = None
-
-try:
-    from curl_cffi import requests as _curl_requests
-except Exception:  # pylint: disable=broad-except
-    _curl_requests = None
-
 
 def _exception_type(module, name):
     """Return an exception class from a module/namespace when available."""
@@ -69,33 +89,61 @@ def _exception_type(module, name):
     return exc_type if isinstance(exc_type, type) else None
 
 
-_curl_exceptions = getattr(_curl_requests, "exceptions", None)
-_RATE_LIMIT_ERROR_TYPES = tuple(
-    exc_type for exc_type in (_YFRateLimitError,) if exc_type is not None
-)
-_HTTP_ERROR_TYPES = tuple(
-    exc_type
-    for exc_type in (
-        _exception_type(_requests_exceptions, "HTTPError"),
-        _exception_type(_curl_exceptions, "HTTPError"),
+def _market_data_error_types():
+    """Resolve throttling/HTTP/transport exceptions without eager imports.
+
+    The provider exception classes live in yfinance, requests and curl_cffi.
+    Only the error path needs them, so do the imports when an exception is
+    actually classified rather than when the module is first imported.
+    """
+    global _MARKET_DATA_ERROR_TYPES
+    if _MARKET_DATA_ERROR_TYPES is not None:
+        return _MARKET_DATA_ERROR_TYPES
+
+    try:
+        from yfinance.exceptions import YFRateLimitError
+    except Exception:  # pylint: disable=broad-except
+        YFRateLimitError = None  # type: ignore[assignment, misc]
+
+    try:
+        from requests import exceptions as requests_exceptions
+    except Exception:  # pylint: disable=broad-except
+        requests_exceptions = None  # type: ignore[assignment]
+
+    try:
+        from curl_cffi import requests as curl_requests
+    except Exception:  # pylint: disable=broad-except
+        curl_requests = None  # type: ignore[assignment]
+
+    curl_exceptions = getattr(curl_requests, "exceptions", None)
+    _MARKET_DATA_ERROR_TYPES = (
+        tuple(exc_type for exc_type in (YFRateLimitError,) if exc_type is not None),
+        tuple(
+            exc_type
+            for exc_type in (
+                _exception_type(requests_exceptions, "HTTPError"),
+                _exception_type(curl_exceptions, "HTTPError"),
+            )
+            if exc_type is not None
+        ),
+        tuple(
+            exc_type
+            for exc_type in (
+                _exception_type(requests_exceptions, "ConnectionError"),
+                _exception_type(requests_exceptions, "Timeout"),
+                _exception_type(curl_exceptions, "ConnectionError"),
+                _exception_type(curl_exceptions, "Timeout"),
+            )
+            if exc_type is not None
+        ),
     )
-    if exc_type is not None
-)
-_TRANSPORT_ERROR_TYPES = tuple(
-    exc_type
-    for exc_type in (
-        _exception_type(_requests_exceptions, "ConnectionError"),
-        _exception_type(_requests_exceptions, "Timeout"),
-        _exception_type(_curl_exceptions, "ConnectionError"),
-        _exception_type(_curl_exceptions, "Timeout"),
-    )
-    if exc_type is not None
-)
+    return _MARKET_DATA_ERROR_TYPES
 
 
 def _is_http_429(exc):
     """Return True when an HTTP error carries a 429 response status."""
-    if not isinstance(exc, _HTTP_ERROR_TYPES):
+    _, http_error_types, _ = _market_data_error_types()
+    if not isinstance(exc, http_error_types):
         return False
     response = getattr(exc, "response", None)
     return getattr(response, "status_code", None) == 429
@@ -103,12 +151,13 @@ def _is_http_429(exc):
 
 def market_data_error_for(exc):
     """Map a yfinance transport/throttling exception to MarketDataError."""
-    if isinstance(exc, _RATE_LIMIT_ERROR_TYPES) or _is_http_429(exc):
+    rate_limit_types, _, transport_error_types = _market_data_error_types()
+    if isinstance(exc, rate_limit_types) or _is_http_429(exc):
         return MarketDataError(
             "Yahoo Finance is rate limiting requests. Please retry shortly.",
             retry_after=RATE_LIMIT_RETRY_AFTER,
         )
-    if isinstance(exc, _TRANSPORT_ERROR_TYPES):
+    if isinstance(exc, transport_error_types):
         return MarketDataError(
             "Yahoo Finance is unreachable right now. Please try again later."
         )
@@ -164,6 +213,10 @@ def ensure_ollama(host: str | None = None):
     - The default host is defined by _default_ollama module variable
     """
     global _CHAT, _CHAT_RESPONSE  # pylint: disable=global-statement,import-outside-toplevel
+    if not llm_backends.ai_enabled():
+        return
+    if llm_backends.selected_backend_name() != "ollama":
+        return
     if host:
         os.environ["OLLAMA_HOST"] = host
         os.environ["OLLAMA_URL"] = host
@@ -189,6 +242,149 @@ def ensure_ollama(host: str | None = None):
         except Exception:  # pylint: disable=broad-except
             _CHAT_RESPONSE = None
         _CHAT = _chat_fn
+        try:
+            llm_backends.register_backend(
+                llm_backends.CallableChatBackend("ollama", _chat_fn),
+                default=True,
+                replace=True,
+            )
+        except (TypeError, ValueError):  # pragma: no cover - defensive
+            pass
+
+
+def ensure_ai_backend():
+    """Return a usable AI backend or raise :class:`AIUnavailableError`."""
+    if not llm_backends.ai_enabled():
+        raise AIUnavailableError(llm_backends.AI_DISABLED_DETAIL)
+
+    name = llm_backends.selected_backend_name()
+    backend = llm_backends.get_backend(name)
+    if backend is not None:
+        try:
+            llm_backends.set_default_backend(name)
+        except ValueError:  # pragma: no cover - defensive
+            pass
+        return backend
+
+    if name == "ollama":
+        try:
+            ensure_ollama()
+        except Exception as exc:  # pylint: disable=broad-except
+            raise AIUnavailableError(
+                "AI analysis is unavailable: backend 'ollama' could not be "
+                "initialized. Check that Ollama is running."
+            ) from exc
+        backend = llm_backends.get_backend("ollama")
+        if backend is not None:
+            llm_backends.set_default_backend("ollama")
+            return backend
+        # Tests and embedders may inject the legacy callable without importing
+        # the ollama package.
+        if _CHAT is not None:
+            return llm_backends.CallableChatBackend("ollama", _CHAT)
+        raise AIUnavailableError(
+            "AI analysis is unavailable: backend 'ollama' is not available. "
+            "Check that Ollama is running."
+        )
+
+    if name == "openai_compatible":
+        try:
+            backend = llm_backends.register_openai_compatible_backend_from_env(
+                replace=True
+            )
+        except (TypeError, ValueError) as exc:
+            raise AIUnavailableError(
+                "AI analysis is unavailable: backend 'openai_compatible' is not "
+                f"configured ({exc})."
+            ) from exc
+        llm_backends.set_default_backend(backend.name)
+        return backend
+
+    if name == "gemini":
+        raise AIUnavailableError(
+            "AI analysis is unavailable: backend 'gemini' is not built in. Use "
+            "OOBIR_LLM_BACKEND=openai_compatible with a Gemini OpenAI-compatible "
+            "gateway instead."
+        )
+
+    raise AIUnavailableError(
+        f"AI analysis is unavailable: backend '{name}' is not registered."
+    )
+
+
+def ai_backend_error() -> str | None:
+    """Return a safe reason AI is unavailable, or None when it looks ready."""
+    if not llm_backends.ai_enabled():
+        return llm_backends.AI_DISABLED_DETAIL
+
+    name = llm_backends.selected_backend_name()
+    if llm_backends.get_backend(name) is not None:
+        return None
+    if name == "ollama":
+        return (
+            "AI analysis is unavailable: backend 'ollama' is not available. "
+            "Check that Ollama is running."
+        )
+    if name == "openai_compatible":
+        _, _, _, missing = llm_backends.openai_compatible_config_from_env()
+        if missing:
+            return (
+                "AI analysis is unavailable: backend 'openai_compatible' is not "
+                f"configured (missing {', '.join(missing)})."
+            )
+        return None
+    return f"AI analysis is unavailable: backend '{name}' is not registered."
+
+
+def _ensure_chat_backend():
+    """Prepare whichever backend the analysis helpers should call."""
+    selected = llm_backends.selected_backend_name()
+    if llm_backends.get_backend(selected) is not None:
+        return
+    if selected == "ollama":
+        ensure_ollama()
+    else:
+        ensure_ai_backend()
+
+
+@contextlib.contextmanager
+def use_llm_backend(name: str):
+    """Route AI analysis calls through a registered backend for this context.
+
+    Args:
+        name: Name of a backend registered with :mod:`llm_backends`.
+
+    Raises:
+        ValueError: If no backend with that name is registered.
+    """
+    backend = llm_backends.get_backend(name)
+    if backend is None:
+        raise ValueError(f"unknown LLM backend: {name}")
+    token = _LLM_BACKEND.set(backend)
+    try:
+        yield backend
+    finally:
+        _LLM_BACKEND.reset(token)
+
+
+def _chat_completion(**kwargs):
+    """Send a chat request through the active, selected, or legacy backend."""
+    backend = _LLM_BACKEND.get()
+    if backend is not None:
+        return backend.chat(**kwargs)
+
+    if llm_backends.ai_enabled():
+        backend = llm_backends.get_backend(llm_backends.selected_backend_name())
+        if backend is not None:
+            return backend.chat(**kwargs)
+
+    if _CHAT is not None:
+        return _CHAT(**kwargs)
+
+    backend = llm_backends.get_backend()
+    if backend is not None:
+        return backend.chat(**kwargs)
+    raise RuntimeError("no AI chat backend is available")
 
 
 # Suppress specific warnings by redirecting stderr
@@ -227,7 +423,7 @@ def get_fundamentals(ticker):
     - yfinance.Ticker.info performs network I/O and may return incomplete data or raise exceptions.
     """
     try:
-        yf_obj = yf.Ticker(ticker)
+        yf_obj = _yfinance().Ticker(ticker)
         fundamentals_json = json.dumps(yf_obj.info)
         return fundamentals_json
 
@@ -256,7 +452,7 @@ def get_price_history(ticker):
     - Uses yfinance.Ticker(ticker).history(period="121d") to request the last 121 days of data.
     - Calls pandas.set_option('display.max_rows', None) as a side effect.
     - On error, the function prints an error message and returns None.
-    - Requires the `yfinance` and `pandas` packages to be imported as `yf` and `pd`, respectively.
+    - Requires the `yfinance` and `pandas` packages; yfinance is imported lazily.
 
     Example
     -------
@@ -266,7 +462,7 @@ def get_price_history(ticker):
     """
     try:
         pd.set_option("display.max_rows", None)
-        yf_obj = yf.Ticker(ticker)
+        yf_obj = _yfinance().Ticker(ticker)
         price_history = yf_obj.history(period="121d")
         price_history_json = price_history.to_json(orient="table")
         return price_history_json
@@ -302,7 +498,7 @@ def get_analyst_price_targets(ticker):
     - Exceptions raised by yfinance are caught; no exceptions are propagated.
     """
     try:
-        yf_obj = yf.Ticker(ticker)
+        yf_obj = _yfinance().Ticker(ticker)
         analyst_price_targets = yf_obj.analyst_price_targets
         try:
             return dict(analyst_price_targets)
@@ -343,7 +539,7 @@ def get_calendar(ticker):
       the direct to_dict() call is not available.
     """
     try:
-        yf_obj = yf.Ticker(ticker)
+        yf_obj = _yfinance().Ticker(ticker)
         calendar = yf_obj.calendar
         try:
             return calendar.to_dict()  # pylint: disable=no-member
@@ -386,7 +582,7 @@ def get_quarterly_income_stmt(ticker):
       prints an error message on failure and returns None.
     """
     try:
-        yf_obj = yf.Ticker(ticker)
+        yf_obj = _yfinance().Ticker(ticker)
         quarterly_income_stmt = yf_obj.quarterly_income_stmt
         try:
             # Convert Timestamp index to string to make it JSON-serializable
@@ -429,7 +625,7 @@ def get_option_chain(ticker):
       are swallowed to provide a fallback value.
     """
     try:
-        yf_obj = yf.Ticker(ticker)
+        yf_obj = _yfinance().Ticker(ticker)
         option_chain = yf_obj.option_chain(yf_obj.options[0]).calls
         try:
             # Convert Timestamp index to string to make it JSON-serializable
@@ -455,7 +651,7 @@ def get_recommendations(ticker):
 
     Returns strong buy / buy / hold / sell / strong sell counts by period."""
     try:
-        yf_obj = yf.Ticker(ticker)
+        yf_obj = _yfinance().Ticker(ticker)
         df = yf_obj.recommendations
         if df is None or df.empty:
             return None
@@ -470,7 +666,7 @@ def get_recommendations(ticker):
 def get_institutional_holders(ticker):
     """Retrieve top institutional shareholders for a given ticker."""
     try:
-        yf_obj = yf.Ticker(ticker)
+        yf_obj = _yfinance().Ticker(ticker)
         df = yf_obj.institutional_holders
         if df is None or df.empty:
             return None
@@ -485,7 +681,7 @@ def get_institutional_holders(ticker):
 def get_insider_transactions(ticker):
     """Retrieve recent insider transactions for a given ticker."""
     try:
-        yf_obj = yf.Ticker(ticker)
+        yf_obj = _yfinance().Ticker(ticker)
         df = yf_obj.insider_transactions
         if df is None or df.empty:
             return None
@@ -500,7 +696,7 @@ def get_insider_transactions(ticker):
 def get_analyst_upgrades_downgrades(ticker):
     """Retrieve recent analyst upgrades, downgrades, and price target changes."""
     try:
-        yf_obj = yf.Ticker(ticker)
+        yf_obj = _yfinance().Ticker(ticker)
         df = yf_obj.upgrades_downgrades
         if df is None or df.empty:
             return None
@@ -515,7 +711,7 @@ def get_analyst_upgrades_downgrades(ticker):
 def get_news(ticker):
     """Retrieve news for a given ticker."""
     try:
-        yf_obj = yf.Ticker(ticker)
+        yf_obj = _yfinance().Ticker(ticker)
         news = yf_obj.get_news(count=5, tab="news")
         return news
 
@@ -554,7 +750,7 @@ def get_balance_sheet(ticker):
     """
     try:
         pd.set_option("display.max_rows", None)
-        yf_obj = yf.Ticker(ticker)
+        yf_obj = _yfinance().Ticker(ticker)
         balance_sheet = yf_obj.get_balance_sheet()
         try:
             # Convert Timestamp index to string to make it JSON-serializable
@@ -573,7 +769,7 @@ def get_balance_sheet(ticker):
 def get_screen_undervalued_large_caps():
     """Retrieve stock screen of undervalued large cap stocks."""
     try:
-        screen = yf.screener.screen("undervalued_large_caps")
+        screen = _yfinance().screener.screen("undervalued_large_caps")
         tickers = [quote["symbol"] for quote in screen["quotes"]]
         return tickers
 
@@ -606,7 +802,7 @@ def get_money_flow_stocks(period="day", direction="in", limit=25):
     """
     try:
         if period == "day":
-            screen = yf.screener.screen(
+            screen = _yfinance().screener.screen(
                 "day_gainers" if direction == "in" else "day_losers", count=limit
             )
             results = []
@@ -642,6 +838,26 @@ def get_money_flow_stocks(period="day", direction="in", limit=25):
                 )
             return results
 
+        rows = get_money_flow_rows(period)
+        if rows is None:
+            return None
+        return sort_money_flow_rows(rows, direction, limit)
+
+    except Exception as exc:  # pylint: disable=broad-except
+        _maybe_raise_market_data_error(exc)
+        print(f"An error occurred while fetching money flow stocks: {exc}")
+        return None
+
+
+def get_money_flow_rows(period="week"):
+    """Fetch and score money-flow rows for a non-day period, unsorted.
+
+    The provider work depends only on the period: both directions and every
+    limit share the same active-ticker snapshot and histories. Callers sort and
+    slice the returned rows per request so the expensive fetch can be cached
+    once per period.
+    """
+    try:
         period_map = {
             "week": ("5d", 5),
             "month": ("1mo", 30),
@@ -655,12 +871,12 @@ def get_money_flow_stocks(period="day", direction="in", limit=25):
 
         yf_period, _days = period_map[period]
 
-        screen = yf.screener.screen("most_actives", count=100)
-        tickers = [
-            q["symbol"]
-            for q in screen.get("quotes", [])
-            if q.get("quoteType") == "EQUITY"
-        ]
+        screen = _yfinance().screener.screen("most_actives", count=100)
+        quotes: dict[str, dict] = {}
+        for quote in screen.get("quotes", []):
+            if quote.get("quoteType") == "EQUITY":
+                quotes.setdefault(quote["symbol"], quote)
+        tickers = list(quotes)
 
         if not tickers:
             return []
@@ -668,22 +884,24 @@ def get_money_flow_stocks(period="day", direction="in", limit=25):
         ticker_data = {}
         for ticker in tickers[:100]:
             try:
-                t = yf.Ticker(ticker)
+                quote = quotes.get(ticker, {})
+                t = _yfinance().Ticker(ticker)
                 hist = t.history(period=yf_period, auto_adjust=True)
                 if len(hist) < 2:
                     continue
 
                 start_price = hist["Close"].iloc[0]
                 end_price = hist["Close"].iloc[-1]
-                current_price = t.fast_info.last_price or end_price
+                # The screen quote already carries the latest market price, so
+                # reuse it instead of asking fast_info for another round trip
+                # per ticker. Fall back to the history close when it is absent.
+                current_price = quote.get("regularMarketPrice") or end_price
 
                 if start_price <= 0:
                     continue
 
                 period_return = ((end_price - start_price) / start_price) * 100
                 avg_volume = hist["Volume"].mean() if "Volume" in hist.columns else 0
-
-                quote = next((q for q in screen["quotes"] if q["symbol"] == ticker), {})
 
                 money_flow = (
                     abs(end_price * avg_volume * (period_return / 100))
@@ -712,19 +930,22 @@ def get_money_flow_stocks(period="day", direction="in", limit=25):
                 _maybe_raise_market_data_error(exc)
                 continue
 
-        results = list(ticker_data.values())
-
-        if direction == "in":
-            results.sort(key=lambda x: x["moneyFlow"], reverse=True)
-        else:
-            results.sort(key=lambda x: x["moneyFlow"], reverse=False)
-
-        return results[:limit]
+        return list(ticker_data.values())
 
     except Exception as exc:  # pylint: disable=broad-except
         _maybe_raise_market_data_error(exc)
-        print(f"An error occurred while fetching money flow stocks: {exc}")
+        print(f"An error occurred while fetching money flow rows: {exc}")
         return None
+
+
+def sort_money_flow_rows(rows, direction, limit):
+    """Sort pre-scored money-flow rows for a direction and cap the result."""
+    results = list(rows)
+    if direction == "in":
+        results.sort(key=lambda x: x["moneyFlow"], reverse=True)
+    else:
+        results.sort(key=lambda x: x["moneyFlow"], reverse=False)
+    return results[:limit]
 
 
 def _safe_float(value):
@@ -1024,8 +1245,8 @@ def get_ai_balance_sheet_analysis(ticker):
             separators=(",", ":"),
         )
 
-        ensure_ollama()
-        response = _CHAT(
+        _ensure_chat_backend()
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
                 {
@@ -1143,7 +1364,7 @@ def get_ai_fundamental_analysis(ticker):
             ensure_ascii=False,
         )
 
-        ensure_ollama()
+        _ensure_chat_backend()
         messages = [
             {
                 "role": "system",
@@ -1160,7 +1381,7 @@ def get_ai_fundamental_analysis(ticker):
                 ),
             },
         ]
-        response = _CHAT(
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=messages,
         )
@@ -1389,8 +1610,8 @@ def get_ai_quarterly_income_stm_analysis(ticker):
             separators=(",", ":"),
         )
 
-        ensure_ollama()
-        response = _CHAT(
+        _ensure_chat_backend()
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
                 {
@@ -1665,8 +1886,8 @@ def get_ai_technical_analysis(ticker):
         # Calculate technical indicators
         technical_indicators = _calculate_technical_indicators(price_df)
 
-        ensure_ollama()
-        response = _CHAT(
+        _ensure_chat_backend()
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
                 {
@@ -1712,8 +1933,8 @@ def get_ai_action_recommendation(ticker):
         fundamental_analysis = get_ai_fundamental_analysis(ticker)
         analyst_price_targets = get_analyst_price_targets(ticker)
 
-        ensure_ollama()
-        response = _CHAT(
+        _ensure_chat_backend()
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
                 {
@@ -1740,8 +1961,8 @@ def get_ai_action_recommendation_sentence(ticker):
     """Generate AI recommendation as a single sentence."""
     try:
         action_analysis = get_ai_action_recommendation(ticker)
-        ensure_ollama()
-        response = _CHAT(
+        _ensure_chat_backend()
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
                 {
@@ -1771,8 +1992,8 @@ def get_ai_action_recommendation_single_word(ticker):
     """Generate AI recommendation as a single word (BUY, SELL, or HOLD)."""
     try:
         action_analysis = get_ai_action_recommendation(ticker)
-        ensure_ollama()
-        response = _CHAT(
+        _ensure_chat_backend()
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
                 {
@@ -1839,8 +2060,8 @@ def get_ai_news_sentiment(ticker):
         # Combine summaries for AI analysis (use top 3 for speed)
         combined_news = "\n".join(summaries[:3])
 
-        ensure_ollama()
-        response = _CHAT(
+        _ensure_chat_backend()
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
                 {
@@ -1872,8 +2093,8 @@ def get_ai_full_report(ticker):
         action_analysis = get_ai_action_recommendation(ticker)
         analyst_price_targets = get_analyst_price_targets(ticker)
 
-        ensure_ollama()
-        response = _CHAT(
+        _ensure_chat_backend()
+        response = _chat_completion(
             model="huihui_ai/llama3.2-abliterate:3b",
             messages=[
                 {

@@ -61,7 +61,7 @@
         .pair-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
         .pair-tickers { display: flex; align-items: center; gap: 8px; }
         .pair-ticker { font-weight: 800; font-size: 1.1rem; color: #1f2937; }
-        .pair-vs { color: #94a3b8; font-size: 0.75rem; }
+        .pair-vs { color: #4b5563; font-size: 0.75rem; }
         .pair-corr {
             font-weight: 800;
             font-size: 1.1rem;
@@ -72,13 +72,13 @@
         .pair-corr.inverse { background: #fef2f2; color: #b91c1c; }
         .pair-sparklines { display: flex; gap: 8px; height: 50px; margin-bottom: 10px; }
         .sparkline-wrap { flex: 1; position: relative; background: #f8fafc; border-radius: 6px; overflow: hidden; display: flex; align-items: flex-end; padding: 4px 2px 2px; }
-        .sparkline-wrap span { position: absolute; bottom: 4px; right: 4px; font-size: 0.6rem; color: #94a3b8; }
+        .sparkline-wrap span { position: absolute; bottom: 4px; right: 4px; font-size: 0.6rem; color: #4b5563; }
         .pair-meta { font-size: 0.78rem; color: #64748b; display: flex; justify-content: space-between; }
         .pair-bar-wrap { margin-top: 8px; }
-        .pair-bar-label { font-size: 0.72rem; color: #94a3b8; margin-bottom: 3px; }
+        .pair-bar-label { font-size: 0.72rem; color: #4b5563; margin-bottom: 3px; }
         .pair-bar-track { height: 6px; background: #f3f4f6; border-radius: 3px; overflow: hidden; }
         .pair-bar-fill { height: 100%; border-radius: 3px; }
-        .loading-state { text-align: center; padding: 40px; color: #94a3b8; }
+        .loading-state { text-align: center; padding: 40px; color: #4b5563; }
         .section-divider { border: none; border-top: 1px solid #f3f4f6; margin: 32px 0; }
         .corr-filter { display: flex; gap: 12px; justify-content: center; margin-bottom: 16px; }
         .corr-filter select { padding: 8px 14px; border: 1.5px solid #dbe2ea; border-radius: 999px; font-size: 0.82rem; font-weight: 600; background: white; color: #334155; cursor: pointer; }
@@ -97,12 +97,12 @@
         .modal-close { margin-top: 14px; width: 100%; padding: 9px; background: #1a73e8; color: white; border: none; border-radius: 999px; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
         [data-theme="dark"] .pair-card { background: #1e293b; border-color: #334155; }
         [data-theme="dark"] .pair-ticker { color: #f1f5f9; }
-        [data-theme="dark"] .pair-meta { color: #94a3b8; }
+        [data-theme="dark"] .pair-meta { color: #9aa0a6; }
         [data-theme="dark"] .corr-section-title { color: #f1f5f9; }
         [data-theme="dark"] .sparkline-wrap { background: #0f172a; }
         [data-theme="dark"] .pair-controls .period-btn { background: #1e293b; border-color: #334155; color: #e2e8f0; }
         [data-theme="dark"] .corr-header h1 { color: #f1f5f9; }
-        [data-theme="dark"] .corr-header p { color: #94a3b8; }
+        [data-theme="dark"] .corr-header p { color: #9aa0a6; }
     </style>
 </head>
 <body>
@@ -112,27 +112,14 @@
                 <a class="app-brand" href="search.html">OOBIR</a>
                 <span class="app-page-label">Stock Twins</span>
             </div>
-            <nav class="app-nav" aria-label="Primary navigation">
-                <a href="search.html">Search</a><a href="index.html">Stock Screen</a>
-                <a href="screener.html">Fundamentals</a><a href="markets.html">Markets</a>
-                <a href="sectors.html">Sectors</a><a href="stocks.html">AI Picks</a>
-                <a href="predictions.html">AI Predictions</a><a href="money-flow.html">Money Flow</a>
-                <a href="watchlist.html">Watchlist</a><a href="portfolio.html">Portfolio</a>
-                <a href="dividends.html">Dividends</a><a href="options.html">Options</a>
-                <a href="backtest.html">Backtest</a><a href="correlations.html">Correlations</a>
-                        <a href="compare-sectors.html">Compare</a>
-                        <a href="news-timeline.html">News</a>
-                        <a href="calendar.html">Calendar</a>
-                <a href="commodities.html">Commodities</a>
-                <a href="dashboard.html">Briefing</a>
-            </nav>
+            <nav class="app-nav" data-nav aria-label="Primary navigation"></nav>
             <button id="theme-toggle" class="theme-toggle" aria-label="Toggle dark mode">🌙</button>
         </div>
     </header>
 
     <div class="corr-page">
         <div class="corr-header">
-            <h1>📊 Stock Twins & Inverse Twins</h1>
+            <h1 class="page-title">📊 Stock Twins & Inverse Twins</h1>
             <p>Find stocks that move together (twins) or in opposite directions (inverse twins)</p>
         </div>
 
@@ -143,7 +130,7 @@
             <button class="period-btn" onclick="setDays(180)">180 Days</button>
         </div>
         <div class="corr-filter">
-            <select id="sector-filter" onchange="applyFilter()">
+            <select id="sector-filter" onchange="applyFilter()" aria-label="Sector">
                 <option value="">All Sectors</option>
                 <option value="etf">ETFs</option>
                 <option value="tech">Technology</option>
@@ -159,7 +146,7 @@
         <div id="twin-section" class="corr-section">
             <div class="corr-section-title">🔗 Twins — Highly Correlated Pairs</div>
             <div class="pair-grid" id="twin-grid">
-                <div class="loading-state"><div style="color:#94a3b8;">Loading...</div></div>
+                <div class="loading-state"><div style="color:#4b5563;">Loading...</div></div>
             </div>
         </div>
 
@@ -168,7 +155,7 @@
         <div id="inverse-section" class="corr-section">
             <div class="corr-section-title">↔️ Inverse Twins — Negatively Correlated Pairs</div>
             <div class="pair-grid" id="inverse-grid">
-                <div class="loading-state"><div style="color:#94a3b8;">Loading...</div></div>
+                <div class="loading-state"><div style="color:#4b5563;">Loading...</div></div>
             </div>
         </div>
     </div>
@@ -178,15 +165,16 @@
         <div class="modal-card">
             <h3 id="modal-title">Pair Analysis</h3>
             <div class="modal-sub" id="modal-sub"></div>
-            <canvas id="scatter-canvas" class="scatter-canvas"></canvas>
+            <canvas id="scatter-canvas" class="scatter-canvas" role="img" aria-label="Correlation scatter plot"></canvas>
             <div class="modal-metrics" id="modal-metrics"></div>
             <div id="modal-why" class="pair-why" style="margin-top:10px;display:none"></div>
             <button class="modal-close" onclick="closePairModal()">Close</button>
         </div>
     </div>
 
+    <script src="config.js"></script>
     <script>
-    const API = window.location.origin;
+    const API = window.OOBIR_API_BASE || window.location.origin;
     let currentDays = 30;
 
     const UNIVERSE = [
@@ -274,8 +262,8 @@
     async function loadCorrelations() {
         const twinGrid = document.getElementById('twin-grid');
         const inverseGrid = document.getElementById('inverse-grid');
-        twinGrid.innerHTML = '<div class="loading-state"><div style="color:#94a3b8;">Fetching price data...</div></div>';
-        inverseGrid.innerHTML = '<div class="loading-state"><div style="color:#94a3b8;">Fetching price data...</div></div>';
+        twinGrid.innerHTML = '<div class="loading-state"><div style="color:#4b5563;">Fetching price data...</div></div>';
+        inverseGrid.innerHTML = '<div class="loading-state"><div style="color:#4b5563;">Fetching price data...</div></div>';
 
         const priceData = {};
         await Promise.all(UNIVERSE.map(async ticker => {
@@ -285,7 +273,7 @@
 
         const tickers = Object.keys(priceData);
         if (tickers.length < 2) {
-            twinGrid.innerHTML = '<div class="loading-state"><div style="color:#ef4444;">Insufficient data</div></div>';
+            twinGrid.innerHTML = '<div class="loading-state"><div style="color:#b91c1c;">Insufficient data</div></div>';
             inverseGrid.innerHTML = '';
             return;
         }
@@ -428,7 +416,7 @@
             ctx.fill();
         }
         // Axis labels
-        ctx.fillStyle = '#94a3b8'; ctx.font = '18px system-ui'; ctx.textAlign = 'center';
+        ctx.fillStyle = '#4b5563'; ctx.font = '18px system-ui'; ctx.textAlign = 'center';
         ctx.fillText(p.a + ' normalized return', pad.l + cw / 2, H - 4);
         ctx.save(); ctx.translate(14, pad.t + ch / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(p.b + ' normalized return', 0, 0); ctx.restore();
     }
@@ -462,5 +450,6 @@
 
     loadCorrelations();
     </script>
+    <script src="nav.js"></script>
 </body>
 </html>

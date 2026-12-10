@@ -11,18 +11,171 @@ Usage:
     python scripts/daily_sync.py AAPL MSFT           # sync specific tickers only
     python scripts/daily_sync.py --prices-only       # skip fundamentals refresh
     python scripts/daily_sync.py --fundamentals-only # skip price/indicator sync
+    python scripts/daily_sync.py --no-sp500-preload  # skip new S&P 500 members
+
+When no tickers are given, the sync also adds S&P 500 members that are not
+stored yet, up to a per-run cap. Those new members get about one year of price
+history on their first fetch. Explicit command line tickers keep the previous
+behavior and full history when empty.
+
+Resource limits (environment):
+    OOBIR_SYNC_BATCH_SIZE   Tickers fetched per batch (default: 50).
+    OOBIR_SYNC_MAX_TICKERS  Optional per-run cap; 0/unset means all. Applies
+                            after preloading, so tracked tickers come first and
+                            the cap can leave no room for new members.
+    OOBIR_SYNC_BATCH_PAUSE  Seconds to pause between batches (default: 1.0).
+    OOBIR_SYNC_LOCK         Sync lock path (default: a file named
+                            oobir-daily-sync.lock in the process temporary
+                            directory, tempfile.gettempdir(), often /tmp and
+                            overridable with TMPDIR).
+    OOBIR_HEAVY_JOB_LOCK    Optional shared lock with ML jobs (path, or 1 for
+                            oobir-heavy-job.lock in the process temporary
+                            directory).
+    OOBIR_SP500_PRELOAD     Set to 0 to turn off the S&P 500 preload
+                            (default: 1).
+    OOBIR_SP500_PRELOAD_MAX_NEW
+                            New S&P 500 members added per run (default: 50;
+                            0 means none).
+    OOBIR_SP500_PRELOAD_PERIOD
+                            yfinance period for the first fetch of a new
+                            member (default: 1y).
+    OOBIR_SP500_SOURCE      auto (default) tries Wikipedia and falls back to
+                            sp500_tickers.txt; fallback always uses the file.
+
+If another sync (or a heavy ML job sharing the lock) is running, this exits
+with status 75 without starting a fetch.
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+import sys
+import time
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import psycopg2
 import yfinance as yf
 from psycopg2 import sql
 from psycopg2.extras import RealDictCursor, execute_values
+
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+import job_lock
+import sp500_universe
+
+DEFAULT_SYNC_BATCH_SIZE = 50
+DEFAULT_SYNC_MAX_TICKERS = 0
+DEFAULT_SYNC_BATCH_PAUSE = 1.0
+DEFAULT_SP500_PRELOAD_MAX_NEW = 50
+DEFAULT_SP500_PRELOAD_PERIOD = "1y"
+
+MARKET_TIMEZONE = ZoneInfo("America/New_York")
+
+
+def market_now() -> datetime:
+    """Return the current time in the US Eastern market timezone."""
+    return datetime.now(MARKET_TIMEZONE)
+
+
+def _market_date(value: datetime):
+    """Return ``value``'s calendar date in the US Eastern market timezone.
+
+    Timezone-aware values are converted explicitly so the date does not depend
+    on the container's local timezone. Naive values are treated as-is.
+    """
+    if value.tzinfo is not None:
+        value = value.astimezone(MARKET_TIMEZONE)
+    return value.date()
+
+
+def _stored_date(value):
+    """Return the calendar date of a stored timestamp without converting it.
+
+    Existing rows may have been stored either at 00:00 UTC or at midnight
+    Eastern (05:00 UTC), so the date must be taken exactly as stored. Converting
+    to Eastern here would shift the former back by a day.
+    """
+    date_method = getattr(value, "date", None)
+    return date_method() if callable(date_method) else value
+
+
+def _env_int(name: str, default: int, minimum: int = 0) -> int:
+    try:
+        value = int(os.environ.get(name, ""))
+    except (TypeError, ValueError):
+        return default
+    return max(minimum, value)
+
+
+def _env_float(name: str, default: float, minimum: float = 0.0) -> float:
+    try:
+        value = float(os.environ.get(name, ""))
+    except (TypeError, ValueError):
+        return default
+    return max(minimum, value)
+
+
+def sync_batch_size() -> int:
+    """Number of tickers fetched per batch (OOBIR_SYNC_BATCH_SIZE)."""
+    return _env_int("OOBIR_SYNC_BATCH_SIZE", DEFAULT_SYNC_BATCH_SIZE, 1)
+
+
+def sync_max_tickers() -> int:
+    """Optional per-run ticker cap; 0 means all (OOBIR_SYNC_MAX_TICKERS)."""
+    return _env_int("OOBIR_SYNC_MAX_TICKERS", DEFAULT_SYNC_MAX_TICKERS, 0)
+
+
+def sync_batch_pause() -> float:
+    """Seconds to pause between batches (OOBIR_SYNC_BATCH_PAUSE)."""
+    return _env_float("OOBIR_SYNC_BATCH_PAUSE", DEFAULT_SYNC_BATCH_PAUSE, 0.0)
+
+
+def sp500_preload_enabled() -> bool:
+    """Whether new S&P 500 members are added (OOBIR_SP500_PRELOAD)."""
+    value = os.environ.get("OOBIR_SP500_PRELOAD", "1").strip().lower()
+    return value not in {"0", "false", "no", "off"}
+
+
+def sp500_preload_max_new() -> int:
+    """Maximum new S&P 500 members per run (OOBIR_SP500_PRELOAD_MAX_NEW)."""
+    return _env_int("OOBIR_SP500_PRELOAD_MAX_NEW", DEFAULT_SP500_PRELOAD_MAX_NEW, 0)
+
+
+def sp500_preload_period() -> str:
+    """Initial yfinance period for new members (OOBIR_SP500_PRELOAD_PERIOD)."""
+    period = os.environ.get(
+        "OOBIR_SP500_PRELOAD_PERIOD", DEFAULT_SP500_PRELOAD_PERIOD
+    ).strip()
+    return period or DEFAULT_SP500_PRELOAD_PERIOD
+
+
+def sp500_preload_candidates(tracked: list[str]) -> dict:
+    """Return S&P 500 members missing from the tracked list, up to the cap."""
+    members, source = sp500_universe.get_sp500_tickers()
+    member_set = set(members)
+    tracked_set = set(tracked)
+    missing = sorted(member_set - tracked_set)
+    selected = missing[: sp500_preload_max_new()]
+    return {
+        "source": source,
+        "members": members,
+        "already_stored": len(member_set & tracked_set),
+        "missing": missing,
+        "selected": selected,
+    }
+
+
+def _batches(tickers: list[str], batch_size: int, pause: float):
+    """Yield ticker batches, sleeping between batches to release memory."""
+    for start in range(0, len(tickers), batch_size):
+        if start and pause > 0:
+            time.sleep(pause)
+        yield tickers[start : start + batch_size]
+
 
 # ── DB connection ───────────────────────────────────────────────────────────
 
@@ -68,32 +221,37 @@ def get_last_date(conn, ticker: str) -> datetime | None:
         return row[0] if row else None
 
 
-def sync_prices(conn, ticker: str) -> int:
+def sync_prices(conn, ticker: str, initial_period: str = "max") -> int:
     """Fetch missing price data from yfinance and insert into the DB.
 
-    If no data exists yet, fetches full history (period='max').
-    Otherwise, fetches from the day after the last stored date to today.
-    Returns the number of new rows inserted.
+    If no data exists yet, fetches ``initial_period`` history (period='max' by
+    default). Otherwise, fetches from the day after the last stored date through
+    the current US Eastern market day (inclusive). Returns the number of new
+    rows inserted.
     """
     last_date = get_last_date(conn, ticker)
 
     if last_date is None:
-        # No history at all — fetch everything
-        print(f"  {ticker}: no history found, fetching full history...")
+        # No history at all — fetch the requested initial period
+        print(f"  {ticker}: no history found, fetching {initial_period} history...")
         yf_obj = yf.Ticker(ticker)
-        history = yf_obj.history(period="max")
+        history = yf_obj.history(period=initial_period)
     else:
-        # Fetch from day after last stored date
-        start = (last_date + timedelta(days=1)).strftime("%Y-%m-%d")
-        today = datetime.now().strftime("%Y-%m-%d")
-        if start >= today:
+        # Fetch from the day after the last stored date through today. yfinance
+        # treats ``end`` as exclusive, so request tomorrow to include today.
+        last_day = _stored_date(last_date)
+        start_day = last_day + timedelta(days=1)
+        end_day = _market_date(market_now()) + timedelta(days=1)
+        if start_day >= end_day:
             print(
-                f"  {ticker}: already up to date (last: {last_date.strftime('%Y-%m-%d')})"
+                f"  {ticker}: already up to date (last: {last_day.strftime('%Y-%m-%d')})"
             )
             return 0
-        print(f"  {ticker}: fetching {start} to {today}...")
+        start = start_day.strftime("%Y-%m-%d")
+        end = end_day.strftime("%Y-%m-%d")
+        print(f"  {ticker}: fetching {start} to {end}...")
         yf_obj = yf.Ticker(ticker)
-        history = yf_obj.history(start=start, end=today)
+        history = yf_obj.history(start=start, end=end)
 
     if history is None or history.empty:
         print(f"  {ticker}: no new data returned")
@@ -262,6 +420,11 @@ except ImportError:
 def recompute_indicators(conn, ticker: str) -> int:
     """Recompute technical indicators from price_history for a ticker.
 
+    The full price history is read because the moving averages and MACD EMA
+    values depend on it, but only rows newer than the last stored indicator are
+    upserted. A daily incremental sync appends prices, so rewriting years of
+    unchanged indicator history every run is pure database write amplification.
+
     Returns the number of indicator rows upserted.
     """
     if not HAS_PANDAS:
@@ -274,6 +437,15 @@ def recompute_indicators(conn, ticker: str) -> int:
             (ticker,),
         )
         price_rows = cur.fetchall()
+        # Existing indicator dates are already correct: appending new price
+        # rows does not change any earlier rolling or EMA value.
+        cur.execute(
+            "SELECT MAX(date) AS last_date FROM technical_indicators WHERE ticker = %s",
+            (ticker,),
+        )
+        last_row = cur.fetchone()
+
+    last_indicator_date = last_row["last_date"] if last_row else None
 
     if len(price_rows) < 50:
         print(
@@ -283,6 +455,8 @@ def recompute_indicators(conn, ticker: str) -> int:
 
     df = pd.DataFrame(price_rows)
     df["date"] = pd.to_datetime(df["date"], utc=True)
+    df["close"] = pd.to_numeric(df["close"], errors="coerce")
+    df["volume"] = pd.to_numeric(df["volume"], errors="coerce")
     df = df.sort_values("date").reset_index(drop=True)
 
     # SMA
@@ -327,10 +501,12 @@ def recompute_indicators(conn, ticker: str) -> int:
         "volume_ratio",
     ]
 
+    candidates = df[df["sma_20"].notna()]
+    if last_indicator_date is not None:
+        candidates = candidates[candidates["date"] > last_indicator_date]
+
     rows = []
-    for _, row in df.iterrows():
-        if pd.isna(row["sma_20"]):
-            continue
+    for _, row in candidates.iterrows():
         vals = [ticker, row["date"]]
         for col in indicator_cols:
             v = row[col]
@@ -338,6 +514,7 @@ def recompute_indicators(conn, ticker: str) -> int:
         rows.append(tuple(vals))
 
     if not rows:
+        print(f"  {ticker}: indicators already up to date")
         return 0
 
     col_names = ["ticker", "date", *indicator_cols]
@@ -362,31 +539,63 @@ def recompute_indicators(conn, ticker: str) -> int:
 # ── Main ────────────────────────────────────────────────────────────────────
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(
-        description="Daily market data sync — prices, fundamentals, and indicators."
-    )
-    parser.add_argument(
-        "tickers", nargs="*", help="Specific tickers (default: all tracked)"
-    )
-    parser.add_argument(
-        "--prices-only", action="store_true", help="Only sync price data"
-    )
-    parser.add_argument(
-        "--fundamentals-only", action="store_true", help="Only refresh fundamentals"
-    )
-    args = parser.parse_args()
-
+def _run_sync(args) -> int:
     conn = get_conn()
     try:
-        tickers = (
-            [t.upper() for t in args.tickers]
-            if args.tickers
-            else get_tracked_tickers(conn)
-        )
+        preload = None
+        if args.tickers:
+            tickers = [t.upper() for t in args.tickers]
+        else:
+            tickers = get_tracked_tickers(conn)
+            if not getattr(args, "no_sp500_preload", False) and sp500_preload_enabled():
+                preload = sp500_preload_candidates(tickers)
+                tickers = tickers + preload["selected"]
+
         if not tickers:
             print("No tracked tickers found in the database.")
             return 0
+
+        max_tickers = sync_max_tickers()
+        if max_tickers and len(tickers) > max_tickers:
+            print(
+                f"Limiting this run to {max_tickers} of {len(tickers)} tickers "
+                "(OOBIR_SYNC_MAX_TICKERS)."
+            )
+            tickers = tickers[:max_tickers]
+
+        preload_added = []
+        if preload is not None:
+            included = set(tickers)
+            preload_added = [t for t in preload["selected"] if t in included]
+            dropped = len(preload["selected"]) - len(preload_added)
+            if dropped:
+                if not preload_added:
+                    print(
+                        "OOBIR_SYNC_MAX_TICKERS left no room for new S&P 500 "
+                        "members this run."
+                    )
+                else:
+                    print(
+                        f"OOBIR_SYNC_MAX_TICKERS excluded {dropped} of "
+                        f"{len(preload['selected'])} new S&P 500 members this run."
+                    )
+            pending = len(preload["missing"]) - len(preload_added)
+            print(
+                f"S&P 500 preload: source={preload['source']}, "
+                f"members={len(preload['members'])}, "
+                f"already stored={preload['already_stored']}, "
+                f"added this run={len(preload_added)}, "
+                f"still pending={pending}"
+            )
+        preload_set = set(preload_added)
+
+        batch_size = sync_batch_size()
+        pause = sync_batch_pause()
+        if len(tickers) > batch_size:
+            print(
+                f"Processing {len(tickers)} tickers in batches of {batch_size} "
+                f"with a {pause:g}s pause between batches."
+            )
 
         print(
             f"Daily sync starting for {len(tickers)} tickers at {datetime.now(UTC).isoformat()}"
@@ -398,16 +607,23 @@ def main() -> int:
         price_stats = {"synced": 0, "new_rows": 0, "errors": 0}
         if not args.fundamentals_only:
             print("=== Phase 1: Price History Sync ===")
-            for ticker in tickers:
-                try:
-                    rows = sync_prices(conn, ticker)
-                    if rows > 0:
-                        price_stats["synced"] += 1
-                        price_stats["new_rows"] += rows
-                except Exception as exc:
-                    price_stats["errors"] += 1
-                    print(f"  {ticker}: ERROR — {exc}")
-                    conn.rollback()
+            new_member_period = sp500_preload_period()
+            for batch in _batches(tickers, batch_size, pause):
+                for ticker in batch:
+                    try:
+                        if ticker in preload_set:
+                            rows = sync_prices(
+                                conn, ticker, initial_period=new_member_period
+                            )
+                        else:
+                            rows = sync_prices(conn, ticker)
+                        if rows > 0:
+                            price_stats["synced"] += 1
+                            price_stats["new_rows"] += rows
+                    except Exception as exc:
+                        price_stats["errors"] += 1
+                        print(f"  {ticker}: ERROR — {exc}")
+                        conn.rollback()
             print(
                 f"\nPrices: {price_stats['synced']} tickers updated, "
                 f"{price_stats['new_rows']} new rows, "
@@ -418,14 +634,15 @@ def main() -> int:
         fund_stats = {"refreshed": 0, "errors": 0}
         if not args.prices_only:
             print("=== Phase 2: Fundamentals Refresh ===")
-            for ticker in tickers:
-                try:
-                    if sync_fundamentals(conn, ticker):
-                        fund_stats["refreshed"] += 1
-                except Exception as exc:
-                    fund_stats["errors"] += 1
-                    print(f"  {ticker}: ERROR — {exc}")
-                    conn.rollback()
+            for batch in _batches(tickers, batch_size, pause):
+                for ticker in batch:
+                    try:
+                        if sync_fundamentals(conn, ticker):
+                            fund_stats["refreshed"] += 1
+                    except Exception as exc:
+                        fund_stats["errors"] += 1
+                        print(f"  {ticker}: ERROR — {exc}")
+                        conn.rollback()
             print(
                 f"\nFundamentals: {fund_stats['refreshed']} refreshed, "
                 f"{fund_stats['errors']} errors\n"
@@ -435,16 +652,17 @@ def main() -> int:
         ind_stats = {"computed": 0, "total_rows": 0, "errors": 0}
         if not args.fundamentals_only:
             print("=== Phase 3: Technical Indicators ===")
-            for ticker in tickers:
-                try:
-                    n = recompute_indicators(conn, ticker)
-                    if n > 0:
-                        ind_stats["computed"] += 1
-                        ind_stats["total_rows"] += n
-                except Exception as exc:
-                    ind_stats["errors"] += 1
-                    print(f"  {ticker}: ERROR — {exc}")
-                    conn.rollback()
+            for batch in _batches(tickers, batch_size, pause):
+                for ticker in batch:
+                    try:
+                        n = recompute_indicators(conn, ticker)
+                        if n > 0:
+                            ind_stats["computed"] += 1
+                            ind_stats["total_rows"] += n
+                    except Exception as exc:
+                        ind_stats["errors"] += 1
+                        print(f"  {ticker}: ERROR — {exc}")
+                        conn.rollback()
             print(
                 f"\nIndicators: {ind_stats['computed']} tickers computed, "
                 f"{ind_stats['total_rows']} rows, "
@@ -472,6 +690,42 @@ def main() -> int:
 
     finally:
         conn.close()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Daily market data sync — prices, fundamentals, and indicators."
+    )
+    parser.add_argument(
+        "tickers", nargs="*", help="Specific tickers (default: all tracked)"
+    )
+    parser.add_argument(
+        "--prices-only", action="store_true", help="Only sync price data"
+    )
+    parser.add_argument(
+        "--fundamentals-only", action="store_true", help="Only refresh fundamentals"
+    )
+    parser.add_argument(
+        "--no-sp500-preload",
+        action="store_true",
+        help="Do not add S&P 500 members that are not stored yet",
+    )
+    args = parser.parse_args()
+
+    try:
+        with job_lock.file_lock(job_lock.sync_lock_path()):
+            heavy_lock = job_lock.heavy_lock_path()
+            if heavy_lock:
+                with job_lock.file_lock(heavy_lock):
+                    return _run_sync(args)
+            return _run_sync(args)
+    except job_lock.LockBusy as exc:
+        print(
+            "Daily sync skipped: another sync or heavy job is already running "
+            f"(lock: {exc.path}).",
+            flush=True,
+        )
+        return 75
 
 
 if __name__ == "__main__":

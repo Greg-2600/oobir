@@ -48,7 +48,7 @@
         .legend-ticker { font-weight: 700; min-width: 50px; }
         .legend-pct { color: #64748b; margin-left: auto; }
         .positions-section h3 { font-size: 0.95rem; font-weight: 700; color: #1f2937; margin-bottom: 12px; }
-        .positions-table { width: 100%; border-collapse: collapse; background: white; border: 1.5px solid #e5e7eb; border-radius: 14px; overflow: hidden; }
+        .positions-table { width: 100%; border-collapse: collapse; background: white; border: 1.5px solid #e5e7eb; border-radius: 14px; overflow: auto; }
         .positions-table th { background: #f8fafc; padding: 10px 14px; text-align: left; font-size: 0.72rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; }
         .positions-table td { padding: 12px 14px; border-top: 1px solid #f3f4f6; font-size: 0.85rem; }
         .positions-table tr:hover td { background: #f8fafc; }
@@ -59,7 +59,7 @@
         .positions-table .weight-bar-wrap { width: 80px; }
         .positions-table .weight-bar { height: 5px; background: #e8eef5; border-radius: 3px; overflow: hidden; }
         .positions-table .weight-fill { height: 100%; background: #1a73e8; border-radius: 3px; }
-        .empty-state { text-align: center; padding: 60px 20px; color: #94a3b8; }
+        .empty-state { text-align: center; padding: 60px 20px; color: #4b5563; }
         .empty-state h3 { font-size: 1.2rem; color: #64748b; margin-bottom: 8px; }
         .modal-overlay { position: fixed; inset: 0; background: rgba(15,23,42,.4); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; z-index: 1000; }
         .modal-overlay.hidden { display: none; }
@@ -84,11 +84,11 @@
         [data-theme="dark"] .summary-card, [data-theme="dark"] .portfolio-allocation { background: #1e293b; border-color: #334155; }
         [data-theme="dark"] .portfolio-header h1 { color: #f1f5f9; }
         [data-theme="dark"] .positions-table { background: #1e293b; border-color: #334155; }
-        [data-theme="dark"] .positions-table th { background: #0f172a; color: #94a3b8; }
+        [data-theme="dark"] .positions-table th { background: #0f172a; color: #9aa0a6; }
         [data-theme="dark"] .positions-table td { border-color: #334155; }
         [data-theme="dark"] .positions-table tr:hover td { background: #0f172a; }
         [data-theme="dark"] .modal-card { background: #1e293b; }
-        [data-theme="dark"] .form-group label { color: #94a3b8; }
+        [data-theme="dark"] .form-group label { color: #9aa0a6; }
         [data-theme="dark"] .form-group input, [data-theme="dark"] .form-group select { background: #0f172a; border-color: #334155; color: #f1f5f9; }
         [data-theme="dark"] .positions-table .ticker-cell { color: #f1f5f9; }
         [data-theme="dark"] .weight-fill { background: #3b82f6; }
@@ -101,32 +101,7 @@
                 <a class="app-brand" href="search.html">OOBIR</a>
                 <span class="app-page-label">Portfolio</span>
             </div>
-            <nav class="app-nav" aria-label="Primary navigation">
-                <a href="search.html">Search</a>
-                <a href="index.html">Stock Screen</a>
-                <a href="screener.html">Fundamentals</a>
-                <a href="markets.html">Markets</a>
-                <a href="sectors.html">Sectors</a>
-                <a href="stocks.html">AI Picks</a>
-                <a href="predictions.html">AI Predictions</a>
-                <a href="money-flow.html">Money Flow</a>
-                <a href="dividends.html">Dividends</a>
-                <a href="crypto.html">Crypto</a>
-                <a href="metals.html">Metals</a>
-                <a href="portfolio.html">Portfolio</a>
-                <a href="watchlist.html">Watchlist</a>
-                <a href="options.html">Options</a>
-                <a href="backtest.html">Backtest</a>
-                <a href="correlations.html">Correlations</a>
-                <a href="compare-sectors.html">Compare</a>
-                <a href="news-timeline.html">News</a>
-                <a href="calendar.html">Calendar</a>
-                <a href="commodities.html">Commodities</a>
-                <a href="optimizer.html">Optimizer</a>
-                <a href="correlation-matrix.html">Corr Matrix</a>
-                <a href="volatility.html">Volatility</a>
-                <a href="dashboard.html">Briefing</a>
-            </nav>
+            <nav class="app-nav" data-nav aria-label="Primary navigation"></nav>
             <button id="theme-toggle" class="theme-toggle" aria-label="Toggle dark mode">🌙</button>
         </div>
     </header>
@@ -134,7 +109,7 @@
     <div class="portfolio-page">
         <div class="portfolio-header">
             <div>
-                <h1>💼 Portfolio</h1>
+                <h1 class="page-title">💼 Portfolio</h1>
                 <p>Track your holdings, performance, and allocation</p>
             </div>
             <div class="portfolio-actions">
@@ -149,7 +124,7 @@
             <h3>Allocation</h3>
             <div class="allocation-content">
                 <div class="allocation-ring">
-                    <canvas id="allocation-canvas" width="180" height="180"></canvas>
+                    <canvas id="allocation-canvas" width="180" height="180" role="img" aria-label="Portfolio allocation chart"></canvas>
                 </div>
                 <div id="allocation-legend" class="allocation-legend"></div>
             </div>
@@ -167,20 +142,20 @@
             <h3>Add Position</h3>
             <p>Enter your holding details</p>
             <div class="form-group">
-                <label>Ticker Symbol</label>
+                <label for="pos-ticker">Ticker Symbol</label>
                 <input type="text" id="pos-ticker" placeholder="e.g. AAPL" style="text-transform:uppercase">
             </div>
             <div class="form-row">
                 <div class="form-group">
-                    <label>Shares</label>
+                    <label for="pos-shares">Shares</label>
                     <input type="number" id="pos-shares" placeholder="100" step="any" min="0">
                 </div>
                 <div class="form-group">
-                    <label>Cost Basis (per share)</label>
+                    <label for="pos-cost">Cost Basis (per share)</label>
                     <input type="number" id="pos-cost" placeholder="150.00" step="any" min="0">
                 </div>
             </div>
-            <div id="add-pos-error" style="color:#ef4444;font-size:0.78rem;margin-bottom:8px;display:none;"></div>
+            <div id="add-pos-error" style="color:#b91c1c;font-size:0.78rem;margin-bottom:8px;display:none;"></div>
             <div class="modal-actions">
                 <button class="btn-secondary" onclick="closeAddPosition()">Cancel</button>
                 <button class="btn-primary" onclick="confirmAddPosition()">Add</button>
@@ -194,16 +169,16 @@
             <h3 id="edit-pos-title">Edit Position</h3>
             <p>Update your holding</p>
             <div class="form-group">
-                <label>Ticker Symbol</label>
+                <label for="edit-pos-ticker">Ticker Symbol</label>
                 <input type="text" id="edit-pos-ticker" disabled style="background:#f1f5f9;color:#64748b">
             </div>
             <div class="form-row">
                 <div class="form-group">
-                    <label>Shares</label>
+                    <label for="edit-pos-shares">Shares</label>
                     <input type="number" id="edit-pos-shares" step="any" min="0">
                 </div>
                 <div class="form-group">
-                    <label>Cost Basis (per share)</label>
+                    <label for="edit-pos-cost">Cost Basis (per share)</label>
                     <input type="number" id="edit-pos-cost" step="any" min="0">
                 </div>
             </div>
@@ -217,8 +192,9 @@
 
     <div id="toast-container" class="toast-container"></div>
 
+    <script src="config.js"></script>
     <script>
-    const API = window.location.origin;
+    const API = window.OOBIR_API_BASE || window.location.origin;
     const STORAGE_KEY = 'oobir_portfolio';
     const ALLOCATION_COLORS = ['#1a73e8','#10b981','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#ec4899','#84cc16','#f97316','#6366f1'];
 
@@ -244,20 +220,19 @@
             const res = await fetch(`${API}/api/batch/fundamentals?symbols=${tickers}`);
             if (!res.ok) return;
             const data = await res.json();
-            if (data.results) {
-                data.results.forEach(s => {
-                    if (s && s.symbol) {
-                        prices[s.symbol] = {
-                            price: s.currentPrice || s.regularMarketPrice,
-                            change: s.regularMarketChangePercent,
-                            name: s.shortName || s.longName || s.symbol,
-                            beta: s.beta,
-                            dividendYield: s.trailingAnnualDividendYield,
-                            marketCap: s.marketCap,
-                        };
-                    }
-                });
-            }
+            Object.entries(data).forEach(([symbol, s]) => {
+                if (s && !s.error) {
+                    const key = s.symbol || symbol;
+                    prices[key] = {
+                        price: s.currentPrice || s.regularMarketPrice,
+                        change: s.regularMarketChangePercent,
+                        name: s.shortName || s.longName || key,
+                        beta: s.beta,
+                        dividendYield: s.trailingAnnualDividendYield,
+                        marketCap: s.marketCap,
+                    };
+                }
+            });
         } catch {}
     }
 
@@ -322,7 +297,7 @@
     function renderAllocation(positions, totalValue) {
         const legend = document.getElementById('allocation-legend');
         if (!positions.length || totalValue === 0) {
-            legend.innerHTML = '<div style="color:#94a3b8;font-size:0.82rem;">No positions</div>';
+            legend.innerHTML = '<div style="color:#4b5563;font-size:0.82rem;">No positions</div>';
             const canvas = document.getElementById('allocation-canvas');
             if (canvas) { canvas.getContext('2d').clearRect(0, 0, 180, 180); }
             return;
@@ -525,5 +500,6 @@
 
     loadAll();
     </script>
+    <script src="nav.js"></script>
 </body>
 </html>
