@@ -6,6 +6,7 @@ import sys
 import unittest
 from unittest.mock import MagicMock, patch
 
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -321,6 +322,124 @@ class TestBatchPriceHistoryLookup(unittest.TestCase):
 
         self.assertEqual(len(data["AAPL"]["data"]), flow_api.PRICE_HISTORY_WINDOW)
         mock_set.assert_any_call("price-history", data["AAPL"], "AAPL")
+
+
+class TestBatchPredictLookup(unittest.TestCase):
+    """Cold batch predictions should warm histories with one database query."""
+
+    @staticmethod
+    def _rows():
+        return [
+            {
+                "Date": f"2026-01-{day:02d}",
+                "Open": 100.0 + day,
+                "High": 101.0 + day,
+                "Low": 99.0 + day,
+                "Close": 100.0 + day * 0.1,
+                "Volume": 100000,
+                "Dividends": 0.0,
+                "Stock Splits": 0.0,
+            }
+            for day in range(1, 121)
+        ]
+
+    def setUp(self):
+        self.client = TestClient(flow_api.app)
+        self.api_key = "test-api-key-12345"
+
+    def test_cold_batch_uses_one_bulk_query(self):
+        symbols = [f"SYM{index}" for index in range(50)]
+        rows = self._rows()
+        cache = {}
+        connections = []
+        single_queries = []
+
+        def get_conn(*_args, **_kwargs):
+            connections.append(1)
+            return MagicMock()
+
+        def bulk(_conn, tickers, limit=None):
+            self.assertEqual(limit, flow_api.ML_HISTORY_LIMIT)
+            return {ticker: rows for ticker in tickers}
+
+        def single(_conn, ticker, limit=None, since_days=None):
+            single_queries.append(ticker)
+            return rows
+
+        def cache_get(endpoint, key):
+            return cache.get((endpoint, key))
+
+        def cache_set(endpoint, payload, key, market_aware=True):
+            cache[(endpoint, key)] = payload
+            return True
+
+        with (
+            patch("flow_api.db_timescale.is_configured", return_value=True),
+            patch("flow_api.db_timescale.get_conn", side_effect=get_conn),
+            patch(
+                "flow_api.db_timescale.fetch_price_history_bulk", side_effect=bulk
+            ) as bulk_mock,
+            patch("flow_api.db_timescale.fetch_price_history", side_effect=single),
+            patch("flow_api.db.get_cached_data", side_effect=cache_get),
+            patch("flow_api.db.set_cached_data", side_effect=cache_set),
+            patch(
+                "flow_api._require_predictor",
+                side_effect=HTTPException(status_code=503, detail="no model"),
+            ),
+        ):
+            response = self.client.get(
+                "/api/batch/predict?symbols=" + ",".join(symbols),
+                headers={"X-API-Key": self.api_key},
+            )
+
+        data = response.json()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(connections), 1)
+        self.assertEqual(single_queries, [])
+        bulk_mock.assert_called_once()
+        self.assertEqual(bulk_mock.call_args.args[1], symbols)
+        self.assertEqual(set(data), set(symbols))
+        self.assertEqual(data["SYM0"]["model_version"], "baseline-trend")
+
+    def test_warm_batch_skips_database(self):
+        symbols = ["AAPL", "MSFT"]
+        rows = self._rows()
+        cache = {("ml-price-history", symbol): {"data": rows} for symbol in symbols}
+
+        with (
+            patch("flow_api.db_timescale.is_configured", return_value=True),
+            patch("flow_api.db_timescale.get_conn") as mock_conn,
+            patch("flow_api.db_timescale.fetch_price_history_bulk") as mock_bulk,
+            patch("flow_api.db.get_cached_data", side_effect=cache.get),
+            patch(
+                "flow_api._require_predictor",
+                side_effect=HTTPException(status_code=503, detail="no model"),
+            ),
+        ):
+            response = self.client.get(
+                "/api/batch/predict?symbols=AAPL,MSFT",
+                headers={"X-API-Key": self.api_key},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(set(response.json()), set(symbols))
+        mock_conn.assert_not_called()
+        mock_bulk.assert_not_called()
+
+    def test_prefetch_skips_unconfigured_and_swallows_database_errors(self):
+        with (
+            patch("flow_api.db_timescale.is_configured", return_value=False),
+            patch("flow_api.db_timescale.get_conn") as mock_conn,
+        ):
+            flow_api._prefetch_ml_price_history(["AAPL"])
+        mock_conn.assert_not_called()
+
+        with (
+            patch("flow_api.db_timescale.is_configured", return_value=True),
+            patch("flow_api.db.get_cached_data", return_value=None),
+            patch("flow_api.db_timescale.get_conn", side_effect=RuntimeError("down")),
+        ):
+            flow_api._prefetch_ml_price_history(["AAPL"])
 
 
 class TestBatchSymbolValidation(unittest.TestCase):
