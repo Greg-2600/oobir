@@ -1,0 +1,15 @@
+{
+  "Name": "oobir-azure-deploy",
+  "IsCustom": true,
+  "Description": "Read the existing oobir VM and run a shell script on it. Not assigned by CI.",
+  "Actions": [
+    "Microsoft.Compute/virtualMachines/read",
+    "Microsoft.Compute/virtualMachines/runCommand/action"
+  ],
+  "NotActions": [],
+  "DataActions": [],
+  "NotDataActions": [],
+  "AssignableScopes": [
+    "/subscriptions/SUBSCRIPTION_ID"
+  ]
+}

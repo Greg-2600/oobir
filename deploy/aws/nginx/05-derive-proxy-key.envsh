@@ -1,0 +1,8 @@
+#!/bin/sh
+# Derive the single key nginx sends from the comma separated app key list.
+# This file is sourced by the nginx entrypoint, so it never prints the value.
+if [ -n "${OOBIR_API_KEYS:-}" ]; then
+    OOBIR_API_KEY=$(printf '%s\n' "$OOBIR_API_KEYS" | cut -d, -f1 | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+fi
+export OOBIR_API_KEY="${OOBIR_API_KEY:-}"
+
