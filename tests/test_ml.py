@@ -1,5 +1,6 @@
 """Tests for the ML prediction module and its REST endpoints."""
 
+import functools
 import os
 import sys
 import tempfile
@@ -59,6 +60,44 @@ def _sample_price_df(days: int = 200, uptrend: bool = True) -> pd.DataFrame:
     )
 
 
+# Model fitting and walk-forward backtesting dominate this module's runtime.
+# Several tests only need an already-trained model or an already-computed
+# backtest for the same deterministic synthetic data, so compute each once.
+@functools.cache
+def _mixed_labelled_frame(days: int = 200) -> pd.DataFrame:
+    """Deterministic up/down frame shared by training and backtest tests."""
+    return pd.concat(
+        [
+            labels.build_labelled_frame(_sample_price_df(days, up), 5)
+            for up in (True, False)
+        ],
+        ignore_index=True,
+    )
+
+
+@functools.cache
+def _default_predictor() -> model.Predictor:
+    """The default model trained once on the shared frame."""
+    return model.train_on_frame(_mixed_labelled_frame(), horizon=5)
+
+
+@functools.cache
+def _cached_backtest(
+    days: int = 200, folds: int = 3, max_train: int | None = None
+) -> dict:
+    """Run the shared walk-forward backtest once per distinct configuration."""
+    kwargs = {"folds": folds}
+    if max_train is not None:
+        kwargs["max_train"] = max_train
+    return backtest.run_backtest(_mixed_labelled_frame(days), horizon=5, **kwargs)
+
+
+@functools.cache
+def _default_explore_result() -> dict:
+    """The default explore result reused by read-only assertions."""
+    return explore.explore(_sample_price_df(250, True), {"horizon": 5, "folds": 2})
+
+
 class TestFeatures(unittest.TestCase):
     def test_compute_indicators_column_shape(self):
         df = _sample_price_df(200)
@@ -98,17 +137,9 @@ class TestLabels(unittest.TestCase):
 
 
 class TestModelInference(unittest.TestCase):
-    def _frame(self):
-        frames = [
-            labels.build_labelled_frame(_sample_price_df(200, up), 5)
-            for up in (True, False)
-        ]
-        return pd.concat(frames, ignore_index=True)
-
     def test_train_and_predict_proba(self):
-        frame = self._frame()
         with tempfile.TemporaryDirectory() as tmp:
-            predictor = model.train_on_frame(frame, horizon=5, meta={"__fake": True})
+            predictor = _default_predictor()
             path = predictor.save(tmp + "/model.joblib")
             loaded = model.Predictor.load(path)
             vector, _ = features.make_feature_vector(_sample_price_df(200, True))
@@ -121,8 +152,7 @@ class TestModelInference(unittest.TestCase):
             self.assertIsInstance(loaded.confidence(0.8, 0.1, 0.1), str)
 
     def test_feature_importance(self):
-        frame = self._frame()
-        predictor = model.train_on_frame(frame, horizon=5)
+        predictor = _default_predictor()
         tops = model.Predictor.feature_importance(predictor, top_n=3)
         self.assertLessEqual(len(tops), 3)
         for item in tops:
@@ -131,14 +161,7 @@ class TestModelInference(unittest.TestCase):
 
 class TestBacktest(unittest.TestCase):
     def test_walk_forward_returns_metrics(self):
-        df = pd.concat(
-            [
-                labels.build_labelled_frame(_sample_price_df(200, up), 5)
-                for up in (True, False)
-            ],
-            ignore_index=True,
-        )
-        metrics = backtest.run_backtest(df, horizon=5, folds=3)
+        metrics = _cached_backtest(200, folds=3)
         self.assertGreater(metrics["n_samples"], 0)
         self.assertIn("accuracy", metrics)
         self.assertIn("baseline_accuracy", metrics)
@@ -167,17 +190,7 @@ class TestPredictEndpoints(unittest.TestCase):
     @patch("ml.model.Predictor.load")
     def test_predict_returns_shape(self, mock_load, mock_history):
         mock_history.return_value = self._history_payload()
-        predictor = model.train_on_frame(
-            pd.concat(
-                [
-                    labels.build_labelled_frame(_sample_price_df(200, up), 5)
-                    for up in (True, False)
-                ],
-                ignore_index=True,
-            ),
-            horizon=5,
-        )
-        mock_load.return_value = predictor
+        mock_load.return_value = _default_predictor()
 
         resp = self.client.get(f"/api/predict/{self.symbol}?horizon=5")
         self.assertEqual(resp.status_code, 200)
@@ -248,14 +261,7 @@ class TestPredictEndpoints(unittest.TestCase):
     @patch("ml.model.Predictor.load")
     def test_features_endpoint(self, mock_load, mock_history):
         mock_history.return_value = self._history_payload()
-        frame = pd.concat(
-            [
-                labels.build_labelled_frame(_sample_price_df(200, up), 5)
-                for up in (True, False)
-            ],
-            ignore_index=True,
-        )
-        mock_load.return_value = model.train_on_frame(frame, horizon=5)
+        mock_load.return_value = _default_predictor()
 
         resp = self.client.get(f"/api/predict/{self.symbol}/features?top_n=3")
         self.assertEqual(resp.status_code, 200)
@@ -552,19 +558,13 @@ class TestLabelsDetailed(unittest.TestCase):
 class TestModelDetailed(unittest.TestCase):
     """Deeper model tests."""
 
-    def _trained_frame(self):
-        return pd.concat(
-            [
-                labels.build_labelled_frame(_sample_price_df(200, up), 5)
-                for up in (True, False)
-            ],
-            ignore_index=True,
-        )
-
     def test_all_model_families_train_and_predict(self):
-        frame = self._trained_frame()
+        frame = _mixed_labelled_frame()
         for name in model.MODEL_SPECS:
-            p = model.train_on_frame(frame, horizon=5, model_name=name)
+            if name == model.DEFAULT_MODEL:
+                p = _default_predictor()
+            else:
+                p = model.train_on_frame(frame, horizon=5, model_name=name)
             vector, _ = features.make_feature_vector(_sample_price_df(200, True))
             probs = p.predict_proba(vector)
             self.assertAlmostEqual(sum(probs.values()), 1.0, places=4)
@@ -572,9 +572,8 @@ class TestModelDetailed(unittest.TestCase):
             self.assertIn(direction, p.classes)
 
     def test_save_load_roundtrip(self):
-        frame = self._trained_frame()
         with tempfile.TemporaryDirectory() as tmp:
-            p = model.train_on_frame(frame, horizon=5)
+            p = _default_predictor()
             path = p.save(tmp + "/m.joblib")
             loaded = model.Predictor.load(path)
             self.assertEqual(loaded.version, p.version)
@@ -604,15 +603,14 @@ class TestModelDetailed(unittest.TestCase):
         self.assertTrue(p.endswith("model.joblib"))
 
     def test_train_on_frame_sets_meta(self):
-        frame = self._trained_frame()
+        frame = _mixed_labelled_frame()
         p = model.train_on_frame(frame, horizon=5, meta={"custom_key": "custom_val"})
         self.assertEqual(p.meta["custom_key"], "custom_val")
         self.assertEqual(p.meta["model_name"], model.DEFAULT_MODEL)
         self.assertEqual(p.meta["horizon_days"], 5)
 
     def test_feature_importance_returns_list_of_dicts(self):
-        frame = self._trained_frame()
-        p = model.train_on_frame(frame, horizon=5)
+        p = _default_predictor()
         fi = model.Predictor.feature_importance(p, top_n=5)
         self.assertIsInstance(fi, list)
         for item in fi:
@@ -620,8 +618,7 @@ class TestModelDetailed(unittest.TestCase):
             self.assertIn("importance", item)
 
     def test_predict_proba_wrong_length_raises(self):
-        frame = self._trained_frame()
-        p = model.train_on_frame(frame, horizon=5)
+        p = _default_predictor()
         with self.assertRaises(ValueError):
             p.predict_proba([1.0] * 99)
 
@@ -629,33 +626,21 @@ class TestModelDetailed(unittest.TestCase):
 class TestBacktestDetailed(unittest.TestCase):
     """Deeper backtest tests."""
 
-    def _mixed_frame(self):
-        return pd.concat(
-            [
-                labels.build_labelled_frame(_sample_price_df(200, up), 5)
-                for up in (True, False)
-            ],
-            ignore_index=True,
-        )
-
     def test_backtest_beats_baseline_logic(self):
-        frame = self._mixed_frame()
-        metrics = backtest.run_backtest(frame, horizon=5, folds=3)
+        metrics = _cached_backtest(200, folds=3)
         if metrics["accuracy"] > metrics["baseline_accuracy"]:
             self.assertTrue(metrics["beats_baseline"])
         else:
             self.assertFalse(metrics["beats_baseline"])
 
     def test_backtest_preserves_classes_in_result(self):
-        frame = self._mixed_frame()
-        metrics = backtest.run_backtest(frame, horizon=5, folds=3)
+        metrics = _cached_backtest(200, folds=3)
         self.assertIsInstance(metrics["classes"], list)
         self.assertTrue(set(metrics["classes"]).issubset({"UP", "DOWN", "FLAT"}))
 
     def test_backtest_with_different_fold_counts(self):
-        frame = self._mixed_frame()
-        m3 = backtest.run_backtest(frame, folds=3)
-        m5 = backtest.run_backtest(frame, folds=5)
+        m3 = _cached_backtest(200, folds=3)
+        m5 = _cached_backtest(200, folds=5)
         self.assertGreater(m3["n_samples"], 0)
         self.assertGreater(m5["n_samples"], 0)
 
@@ -667,13 +652,11 @@ class TestBacktestDetailed(unittest.TestCase):
         self.assertIn("error", metrics)
 
     def test_backtest_max_train_caps_training_size(self):
-        frame = self._mixed_frame()
-        metrics = backtest.run_backtest(frame, folds=3, max_train=80)
+        metrics = _cached_backtest(200, folds=3, max_train=80)
         self.assertGreater(metrics["n_samples"], 0)
 
     def test_summarize_metrics_readable(self):
-        frame = self._mixed_frame()
-        metrics = backtest.run_backtest(frame, folds=3)
+        metrics = _cached_backtest(200, folds=3)
         summary = backtest.summarize_metrics(metrics)
         self.assertIsInstance(summary, str)
         self.assertIn("Samples", summary)
@@ -745,8 +728,7 @@ class TestExploreDetailed(unittest.TestCase):
             explore.explore(df, {"horizon": 5})
 
     def test_explore_result_contains_expected_keys(self):
-        df = _sample_price_df(250, uptrend=True)
-        result = explore.explore(df, {"horizon": 5, "folds": 2})
+        result = _default_explore_result()
         for key in (
             "direction",
             "prob_up",
@@ -763,8 +745,7 @@ class TestExploreDetailed(unittest.TestCase):
             self.assertIn(key, result)
 
     def test_explore_probabilities_sum_to_one(self):
-        df = _sample_price_df(250, uptrend=True)
-        result = explore.explore(df, {"horizon": 5, "folds": 2})
+        result = _default_explore_result()
         total = result["prob_up"] + result["prob_flat"] + result["prob_down"]
         self.assertAlmostEqual(total, 1.0, places=4)
 
@@ -1274,27 +1255,13 @@ class TestModelFunctions(unittest.TestCase):
             self.assertTrue(hasattr(est, "predict"))
 
     def test_predictor_predict_direction_method(self):
-        frame = pd.concat(
-            [
-                labels.build_labelled_frame(_sample_price_df(200, up), 5)
-                for up in (True, False)
-            ],
-            ignore_index=True,
-        )
-        p = model.train_on_frame(frame, horizon=5)
+        p = _default_predictor()
         vector, _ = features.make_feature_vector(_sample_price_df(200, True))
         direction = p.predict_direction(vector)
         self.assertIn(direction, {"UP", "DOWN", "FLAT"})
 
     def test_predictor_predict_direction_with_numpy_array(self):
-        frame = pd.concat(
-            [
-                labels.build_labelled_frame(_sample_price_df(200, up), 5)
-                for up in (True, False)
-            ],
-            ignore_index=True,
-        )
-        p = model.train_on_frame(frame, horizon=5)
+        p = _default_predictor()
         vector = np.random.rand(len(features.FEATURE_COLUMNS))
         direction = p.predict_direction(vector)
         self.assertIn(direction, {"UP", "DOWN", "FLAT"})
@@ -1335,8 +1302,7 @@ class TestBacktestFunctions(unittest.TestCase):
         )
 
     def test_run_backtest_returns_valid_metrics_dict(self):
-        frame = self._mixed_frame(250)
-        metrics = backtest.run_backtest(frame, horizon=5, folds=3)
+        metrics = _cached_backtest(250, folds=3)
         self.assertIsInstance(metrics, dict)
         self.assertIn("accuracy", metrics)
         self.assertIn("balanced_accuracy", metrics)
@@ -1351,8 +1317,7 @@ class TestBacktestFunctions(unittest.TestCase):
         self.assertIn("baseline_accuracy", metrics)
 
     def test_run_backtest_result_contains_per_class_metrics(self):
-        frame = self._mixed_frame(250)
-        metrics = backtest.run_backtest(frame, horizon=5, folds=3)
+        metrics = _cached_backtest(250, folds=3)
         self.assertIsInstance(metrics["precision"], dict)
         self.assertIsInstance(metrics["recall"], dict)
         self.assertIsInstance(metrics["f1"], dict)
@@ -1368,20 +1333,17 @@ class TestBacktestFunctions(unittest.TestCase):
         self.assertIn("error", metrics)
 
     def test_run_backtest_with_single_fold(self):
-        frame = self._mixed_frame(200)
-        metrics = backtest.run_backtest(frame, folds=1)
+        metrics = _cached_backtest(200, folds=1)
         self.assertGreater(metrics["n_samples"], 0)
 
     def test_run_backtest_with_multiple_folds(self):
-        frame = self._mixed_frame(300)
-        metrics = backtest.run_backtest(frame, folds=5)
+        metrics = _cached_backtest(300, folds=5)
         self.assertGreater(metrics["n_samples"], 0)
         self.assertEqual(metrics["folds"], 5)
 
     def test_run_backtest_folds_parameter_respected(self):
-        frame = self._mixed_frame(400)
-        metrics_3 = backtest.run_backtest(frame, folds=3)
-        metrics_5 = backtest.run_backtest(frame, folds=5)
+        metrics_3 = _cached_backtest(400, folds=3)
+        metrics_5 = _cached_backtest(400, folds=5)
         self.assertEqual(metrics_3["folds"], 3)
         self.assertEqual(metrics_5["folds"], 5)
 
@@ -1434,8 +1396,7 @@ class TestBacktestFunctions(unittest.TestCase):
             self.assertIn(key, empty)
 
     def test_summarize_metrics_with_valid_data(self):
-        frame = self._mixed_frame(200)
-        metrics = backtest.run_backtest(frame, folds=3)
+        metrics = _cached_backtest(200, folds=3)
         summary = backtest.summarize_metrics(metrics)
         self.assertIsInstance(summary, str)
         self.assertIn("Samples", summary)
