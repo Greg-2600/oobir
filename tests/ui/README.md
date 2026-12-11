@@ -103,6 +103,21 @@ HEADLESS=1 UI_BROWSERS=chrome pytest tests/ui/ -v
 python -m pytest tests/ui/test_nav_mobile.py -v
 ```
 
+### Holdings backup
+
+`tests/ui/test_holdings_transfer_browser.py` loads `portfolio.html`,
+`watchlist.html`, and `dividends.html` from `web/`. It seeds a saved item,
+clicks the Export button, captures the JSON blob the page downloads, and checks
+the version, kind, and items. It then imports a different backup through the
+real file input, chooses Merge, and checks the resulting `localStorage` value.
+The module serves those files itself and returns `{}` for every `/api/`
+request, so it does not use `BASE_URL`, the API, or live market data. It skips
+with the other UI tests when no browser binary is available.
+
+```bash
+python -m pytest tests/ui/test_holdings_transfer_browser.py -v
+```
+
 ### Run with custom base URL:
 ```bash
 BASE_URL=http://192.168.1.175:8082 pytest tests/ui/ -v
