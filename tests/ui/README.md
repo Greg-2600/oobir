@@ -95,6 +95,14 @@ pytest tests/ui/test_ui.py::TestStockSearch::test_search_with_valid_ticker -v
 HEADLESS=1 UI_BROWSERS=chrome pytest tests/ui/ -v
 ```
 
+### Shared mobile nav
+
+`tests/ui/test_nav_mobile.py` loads `search.html` and `dividends.html` from `web/` at 375 by 812. It checks that the menu toggle is visible while the link list is collapsed, that a click sets `aria-expanded`, that Escape closes the menu and returns focus to the toggle, that Tab reaches a nav link while the menu is open, and that widening the window restores the desktop link list. The test serves those files itself and returns `{}` for every `/api/` request, so it does not use `BASE_URL`, the API, or live market data. It skips with the other UI tests when no browser binary is available, and it is not one of the two smoke tests in `.github/workflows/ui-selenium.yml`.
+
+```bash
+python -m pytest tests/ui/test_nav_mobile.py -v
+```
+
 ### Run with custom base URL:
 ```bash
 BASE_URL=http://192.168.1.175:8082 pytest tests/ui/ -v
@@ -138,6 +146,8 @@ This repository includes a ready-to-use GitHub Actions workflow:
 - `.github/workflows/ui-selenium.yml`
 - Builds/starts API + web services in CI
 - Runs targeted smoke tests for critical UI journeys
+
+`tests/ui/test_nav_mobile.py` is not part of that workflow. Run it locally with the command in [Shared mobile nav](#shared-mobile-nav).
 
 Smoke tests currently gated in CI:
 

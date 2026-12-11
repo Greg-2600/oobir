@@ -781,8 +781,10 @@ pytest --ignore=tests/ui --cov=. --cov-fail-under=81
 ```
 
 CI also runs Hadolint on the `Dockerfile`, Actionlint on the workflows, and
-CodeQL/Gitleaks security scans. The Selenium browser tests under `tests/ui/`
-run in the separate `ui-selenium.yml` workflow because they need a browser.
+CodeQL/Gitleaks security scans. Selenium tests under `tests/ui/` need a
+browser, so the default pytest command excludes that directory. The manual
+`ui-selenium.yml` workflow runs two smoke tests in `tests/ui/test_ui.py`.
+The shared mobile nav browser test is local only. See [Testing](#testing).
 
 ### 🚀 REST API & Platform Features
 
@@ -1794,6 +1796,7 @@ The project includes comprehensive test coverage across multiple layers:
 - **Static UI Contract Tests** (`tests/test_ui_static_files.py`): HTML/JS structure contracts for every page
 - **PostgreSQL/TimescaleDB Integration Tests** (`tests/test_postgres_integration.py`): Starts a throwaway local server when the PostgreSQL binaries are installed, applies the real `db/init` schema, and exercises `db_timescale.py` plus the daily sync helpers. Skips automatically when no server is available.
 - **UI Tests** (`tests/ui/test_ui.py`): Selenium-based browser automation tests for frontend interactions
+- **Mobile nav UI tests** (`tests/ui/test_nav_mobile.py`): Selenium coverage for the shared mobile nav at a 375 by 812 window. Serves `web/` on localhost, stubs `/api/`, skips when no browser is installed, and stays out of `pytest --ignore=tests/ui`
 
 ### Running Tests
 
@@ -1824,6 +1827,21 @@ Run UI tests:
 # Requires Selenium and Chrome/Firefox WebDriver
 ./scripts/test_ui.sh
 ```
+
+Run the shared mobile nav browser test:
+
+```bash
+# Serves web/ on localhost and stubs /api/. No API process or live market data.
+# Skips when Chrome or Chromium is not on PATH. Headless is the default.
+# Set HEADLESS=0 to watch the window. The default suite does not run this
+# file, because it uses pytest --ignore=tests/ui.
+python -m pytest tests/ui/test_nav_mobile.py -v
+```
+
+The mobile nav test starts its own static server, so it does not read
+`BASE_URL` and does not need Compose. `./scripts/test_ui.sh` also collects it,
+because that script runs `tests/ui/`, but the script's `BASE_URL` is only used
+by the older tests that talk to a running app.
 
 Run PostgreSQL/TimescaleDB integration tests:
 
