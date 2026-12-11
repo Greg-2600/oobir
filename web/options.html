@@ -21,8 +21,8 @@
         .btn-secondary:hover { border-color: #1a73e8; color: #1a73e8; }
         .opt-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
         .opt-card { background: white; border: 1.5px solid #e5e7eb; border-radius: 14px; padding: 20px; }
-        .opt-card h3 { font-size: 0.95rem; font-weight: 700; margin-bottom: 14px; color: #1f2937; display: flex; align-items: center; gap: 8px; }
-        .opt-card h3 .icon { font-size: 1.1rem; }
+        .opt-card h2 { font-size: 0.95rem; font-weight: 700; margin-bottom: 14px; color: #1f2937; display: flex; align-items: center; gap: 8px; }
+        .opt-card h2 .icon { font-size: 1.1rem; }
         .section-title { font-size: 0.95rem; font-weight: 700; color: #1f2937; margin: 24px 0 14px; }
         /* Inputs */
         .opt-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -131,7 +131,7 @@
             <div class="opt-layout">
                 <!-- Probability Calculator -->
                 <div class="opt-card">
-                    <h3><span class="icon">🎯</span> Probability Calculator</h3>
+                    <h2><span class="icon">🎯</span> Probability Calculator</h2>
                     <div class="opt-inputs">
                         <div class="fi">
                             <label for="prob-s">Stock Price (S)</label>
@@ -166,7 +166,7 @@
 
                 <!-- Greeks Display -->
                 <div class="opt-card">
-                    <h3><span class="icon">📐</span> Greeks (Selected Strike)</h3>
+                    <h2><span class="icon">📐</span> Greeks (Selected Strike)</h2>
                     <div class="opt-inputs">
                         <div class="fi">
                             <label for="greek-k">Strike</label>
@@ -209,7 +209,7 @@
 
                 <!-- P&L Diagram -->
                 <div class="opt-card">
-                    <h3><span class="icon">📈</span> P&L at Expiration</h3>
+                    <h2><span class="icon">📈</span> P&L at Expiration</h2>
                     <div class="pli-chart">
                         <canvas id="pli-canvas" role="img" aria-label="Payoff diagram"></canvas>
                     </div>
@@ -226,7 +226,7 @@
 
                 <!-- Spread Builder -->
                 <div class="opt-card">
-                    <h3><span class="icon">🧩</span> Spread Builder</h3>
+                    <h2><span class="icon">🧩</span> Spread Builder</h2>
                     <div class="spread-presets">
                         <button class="spread-preset" onclick="applyPreset('vertical_call')">Vertical Call</button>
                         <button class="spread-preset" onclick="applyPreset('vertical_put')">Vertical Put</button>
@@ -249,7 +249,7 @@
 
                 <!-- Option Chain -->
                 <div class="opt-card full-width">
-                    <h3><span class="icon">📋</span> Option Chain <span id="chain-expiry" style="font-weight:400;font-size:0.82rem;color:#64748b"></span></h3>
+                    <h2><span class="icon">📋</span> Option Chain <span id="chain-expiry" style="font-weight:400;font-size:0.82rem;color:#64748b"></span></h2>
                     <div class="chain-wrap">
                         <table class="chain-table">
                             <thead>
