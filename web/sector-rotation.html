@@ -98,6 +98,7 @@
     </style>
 </head>
 <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <div class="sr-page">
         <div class="sr-topbar">
             <a class="sr-topbar-brand" href="search.html">OOBIR</a>
@@ -106,7 +107,7 @@
         </div>
         <nav class="app-nav" data-nav aria-label="Primary navigation"></nav>
 
-        <div class="sr-content">
+        <div id="main-content" class="sr-content" role="main" tabindex="-1">
             <div class="sr-header">
                 <div>
                     <h1 class="page-title">Sector Rotation Dashboard</h1>
@@ -140,16 +141,16 @@
                 <table class="perf-table" id="perf-table">
                     <thead>
                         <tr>
-                            <th data-sort="ticker">ETF</th>
-                            <th data-sort="name">Sector</th>
-                            <th data-sort="1mo">1M %</th>
-                            <th data-sort="3mo">3M %</th>
-                            <th data-sort="6mo">6M %</th>
-                            <th data-sort="ytd">YTD %</th>
-                            <th data-sort="1y">1Y %</th>
-                            <th data-sort="pe">P/E</th>
-                            <th data-sort="beta">Beta</th>
-                            <th data-sort="rank">Score</th>
+                            <th scope="col" data-sort="ticker">ETF</th>
+                            <th scope="col" data-sort="name">Sector</th>
+                            <th scope="col" data-sort="1mo">1M %</th>
+                            <th scope="col" data-sort="3mo">3M %</th>
+                            <th scope="col" data-sort="6mo">6M %</th>
+                            <th scope="col" data-sort="ytd">YTD %</th>
+                            <th scope="col" data-sort="1y">1Y %</th>
+                            <th scope="col" data-sort="pe">P/E</th>
+                            <th scope="col" data-sort="beta">Beta</th>
+                            <th scope="col" data-sort="rank">Score</th>
                         </tr>
                     </thead>
                     <tbody id="perf-tbody"></tbody>

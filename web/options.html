@@ -103,6 +103,7 @@
     </style>
 </head>
 <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <header class="app-header">
         <div class="app-header-content">
             <div class="app-header-left">
@@ -114,7 +115,7 @@
         </div>
     </header>
 
-    <div class="opt-page">
+    <div id="main-content" class="opt-page" role="main" tabindex="-1">
         <div class="opt-header">
             <div>
                 <h1 class="page-title">📊 Options Analysis</h1>
@@ -254,17 +255,17 @@
                         <table class="chain-table">
                             <thead>
                                 <tr>
-                                    <th>Strike</th>
-                                    <th>IV</th>
-                                    <th>Delta</th>
-                                    <th>Gamma</th>
-                                    <th>Theta</th>
-                                    <th>Vega</th>
-                                    <th>Price</th>
-                                    <th>Bid</th>
-                                    <th>Ask</th>
-                                    <th>Vol</th>
-                                    <th>OI</th>
+                                    <th scope="col">Strike</th>
+                                    <th scope="col">IV</th>
+                                    <th scope="col">Delta</th>
+                                    <th scope="col">Gamma</th>
+                                    <th scope="col">Theta</th>
+                                    <th scope="col">Vega</th>
+                                    <th scope="col">Price</th>
+                                    <th scope="col">Bid</th>
+                                    <th scope="col">Ask</th>
+                                    <th scope="col">Vol</th>
+                                    <th scope="col">OI</th>
                                 </tr>
                             </thead>
                             <tbody id="chain-body"></tbody>

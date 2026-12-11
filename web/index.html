@@ -781,9 +781,26 @@
                 grid-template-columns: 1fr;
             }
         }
+
+        #stock-symbol {
+            font-size: 48px;
+            font-weight: 500;
+            margin: 0.67em 0 8px;
+        }
+
+        @media (max-width: 768px) {
+            #stock-symbol {
+                font-size: 28px;
+            }
+        }
+
+        [data-theme="dark"] #stock-symbol {
+            color: #202124;
+        }
         </style>
     </head>
     <body>
+        <a class="skip-link" href="#main-content">Skip to main content</a>
         <div id="unified-page" class="unified-page">
             <!-- Header -->
             <header class="app-header">
@@ -814,7 +831,7 @@
                 </div>
             </header>
             <!-- Main Content -->
-            <div class="unified-content">
+            <div id="main-content" class="unified-content" role="main" tabindex="-1">
                 <div id="error-message" class="error-message"></div>
                 <a class="briefing-promo" href="dashboard.html">
                     <span class="briefing-promo-icon" aria-hidden="true">📋</span>
@@ -912,7 +929,7 @@
                         id="section-overview">
                         <div>
                             <div class="stock-symbol-line">
-                                <h1 id="stock-symbol"></h1>
+                                <p id="stock-symbol"></p>
                                 <span id="company-name" style="font-size: 1.1em; color: #666;"></span>
                             </div>
                             <div id="company-summary"

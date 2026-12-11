@@ -786,6 +786,30 @@ browser, so the default pytest command excludes that directory. The manual
 `ui-selenium.yml` workflow runs two smoke tests in `tests/ui/test_ui.py`.
 The shared mobile nav browser test is local only. See [Testing](#testing).
 
+`tests/test_web_a11y_dom.py` checks every `web/*.html` page offline. It
+parses the static document with the standard-library `html.parser` and does
+not open a browser. Text inside `script` and `style` is ignored. Each page
+must have:
+
+- a non-empty `lang` attribute on `<html>`
+- exactly one `h1`
+- one "Skip to main content" link, placed before every other focusable
+  control, whose target is a `<main>` element or `role="main"` and has
+  `tabindex="-1"` so keyboard focus can move there
+- an associated `<label>` or non-empty `aria-label` on every `input`,
+  `select`, and `textarea` (`type="hidden"` is exempt; button-like inputs
+  are checked as buttons)
+- an `alt` attribute on every `img` (empty `alt` is allowed for decorative
+  images)
+- a `scope` of `col`, `row`, `colgroup`, or `rowgroup` on every `th`
+- an accessible name on every `button` and on `input` types `button`,
+  `submit`, `reset`, and `image` (visible text, `aria-label`,
+  `aria-labelledby`, `alt`, `value`, or `title`)
+
+```bash
+pytest tests/test_web_a11y_dom.py -v
+```
+
 ### 🚀 REST API & Platform Features
 
 - **50 Comprehensive Endpoints**: data, AI analysis, trading strategy, ML prediction, batch export, screener, cache management, and health checks

@@ -380,6 +380,7 @@
     </style>
 </head>
 <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <div class="bt-page">
         <!-- Top bar -->
         <div class="bt-topbar">
@@ -404,7 +405,7 @@
         </div>
 
         <!-- Main area -->
-        <div class="bt-main">
+        <div id="main-content" class="bt-main" role="main" tabindex="-1">
             <!-- Sidebar -->
             <div class="bt-sidebar">
                 <!-- Capital & sizing -->
@@ -583,7 +584,7 @@
                                 <table class="trade-table">
                                     <thead>
                                         <tr>
-                                            <th>#</th><th>Date</th><th>Action</th><th>Price</th><th>Shares</th><th>P&L</th><th>P&L %</th>
+                                            <th scope="col">#</th><th scope="col">Date</th><th scope="col">Action</th><th scope="col">Price</th><th scope="col">Shares</th><th scope="col">P&L</th><th scope="col">P&L %</th>
                                         </tr>
                                     </thead>
                                     <tbody id="trade-tbody"></tbody>
