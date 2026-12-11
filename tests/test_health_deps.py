@@ -2,6 +2,7 @@
 
 import os
 import sys
+import time
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -165,6 +166,40 @@ class TestHealthDepsEndpoint(unittest.TestCase):
         self.assertEqual(body["dependencies"]["timescale"]["status"], "unconfigured")
         self.assertIn("ollama", body["dependencies"])
         self.assertIn("yfinance", body["dependencies"])
+
+    def test_slow_yfinance_probe_times_out_as_degraded(self):
+        def slow_probe():
+            time.sleep(0.5)
+
+        with (
+            self._healthy_ollama(),
+            self._healthy_yfinance(),
+            # create=True keeps this test failing on behaviour, not on a missing
+            # helper, against the unfixed code.
+            patch(
+                "routers.system._probe_yfinance_once",
+                slow_probe,
+                create=True,
+            ),
+            patch(
+                "routers.system.YFINANCE_HEALTH_TIMEOUT_SECONDS",
+                0.1,
+                create=True,
+            ),
+            patch("db.check_cache_health", return_value={"status": "ok", "stats": {}}),
+            patch(
+                "db_timescale.check_health",
+                return_value={"status": "unconfigured"},
+            ),
+        ):
+            started = time.monotonic()
+            response = self.client.get("/health/deps")
+            elapsed = time.monotonic() - started
+
+        body = response.json()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(body["dependencies"]["yfinance"]["status"], "degraded")
+        self.assertLess(elapsed, 0.4)
 
     def test_degraded_cache_returns_503(self):
         with (

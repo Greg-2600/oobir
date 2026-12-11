@@ -1,5 +1,6 @@
 """System, health, and legacy cache endpoints."""
 
+import concurrent.futures
 import logging
 from typing import Any
 
@@ -15,6 +16,41 @@ import llm_backends
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+# Bound the /health/deps Yahoo Finance probe. yfinance has no request timeout
+# on the fast_info property, so a stalled connection could otherwise hold a
+# sync worker open indefinitely.
+YFINANCE_HEALTH_TIMEOUT_SECONDS = 5
+
+
+def _probe_yfinance_once() -> None:
+    """Touch a tiny quote to confirm Yahoo Finance is reachable."""
+    import yfinance as yf  # pylint: disable=import-outside-toplevel
+
+    _ = yf.Ticker("AAPL").fast_info
+
+
+def _probe_yfinance(timeout: float | None = None) -> bool:
+    """Return whether the yfinance probe finishes within ``timeout`` seconds."""
+    if timeout is None:
+        timeout = YFINANCE_HEALTH_TIMEOUT_SECONDS
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    future = None
+    try:
+        future = executor.submit(_probe_yfinance_once)
+        future.result(timeout=timeout)
+        return True
+    except concurrent.futures.TimeoutError:
+        logger.warning("yfinance health probe timed out after %ss", timeout)
+        return False
+    except Exception:  # pylint: disable=broad-except
+        return False
+    finally:
+        if future is not None:
+            future.cancel()
+        # Do not wait for a provider call that is still blocked: the health
+        # request has a bounded budget and must return now.
+        executor.shutdown(wait=False)
 
 
 @router.get("/api/health")
@@ -181,19 +217,11 @@ def health_check_deps(request: Request):
     if timescale_health["status"] == "degraded":
         all_healthy = False
 
-    yfinance_status = "healthy"
-    try:
-        # Imported here so the idle API process does not load yfinance until
-        # this endpoint actually probes Yahoo Finance.
-        import yfinance as yf
-
-        test_ticker = yf.Ticker("AAPL")
-        _ = test_ticker.fast_info
-        deps["yfinance"] = {"status": yfinance_status}
-    except Exception:
-        yfinance_status = "degraded"
+    if _probe_yfinance():
+        deps["yfinance"] = {"status": "healthy"}
+    else:
         deps["yfinance"] = {
-            "status": yfinance_status,
+            "status": "degraded",
             "note": "May still work but Yahoo Finance is slow/unavailable",
         }
 
