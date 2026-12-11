@@ -93,6 +93,10 @@ class TestDecisionEngineFootprint(unittest.TestCase):
                         "_prefetch_portfolio_market_data",
                         return_value=None,
                     ),
+                    patch.object(flow_api.db, "get_cached_data", return_value=None),
+                    patch.object(
+                        flow_api.db, "set_cached_data", return_value=True
+                    ),
                 ):
                     payload = flow_api.get_decision_engine_payload(
                         "AAPL", holdings
