@@ -69,7 +69,11 @@ def build_labelled_frame(
 
     if "Date" in price_df.columns:
         dates = pd.to_datetime(price_df["Date"]).loc[frame.index]
-        frame["Date"] = dates.values
+        if dates.dt.tz is not None:
+            # Preserve the previous naive-UTC ndarray output without going
+            # through Series.values, which pandas 4 deprecates for tz data.
+            dates = dates.dt.tz_convert(None)
+        frame["Date"] = dates.to_numpy()
     else:
         frame["Date"] = frame.index
 

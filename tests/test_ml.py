@@ -5,6 +5,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import warnings
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -1174,6 +1175,18 @@ class TestLabelsEdgeCases(unittest.TestCase):
         self.assertIn("target", frame.columns)
         self.assertIn("Date", frame.columns)
 
+    def test_build_labelled_frame_date_is_naive_utc_without_pandas4_warning(self):
+        df = _sample_price_df(200, uptrend=True)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", pd.errors.Pandas4Warning)
+            frame = labels.build_labelled_frame(df, horizon=5)
+
+        expected = (
+            pd.to_datetime(df["Date"]).dt.tz_convert(None).loc[frame.index].to_numpy()
+        )
+        self.assertTrue(np.array_equal(frame["Date"].to_numpy(), expected))
+
     def test_compute_feature_rows_with_feature_columns_filter(self):
         df = _sample_price_df(200, uptrend=True)
         rows = labels.compute_feature_rows(df, feature_columns=["returns", "rsi"])
@@ -1191,6 +1204,20 @@ class TestFeaturesEdgeCases(unittest.TestCase):
         df["Volume"] = 0
         ind = features.compute_indicators(df)
         self.assertTrue(ind.notna().all().all())
+
+    def test_non_positive_price_ratio_drops_rows_without_log_warning(self):
+        df = _sample_price_df(120, uptrend=True)
+        df.loc[100, "Close"] = 0.0
+        df.loc[101, "Close"] = -5.0
+        df.loc[102, "Close"] = 5.0
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            ind = features.compute_indicators(df)
+
+        self.assertNotIn(100, ind.index)
+        self.assertNotIn(101, ind.index)
+        self.assertTrue(np.isfinite(ind["log_ret_1"]).all())
 
     def test_resolve_feature_columns_unknown_group(self):
         cols = features.resolve_feature_columns(["unknown_group", "returns"])

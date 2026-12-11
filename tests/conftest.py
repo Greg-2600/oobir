@@ -45,6 +45,10 @@ with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as _test_db_file:
 
 import db as _db_module
 
+# The import above opened a connection to the real cache.db; close it before
+# redirecting the module at the temporary test database.
+if _db_module._conn is not None:
+    _db_module._conn.close()
 _db_module.DB_FILE = _test_db_path
 _db_module._conn = None
 
