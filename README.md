@@ -757,6 +757,11 @@ Contributor PRs must pass the offline gates in `.github/workflows/ci.yml` and
 ruff check .
 ruff format --check .
 
+# Type check (configured in mypy.ini). Local only; not a workflow job.
+# Scope is routers/ and app_version.py. Third-party imports without stubs
+# use ignore_missing_imports. Requires dev-requirements.txt.
+python -m mypy
+
 # JavaScript (configured in eslint.config.cjs)
 npm ci --no-audit --no-fund
 npm run lint:js
@@ -779,6 +784,12 @@ bandit -q -r . -x ./.git,./tests,./node_modules
 # Offline test suite with the CI coverage floor
 pytest --ignore=tests/ui --cov=. --cov-fail-under=81
 ```
+
+`python -m mypy` reads `mypy.ini`. That file checks `routers/` and
+`app_version.py`, including bodies of functions that have no annotations,
+and sets `ignore_missing_imports` for third-party libraries. It is a local
+command: no workflow runs mypy as its own step. `tests/test_mypy_routers.py`
+runs the same scope when mypy is installed and skips when it is not.
 
 CI also runs Hadolint on the `Dockerfile`, Actionlint on the workflows, and
 CodeQL/Gitleaks security scans. Selenium tests under `tests/ui/` need a
