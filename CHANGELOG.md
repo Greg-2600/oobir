@@ -9,7 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
-- Server copies of portfolio, watchlist, and dividend holdings.
+- Server copies of portfolio, watchlist, and dividend holdings
+  ([#262](https://github.com/Greg-2600/oobir/pull/262)).
   `GET` and `PUT /api/holdings/{kind}` read and replace one list in
   `holdings.json` (`OOBIR_HOLDINGS_PATH` selects another file). The three
   pages keep a browser copy and save it when the list changes. A newer
