@@ -2588,3 +2588,61 @@ label:has(> input[type="radio"]) {
         padding-right: 12px !important;
     }
 }
+
+/* Portfolio, watchlist, and dividend backup controls. */
+.holdings-transfer-status {
+    flex: 1 0 100%;
+    margin: 0;
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 1.4;
+    color: #b91c1c;
+}
+
+.holdings-transfer-status.is-success {
+    color: #15803d;
+}
+
+.holdings-transfer-status:empty {
+    display: none;
+}
+
+.holdings-transfer-modal .modal-card {
+    width: min(440px, 90vw);
+}
+
+.holdings-transfer-modal h3 {
+    color: #1f2937;
+}
+
+.holdings-transfer-modal p {
+    color: #475569;
+}
+
+.holdings-transfer-modal .modal-actions {
+    flex-wrap: wrap;
+}
+
+.holdings-transfer-modal .btn-danger {
+    background: #ffffff;
+    color: #b91c1c;
+    border: 1.5px solid #fecaca;
+    border-radius: 999px;
+    padding: 9px 20px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+[data-theme="dark"] .holdings-transfer-modal .modal-card {
+    background: #1e293b;
+    border-color: #334155;
+}
+
+[data-theme="dark"] .holdings-transfer-modal h3 {
+    color: #f1f5f9;
+}
+
+[data-theme="dark"] .holdings-transfer-modal p {
+    color: #cbd5e1;
+}

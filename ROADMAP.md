@@ -86,7 +86,7 @@ The two gaps found on 10 December are closed:
 
 ## Later
 
-1. **(L)** Store portfolio, watchlist, and dividend holdings on the server. `web/portfolio.html`, `web/watchlist.html`, and `web/dividends.html` persist those lists in `localStorage` only.
+1. **(L)** Store portfolio, watchlist, and dividend holdings on the server. Export and import landed: `web/portfolio.html`, `web/watchlist.html`, and `web/dividends.html` download and restore a versioned JSON backup through `web/holdings-transfer.js`. Those lists still live in `localStorage` only, and server-side storage remains. `tests/test_holdings_transfer.py` exercises the shared script offline.
 2. **(M)** Add browser coverage for the shared mobile nav. All 26 pages load `web/nav.js`. The narrow-screen open, close, Escape, and resize behavior is executed offline by `tests/test_nav_mobile.py`. The two manual Selenium tests still do not drive a real narrow viewport.
 
 Applying `deploy/k8s/` remains the operator step in `docs/AZURE_K3S.md`: the manifests stay unapplied until that rollout is approved.

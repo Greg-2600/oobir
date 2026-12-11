@@ -12,7 +12,7 @@
         .watchlist-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 12px; }
         .watchlist-header h1 { font-size: 1.8rem; font-weight: 800; color: #1f2937; }
         .watchlist-header p { color: #64748b; font-size: 0.85rem; margin-top: 2px; }
-        .watchlist-actions { display: flex; gap: 10px; align-items: center; }
+        .watchlist-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
         .btn-primary {
             background: #1a73e8; color: white; border: none; border-radius: 999px;
             padding: 9px 20px; font-size: 0.85rem; font-weight: 700; cursor: pointer; transition: all 0.2s;
@@ -175,9 +175,13 @@
                 <h1 class="page-title">📋 Watchlist</h1>
                 <p>Track stocks and get alerted on price, percent, or indicator moves</p>
             </div>
-            <div class="watchlist-actions">
+            <div class="watchlist-actions" data-holdings-transfer="watchlist">
+                <button type="button" class="btn-secondary" data-holdings-export>Export</button>
+                <button type="button" class="btn-secondary" data-holdings-import>Import</button>
+                <input type="file" data-holdings-file accept="application/json,.json" hidden aria-label="Choose a watchlist backup file">
                 <button class="btn-secondary" onclick="openAlertConfig()">⚙️ Manage Alerts</button>
                 <button class="btn-primary" onclick="openAddTicker()">+ Add Ticker</button>
+                <p class="holdings-transfer-status" data-holdings-status role="status" aria-live="polite"></p>
             </div>
         </div>
 
@@ -629,9 +633,14 @@
         }
     });
 
+    document.addEventListener('oobir-holdings-changed', function () {
+        loadAndRender();
+    });
+
     loadAndRender();
     setInterval(checkAlerts, ALERT_CHECK_INTERVAL);
     </script>
+    <script src="holdings-transfer.js"></script>
     <script src="nav.js"></script>
 </body>
 </html>

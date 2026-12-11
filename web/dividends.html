@@ -12,7 +12,7 @@
         .div-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 12px; }
         .div-header h1 { font-size: 1.8rem; font-weight: 800; color: #1f2937; }
         .div-header p { color: #64748b; font-size: 0.85rem; margin-top: 2px; }
-        .div-actions { display: flex; gap: 10px; }
+        .div-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
         .btn-primary { background: #1a73e8; color: white; border: none; border-radius: 999px; padding: 9px 20px; font-size: 0.85rem; font-weight: 700; cursor: pointer; transition: all 0.2s; }
         .btn-primary:hover { background: #1557b0; transform: translateY(-1px); }
         .btn-secondary { background: white; color: #334155; border: 1.5px solid #dbe2ea; border-radius: 999px; padding: 9px 20px; font-size: 0.85rem; font-weight: 700; cursor: pointer; transition: all 0.2s; }
@@ -89,8 +89,12 @@
                 <h1 class="page-title">💰 Dividend Tracker</h1>
                 <p>Projected dividend income, yield-on-cost, and upcoming dividend dates</p>
             </div>
-            <div class="div-actions">
+            <div class="div-actions" data-holdings-transfer="dividends">
+                <button type="button" class="btn-secondary" data-holdings-export>Export</button>
+                <button type="button" class="btn-secondary" data-holdings-import>Import</button>
+                <input type="file" data-holdings-file accept="application/json,.json" hidden aria-label="Choose a dividend backup file">
                 <button class="btn-secondary" onclick="openAddDividend()">+ Add Holding</button>
+                <p class="holdings-transfer-status" data-holdings-status role="status" aria-live="polite"></p>
             </div>
         </div>
 
@@ -461,8 +465,13 @@
         if (e.key === 'Enter' && !document.getElementById('add-div-modal').classList.contains('hidden')) confirmAddDividend();
     });
 
+    document.addEventListener('oobir-holdings-changed', function () {
+        init();
+    });
+
     init();
     </script>
+    <script src="holdings-transfer.js"></script>
     <script src="nav.js"></script>
 </body>
 </html>

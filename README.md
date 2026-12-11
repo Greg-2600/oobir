@@ -66,9 +66,9 @@
 - **🎲 Monte Carlo Backtesting**: Strategy backtesting with 1K–50K simulation runs and percentile outcomes
 - **🎯 Portfolio Optimization**: Efficient frontier with tangency portfolio (maximum Sharpe ratio)
 - **📅 Earnings Calendar**: Upcoming and historical earnings with EPS surprise data
-- **💰 Dividend Tracking**: Ex-dates, pay dates, yield-on-cost and dividend income projections
-- **💼 Portfolio Tracker**: Holdings with P&L, sector allocation donut chart, and localStorage persistence
-- **⭐ Watchlist**: Sortable multi-ticker watchlist with price/volume/change data and localStorage persistence
+- **💰 Dividend Tracking**: Ex-dates, pay dates, yield-on-cost and dividend income projections, with a versioned JSON backup of the saved holdings
+- **💼 Portfolio Tracker**: Holdings with P&L, sector allocation donut chart, localStorage persistence, and a versioned JSON backup
+- **⭐ Watchlist**: Sortable multi-ticker watchlist with price/volume/change data, localStorage persistence, and a versioned JSON backup
 - **🏦 Options Analyzer**: Live option chain with calls/puts, Greeks (delta/gamma/theta/vega), and P&L builder
 - **🌐 REST API**: 50 production-ready endpoints with OpenAPI documentation
 - **☁️ Cloud-Native**: Docker containerization for any cloud (AWS, Azure, GCP) or on-premises
@@ -408,12 +408,19 @@ Ten dedicated single-page tools for deep-dive market analysis, all accessible fr
 - **Dividend dates**: Ex-date, pay date, amount, yield — with a dividend calendar heatmap
 - **Market indices**: Broad market events (FOMC, CPI, NFP) as informational chips
 
+#### 💰 Dividend Tracker (`dividends.html`)
+
+- **Holdings table** with shares, cost basis, yield on cost, and projected income
+- **JSON backup**: Export downloads a versioned file. Import merges holdings with the same symbol and date, or replaces the list after confirmation
+- **State persisted** in localStorage
+
 #### 💼 Portfolio Tracker (`portfolio.html`)
 
 - **Holdings table**: Ticker, shares, cost basis, current price, total value, unrealized P&L ($ and %)
 - **Sector allocation donut chart** with labeled percentages
 - **Individual ticker cards** with 7-day mini-chart, P&L, and yield
 - **"Add ticker" form** to append new positions to the holdings list
+- **JSON backup**: Export downloads a versioned file of the saved holdings. Import merges by symbol or replaces the list after confirmation
 - **State persisted** in localStorage — survives page refreshes
 
 #### ⭐ Watchlist (`watchlist.html`)
@@ -421,6 +428,7 @@ Ten dedicated single-page tools for deep-dive market analysis, all accessible fr
 - **Sortable watchlist table**: Ticker, price, 1D/1W/1M change, volume, market cap, P/E
 - **Color-coded change cells**: Green for up, red for down
 - **"Add ticker" chip** to append new tickers without navigating away
+- **JSON backup**: Export downloads a versioned file. Import merges by symbol or replaces the list after confirmation
 - **localStorage persistence** — watchlist survives browser restarts
 
 #### 🏦 Options Analyzer (`options.html`)
@@ -905,9 +913,10 @@ web/
 ├── volatility.html        # IV/IV Rank/IV Percentile dashboard + vol cone
 ├── news-timeline.html     # News sentiment timeline with price overlay
 ├── calendar.html          # Upcoming earnings and dividend dates
-├── watchlist.html         # Personal watchlist tracker
-├── portfolio.html         # Holdings tracker with P&L
-├── dividends.html         # Dividend income tracker with yield-on-cost
+├── watchlist.html         # Personal watchlist tracker with JSON backup
+├── portfolio.html         # Holdings tracker with P&L and JSON backup
+├── dividends.html         # Dividend income tracker with yield-on-cost and JSON backup
+├── holdings-transfer.js   # Shared export/import for portfolio, watchlist, and dividends
 ├── options.html           # Options chain analyzer
 ├── app.js                 # Frontend logic and data visualization
 ├── styles.css             # Responsive styling
