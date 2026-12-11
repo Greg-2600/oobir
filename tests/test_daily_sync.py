@@ -406,8 +406,60 @@ class TestConnectionHelpers(unittest.TestCase):
         conn, _ = mock_conn(fetchone=None)
         self.assertIsNone(sync.get_last_date(conn, "AAPL"))
 
+    def test_get_last_dates_fetches_many_tickers_in_one_query(self):
+        last_date = datetime(2024, 1, 2, tzinfo=UTC)
+        conn, cursor = mock_conn(fetchall=[("AAPL", last_date), ("MSFT", last_date)])
+        tickers = [f"T{index:03d}" for index in range(500)]
+
+        result = sync.get_last_dates(conn, tickers)
+
+        cursor.execute.assert_called_once()
+        statement, params = cursor.execute.call_args.args
+        self.assertIn("GROUP BY ticker", statement)
+        self.assertEqual(len(params), 500)
+        self.assertNotIn("ANY", statement)
+        self.assertEqual(result, {"AAPL": last_date, "MSFT": last_date})
+
+    def test_get_last_dates_ignores_blank_tickers(self):
+        conn, cursor = mock_conn(fetchall=[])
+        self.assertEqual(sync.get_last_dates(conn, ["", "AAPL"]), {})
+        self.assertEqual(cursor.execute.call_args.args[1], ("AAPL",))
+
+    def test_get_last_dates_without_tickers_skips_query(self):
+        conn, cursor = mock_conn()
+        self.assertEqual(sync.get_last_dates(conn, []), {})
+        cursor.execute.assert_not_called()
+
 
 class TestSyncPrices(unittest.TestCase):
+    def test_prefetched_last_date_skips_per_ticker_lookup(self):
+        conn, _ = mock_conn()
+        ticker = MagicMock()
+        ticker.history.return_value = price_history(1)
+        last_date = datetime(2024, 1, 3, tzinfo=UTC)
+        with (
+            patch.object(sync, "get_last_date") as get_last_date,
+            patch.object(sync, "datetime", FixedDateTime),
+            patch.object(sync.yf, "Ticker", return_value=ticker),
+            patch.object(sync, "execute_values"),
+        ):
+            self.assertEqual(sync.sync_prices(conn, "MSFT", last_date=last_date), 1)
+        get_last_date.assert_not_called()
+        ticker.history.assert_called_once_with(start="2024-01-04", end="2024-01-06")
+
+    def test_explicit_none_last_date_skips_per_ticker_lookup(self):
+        conn, _ = mock_conn()
+        ticker = MagicMock()
+        ticker.history.return_value = price_history(2)
+        with (
+            patch.object(sync, "get_last_date") as get_last_date,
+            patch.object(sync.yf, "Ticker", return_value=ticker),
+            patch.object(sync, "execute_values"),
+        ):
+            self.assertEqual(sync.sync_prices(conn, "AAPL", last_date=None), 2)
+        get_last_date.assert_not_called()
+        ticker.history.assert_called_once_with(period="max")
+
     def test_full_history_when_no_prices_stored(self):
         conn, _ = mock_conn()
         ticker = MagicMock()
@@ -723,6 +775,41 @@ class TestMain(unittest.TestCase):
         fundamentals.assert_not_called()
         self.assertEqual(indicators.call_count, 2)
         conn.close.assert_called_once()
+
+    def test_price_phase_prefetches_last_dates_once(self):
+        conn = MagicMock()
+        last_date = datetime(2024, 1, 3, tzinfo=UTC)
+        with (
+            patch.object(sync, "get_conn", return_value=conn),
+            patch("sys.argv", ["daily_sync.py", "aapl", "msft", "--prices-only"]),
+            patch.object(
+                sync,
+                "get_last_dates",
+                return_value={"AAPL": last_date, "MSFT": None},
+            ) as get_last_dates,
+            patch.object(sync, "sync_prices", return_value=1) as prices,
+            patch.object(sync, "recompute_indicators", return_value=0),
+        ):
+            self.assertEqual(sync.main(), 0)
+        get_last_dates.assert_called_once_with(conn, ["AAPL", "MSFT"])
+        self.assertEqual(
+            [call.kwargs["last_date"] for call in prices.call_args_list],
+            [last_date, None],
+        )
+
+    def test_last_date_prefetch_failure_falls_back_per_ticker(self):
+        conn = MagicMock()
+        with (
+            patch.object(sync, "get_conn", return_value=conn),
+            patch("sys.argv", ["daily_sync.py", "AAPL", "--prices-only"]),
+            patch.object(
+                sync, "get_last_dates", side_effect=RuntimeError("database down")
+            ),
+            patch.object(sync, "sync_prices", return_value=1) as prices,
+            patch.object(sync, "recompute_indicators", return_value=0),
+        ):
+            self.assertEqual(sync.main(), 0)
+        prices.assert_called_once_with(conn, "AAPL")
 
     def test_fundamentals_only_skips_price_and_indicator_phases(self):
         conn = MagicMock()
