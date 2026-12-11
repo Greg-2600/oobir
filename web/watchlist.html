@@ -344,7 +344,7 @@
         await fetchPrices();
         await fetchSparklines();
         renderWatchlist();
-        checkAlerts();
+        checkAlerts(false);
     }
 
     function renderSummary() {
@@ -561,10 +561,16 @@
         }
     }
 
-    async function checkAlerts() {
+    async function checkAlerts(refreshPrices = true) {
         const wl = getWatchlist();
+        // Polling has no work to do without an enabled alert, and browsers keep
+        // timers alive for hidden tabs. Skip both cases so a background tab
+        // never spends a batch request on nothing.
+        const hasEnabledAlerts = wl.some(w => (w.alerts || []).some(a => a.enabled));
+        if (!hasEnabledAlerts || document.hidden) return;
         const fired = [];
-        await fetchPrices();
+        // loadAndRender already fetched prices for this render; reuse them.
+        if (refreshPrices) await fetchPrices();
         for (const w of wl) {
             const pd = prices[w.ticker];
             if (!pd) continue;
