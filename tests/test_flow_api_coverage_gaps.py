@@ -104,3 +104,24 @@ def test_ml_price_history_reraises_market_data_error_without_stale():
         pytest.raises(flow_api.flow.MarketDataError),
     ):
         flow_api.get_ml_price_history_payload("AAPL")
+
+
+def test_main_entrypoint_honors_host_and_port(monkeypatch):
+    """Running the module as a script lets env vars choose the bind address."""
+    import runpy
+    import sys
+    import types
+
+    calls = []
+    fake_uvicorn = types.ModuleType("uvicorn")
+    fake_uvicorn.run = lambda app, host, port: calls.append((app, host, port))
+    monkeypatch.setitem(sys.modules, "uvicorn", fake_uvicorn)
+    monkeypatch.setenv("HOST", "0.0.0.0")
+    monkeypatch.setenv("PORT", "9123")
+
+    runpy.run_path(str(flow_api.__file__), run_name="__main__")
+
+    assert len(calls) == 1
+    app, host, port = calls[0]
+    assert (host, port) == ("0.0.0.0", 9123)
+    assert app.title == "OOBIR Stock Analysis API"

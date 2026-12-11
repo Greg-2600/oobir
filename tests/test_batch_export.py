@@ -193,6 +193,42 @@ class TestBatchFundamentalsLookup(unittest.TestCase):
         self.assertEqual(data, {"AAPL": {"symbol": "AAPL"}, "MSFT": {"symbol": "MSFT"}})
         self.assertEqual(mock_single.call_count, 2)
 
+    @patch("flow_api.db.set_cached_data")
+    @patch("flow_api.get_fundamentals_payload")
+    @patch("flow_api._fundamentals_payload_from_db_row")
+    @patch("flow_api.db_timescale.fetch_latest_fundamentals_bulk")
+    @patch("flow_api.db_timescale.get_conn")
+    @patch("flow_api.db.get_cached_data", return_value=None)
+    def test_bad_bulk_row_is_isolated_per_symbol(
+        self,
+        _mock_get,
+        _mock_conn,
+        mock_bulk,
+        mock_convert,
+        mock_single,
+        mock_set,
+    ):
+        mock_bulk.return_value = {
+            "AAPL": {"ticker": "AAPL"},
+            "BAD": {"ticker": "BAD"},
+        }
+
+        def convert(row, symbol):
+            if symbol == "BAD":
+                raise ValueError("corrupt row")
+            return {"symbol": symbol}
+
+        mock_convert.side_effect = convert
+
+        response = flow_api._batch_fundamentals_response(["AAPL", "BAD"])
+        data = json.loads(response.body)
+
+        self.assertEqual(data["AAPL"], {"symbol": "AAPL"})
+        self.assertIn("error", data["BAD"])
+        self.assertNotIn("corrupt row", json.dumps(data))
+        mock_single.assert_not_called()
+        mock_set.assert_called_once_with("fundamentals", {"symbol": "AAPL"}, "AAPL")
+
 
 class TestBatchPriceHistoryLookup(unittest.TestCase):
     """Cold batch requests should use one database query, not one per ticker."""
@@ -440,6 +476,26 @@ class TestBatchPredictLookup(unittest.TestCase):
             patch("flow_api.db_timescale.get_conn", side_effect=RuntimeError("down")),
         ):
             flow_api._prefetch_ml_price_history(["AAPL"])
+
+    def test_prefetch_skips_empty_histories_and_caches_others(self):
+        rows = self._rows()
+
+        with (
+            patch("flow_api.db_timescale.is_configured", return_value=True),
+            patch("flow_api.db.get_cached_data", return_value=None),
+            patch("flow_api.db_timescale.get_conn", return_value=MagicMock()),
+            patch(
+                "flow_api.db_timescale.fetch_price_history_bulk",
+                return_value={"AAPL": [], "MSFT": rows},
+            ),
+            patch("flow_api.db.set_cached_data") as set_cached,
+        ):
+            flow_api._prefetch_ml_price_history(["AAPL", "MSFT"])
+
+        set_cached.assert_called_once()
+        self.assertEqual(set_cached.call_args.args[0], "ml-price-history")
+        self.assertEqual(set_cached.call_args.args[2], "MSFT")
+        self.assertEqual(set_cached.call_args.args[1], {"data": rows})
 
 
 class TestBatchSymbolValidation(unittest.TestCase):
