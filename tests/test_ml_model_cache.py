@@ -79,6 +79,28 @@ class TestPredictorLoadCache(unittest.TestCase):
 
         self.assertIsNot(first, second)
 
+    def test_cache_evicts_the_least_recently_used_artifact(self):
+        paths = [
+            Path(self.tmp.name) / f"model_{index}.joblib"
+            for index in range(model._LOAD_CACHE_MAX + 2)
+        ]
+        for path in paths:
+            _write_artifact(path)
+
+        for path in paths[: model._LOAD_CACHE_MAX]:
+            model.Predictor.load(str(path))
+        # Refresh the oldest entry so the next insert evicts the one after it.
+        model.Predictor.load(str(paths[0]))
+        for path in paths[model._LOAD_CACHE_MAX :]:
+            model.Predictor.load(str(path))
+
+        self.assertEqual(len(model._LOAD_CACHE), model._LOAD_CACHE_MAX)
+        cached_keys = set(model._LOAD_CACHE)
+        self.assertIn(model._load_cache_key(str(paths[0])), cached_keys)
+        self.assertNotIn(model._load_cache_key(str(paths[1])), cached_keys)
+        self.assertNotIn(model._load_cache_key(str(paths[2])), cached_keys)
+        self.assertIn(model._load_cache_key(str(paths[-1])), cached_keys)
+
     def test_missing_artifact_still_raises(self):
         with self.assertRaises(FileNotFoundError):
             model.Predictor.load(str(Path(self.tmp.name) / "missing.joblib"))
