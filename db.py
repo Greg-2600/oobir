@@ -33,6 +33,14 @@ _lru_cache: OrderedDict[str, tuple[str, str]] = (
 )  # key -> (data_str, cached_at)
 _lru_lock = threading.RLock()
 
+# SQLite keeps its own page cache beside the LRU above. The previous 64 MiB
+# budget could hold roughly four times the LRU payload budget before a single
+# row had been read, and the app runs on a 4 GB host. Keep the cache large
+# enough for the small hot set the LRU already covers, and use an on-disk temp
+# store so a large sort or GROUP BY cannot allocate that memory a second time.
+SQLITE_PAGE_CACHE_KIB = 8 * 1024
+SQLITE_TEMP_STORE_FILE = 1
+
 
 def _lru_payload_bytes() -> int:
     """Return the retained JSON payload size, in bytes, of the LRU cache."""
@@ -72,8 +80,10 @@ def _get_conn():
                 )
                 _conn.execute("PRAGMA journal_mode = WAL")
                 _conn.execute("PRAGMA synchronous = NORMAL")
-                _conn.execute("PRAGMA cache_size = -64000")  # 64MB cache
-                _conn.execute("PRAGMA temp_store = MEMORY")
+                _conn.execute(
+                    f"PRAGMA cache_size = -{SQLITE_PAGE_CACHE_KIB}"
+                )  # 8MiB cache
+                _conn.execute(f"PRAGMA temp_store = {SQLITE_TEMP_STORE_FILE}")
                 _conn.row_factory = sqlite3.Row
                 _conn.execute(
                     "CREATE TABLE IF NOT EXISTS cache ("
