@@ -1,0 +1,10 @@
+# Canonical author identities for git shortlog, blame, and log --use-mailmap.
+# Keep bot and co-author identities separate so their attribution stays clear.
+Gregory Baker <gregbakerstl@gmail.com> Greg Baker <gregbakerstl@gmail.com>
+Gregory Baker <gregbakerstl@gmail.com> greg <gregbakerstl@gmail.com>
+Gregory Baker <gregbakerstl@gmail.com> g <gregbakerstl@gmail.com>
+Gregory Baker <gregbakerstl@gmail.com> Greg <greg@example.com>
+Gregory Baker <gregbakerstl@gmail.com> greg <greg@localhost>
+Gregory Baker <gregbakerstl@gmail.com> greg <greg@new-air.local>
+Gregory Baker <gregbakerstl@gmail.com> greg <greg@ucs>
+Gregory Baker <gregbakerstl@gmail.com> Greg <greg@oobir.com>
