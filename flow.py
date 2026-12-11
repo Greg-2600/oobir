@@ -1872,7 +1872,7 @@ def _calculate_technical_indicators(price_df):
             indicators.append(f"- MACD: {macd_latest:.4f}")
             if macd_latest > signal_latest:
                 indicators.append("  → MACD > Signal (bullish)")
-            else:
+            elif macd_latest < signal_latest:
                 indicators.append("  → MACD < Signal (bearish)")
 
         # Bollinger Bands
@@ -1892,9 +1892,11 @@ def _calculate_technical_indicators(price_df):
                 indicators.append("  → Price above upper band (potential overbought)")
             elif close_latest < bb_lower:
                 indicators.append("  → Price below lower band (potential oversold)")
-            else:
+            elif bb_upper > bb_lower:
                 pct = (close_latest - bb_lower) / (bb_upper - bb_lower) * 100
                 indicators.append(f"  → Price {pct:.1f}% within bands")
+            else:
+                indicators.append("  → Price at middle band")
 
         # Volume analysis
         volume_avg = df["Volume"].rolling(window=20).mean()
@@ -1913,9 +1915,10 @@ def _calculate_technical_indicators(price_df):
         if len(recent_closes) > 0:
             recent_high = recent_closes.max()
             recent_low = recent_closes.min()
-            indicators.append(
-                f"- 5-day High: ${recent_high:.2f}, Low: ${recent_low:.2f}"
-            )
+            if not (pd.isna(recent_high) or pd.isna(recent_low)):
+                indicators.append(
+                    f"- 5-day High: ${recent_high:.2f}, Low: ${recent_low:.2f}"
+                )
 
         return "\n".join(indicators)
 
