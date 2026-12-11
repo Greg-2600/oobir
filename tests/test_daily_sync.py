@@ -1606,6 +1606,176 @@ class TestSp500Preload(unittest.TestCase):
         self.assertIn("excluded 1 of 2", output)
 
 
+class TestDailySyncCoverageGaps(unittest.TestCase):
+    """Focused coverage for conversion, fallback, and batching branches."""
+
+    def test_finite_float_rejects_invalid_and_non_finite_values(self):
+        cases = [
+            (None, None),
+            ("not-a-number", None),
+            (float("nan"), None),
+            (float("inf"), None),
+            (float("-inf"), None),
+            (3, 3.0),
+            ("2.5", 2.5),
+        ]
+        for value, expected in cases:
+            with self.subTest(value=value):
+                self.assertEqual(sync._finite_float(value), expected)
+
+    def test_insert_price_rows_with_no_rows_skips_database(self):
+        conn = MagicMock()
+        self.assertEqual(sync._insert_price_rows(conn, []), 0)
+        conn.cursor.assert_not_called()
+        conn.commit.assert_not_called()
+
+    def test_downloaded_frame_handles_missing_and_ungrouped_frames(self):
+        single = price_history(1)
+        grouped = pd.concat({"AAPL": single, "MSFT": price_history(1)}, axis=1)
+
+        for data in (None, pd.DataFrame()):
+            with self.subTest(data=data):
+                self.assertIsNone(sync._downloaded_frame(data, "AAPL"))
+
+        # A frame without grouped columns is returned unchanged.
+        self.assertIs(sync._downloaded_frame(single, "AAPL"), single)
+        pd.testing.assert_frame_equal(sync._downloaded_frame(grouped, "AAPL"), single)
+        # A symbol absent from a grouped download yields no frame.
+        self.assertIsNone(sync._downloaded_frame(grouped, "TSLA"))
+
+    def test_batch_insert_falls_back_and_records_failed_ticker(self):
+        tickers = ["AAPL", "MSFT"]
+        data = pd.concat({ticker: price_history(1) for ticker in tickers}, axis=1)
+        last_date = datetime(2024, 1, 3, tzinfo=UTC)
+        conn, _ = mock_conn()
+
+        with (
+            patch.object(sync, "datetime", FixedDateTime),
+            patch.object(sync.yf, "download", return_value=data),
+            patch.object(
+                sync,
+                "execute_values",
+                side_effect=[
+                    RuntimeError("batch insert failed"),
+                    None,
+                    RuntimeError("MSFT insert failed"),
+                ],
+            ) as execute_values,
+        ):
+            inserted, errors = sync.sync_prices_batch(
+                conn, tickers, {ticker: last_date for ticker in tickers}
+            )
+
+        self.assertEqual(inserted, {"AAPL": 1, "MSFT": 0})
+        self.assertEqual(errors, {"MSFT": "MSFT insert failed"})
+        self.assertEqual(execute_values.call_count, 3)
+        self.assertEqual(conn.commit.call_count, 1)
+        self.assertEqual(conn.rollback.call_count, 2)
+
+    def test_main_reports_batch_failure_and_rolls_back(self):
+        conn = MagicMock()
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict(
+                os.environ,
+                {
+                    "OOBIR_SYNC_LOCK": os.path.join(tmp, "sync.lock"),
+                    "OOBIR_SYNC_BATCH_PAUSE": "0",
+                    "OOBIR_SP500_PRELOAD": "0",
+                },
+                clear=False,
+            ),
+            patch.object(sync, "get_conn", return_value=conn),
+            patch("sys.argv", ["daily_sync.py", "AAPL", "MSFT", "--prices-only"]),
+            patch.object(
+                sync,
+                "get_last_dates",
+                return_value={"AAPL": None, "MSFT": None},
+            ),
+            patch.object(
+                sync,
+                "sync_prices_batch",
+                side_effect=RuntimeError("batch down"),
+            ),
+            patch.object(sync, "recompute_indicators", return_value=0),
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            self.assertEqual(sync.main(), 1)
+
+        self.assertIn("Price batch ERROR", output.getvalue())
+        conn.rollback.assert_called_once()
+
+    def test_main_batches_preloaded_tickers_and_counts_per_ticker_errors(self):
+        conn = MagicMock()
+        preload = {
+            "source": "file",
+            "members": ["AAPL", "NEW"],
+            "already_stored": 1,
+            "missing": ["NEW"],
+            "selected": ["NEW"],
+        }
+
+        def fake_sync(_conn, ticker, **kwargs):
+            if ticker == "AAPL":
+                raise RuntimeError("AAPL failed")
+            self.assertEqual(kwargs, {"initial_period": "1y"})
+            return 2
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict(
+                os.environ,
+                {
+                    "OOBIR_SYNC_LOCK": os.path.join(tmp, "sync.lock"),
+                    "OOBIR_SYNC_BATCH_SIZE": "1",
+                    "OOBIR_SYNC_BATCH_PAUSE": "0",
+                    "OOBIR_SP500_PRELOAD": "1",
+                },
+                clear=False,
+            ),
+            patch.object(sync, "get_conn", return_value=conn),
+            patch("sys.argv", ["daily_sync.py", "--prices-only"]),
+            patch.object(sync, "get_tracked_tickers", return_value=["AAPL"]),
+            patch.object(sync, "sp500_preload_candidates", return_value=preload),
+            patch.object(
+                sync,
+                "get_last_dates",
+                side_effect=RuntimeError("no bulk lookup"),
+            ),
+            patch.object(sync, "sync_prices", side_effect=fake_sync) as prices,
+            patch.object(sync, "recompute_indicators", return_value=0),
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            self.assertEqual(sync.main(), 1)
+
+        text = output.getvalue()
+        self.assertIn("Processing 2 tickers in batches of 1", text)
+        self.assertIn("Last-date prefetch failed", text)
+        self.assertIn("AAPL: ERROR", text)
+        self.assertEqual(
+            [call.args[1] for call in prices.call_args_list], ["AAPL", "NEW"]
+        )
+        conn.rollback.assert_called_once()
+
+    def test_missing_pandas_disables_indicator_recomputation(self):
+        import importlib
+
+        original = sys.modules.get("pandas")
+        try:
+            sys.modules["pandas"] = None
+            reloaded = importlib.reload(sync)
+            self.assertFalse(reloaded.HAS_PANDAS)
+            self.assertEqual(reloaded.recompute_indicators(MagicMock(), "AAPL"), 0)
+        finally:
+            if original is None:
+                sys.modules.pop("pandas", None)
+            else:
+                sys.modules["pandas"] = original
+            importlib.reload(sync)
+
+        self.assertTrue(sync.HAS_PANDAS)
+
+
 class TestUncoveredSyncBranches(unittest.TestCase):
     """Cover provider and lock branches that the happy path does not hit."""
 
