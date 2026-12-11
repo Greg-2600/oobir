@@ -258,6 +258,12 @@ class TestPureHelpers(unittest.TestCase):
         self.assertEqual(flow_api._to_float("not-a-number", default=7.0), 7.0)
         self.assertEqual(flow_api._to_float(object(), default=3.0), 3.0)
 
+    def test_to_float_rejects_non_finite_values(self):
+        for value in (float("nan"), float("inf"), float("-inf"), "nan", "inf"):
+            with self.subTest(value=value):
+                self.assertEqual(flow_api._to_float(value, default=7.0), 7.0)
+                self.assertEqual(flow_api._to_float(value), 0.0)
+
     def test_feature_vector_uses_current_price_when_previous_missing(self):
         result = flow_api._feature_vector({"currentPrice": 10.0})
         self.assertEqual(result["price"], 10.0)
