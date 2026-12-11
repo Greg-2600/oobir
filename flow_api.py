@@ -867,6 +867,43 @@ def _compute_rsi(closes: list[float], period: int = 14) -> float | None:
     return 100.0 - (100.0 / (1.0 + rs))
 
 
+def _population_stddev(values: list[float]) -> float:
+    """Return the population standard deviation with plain floats.
+
+    The decision engine runs on every stock page. NumPy's ``std`` was the only
+    reason the web path imported the numeric stack, so keep this small helper
+    dependency-free. It matches ``numpy.std`` (``ddof=0``) for finite lists.
+    """
+    count = len(values)
+    if not count:
+        return 0.0
+    mean = sum(values) / count
+    return math.sqrt(sum((value - mean) ** 2 for value in values) / count)
+
+
+def _pearson_correlation(left: list[float], right: list[float]) -> float:
+    """Return Pearson's r for equal-length series, or NaN when undefined."""
+    count = min(len(left), len(right))
+    if count < 2:
+        return math.nan
+    left = left[:count]
+    right = right[:count]
+    left_mean = sum(left) / count
+    right_mean = sum(right) / count
+    left_ss = sum((value - left_mean) ** 2 for value in left)
+    right_ss = sum((value - right_mean) ** 2 for value in right)
+    if left_ss <= 1e-24 or right_ss <= 1e-24:
+        return math.nan
+    denominator = math.sqrt(left_ss * right_ss)
+    if not math.isfinite(denominator):
+        return math.nan
+    covariance = sum(
+        (left_value - left_mean) * (right_value - right_mean)
+        for left_value, right_value in zip(left, right)
+    )
+    return covariance / denominator
+
+
 def _normalize_batch_symbols(symbols: list[str]) -> list[str]:
     """Validate and normalize ticker symbols from a batch request body."""
     if not symbols:
@@ -1203,7 +1240,7 @@ def get_decision_engine_payload(
 
     annual_vol = 0.0
     if len(returns) >= 5:
-        annual_vol = float(np.std(returns) * np.sqrt(252.0))
+        annual_vol = _population_stddev(returns) * math.sqrt(252.0)
 
     rsi = _compute_rsi(closes)
 
@@ -1295,11 +1332,14 @@ def get_decision_engine_payload(
 
                 overlap = min(len(base_returns), len(h_returns), 30)
                 if overlap >= 10:
-                    base_slice = np.array(base_returns[-overlap:])
-                    hold_slice = np.array(h_returns[-overlap:])
-                    if np.std(base_slice) > 1e-12 and np.std(hold_slice) > 1e-12:
-                        corr = float(np.corrcoef(base_slice, hold_slice)[0, 1])
-                        if not np.isnan(corr):
+                    base_slice = base_returns[-overlap:]
+                    hold_slice = h_returns[-overlap:]
+                    if (
+                        _population_stddev(base_slice) > 1e-12
+                        and _population_stddev(hold_slice) > 1e-12
+                    ):
+                        corr = _pearson_correlation(base_slice, hold_slice)
+                        if not math.isnan(corr):
                             max_abs_corr = max(max_abs_corr, abs(corr))
             except Exception:  # nosec
                 continue
