@@ -817,10 +817,29 @@ def get_fundamentals_payload(symbol: str):
     return result
 
 
+def _related_stocks_cache_endpoint(limit: int, excluded: set[str]) -> str:
+    """Return a stable cache endpoint for a related-stocks payload.
+
+    The result depends on the requested limit and the excluded symbols, not
+    their order in the query string, so sort the exclusions before building the
+    key. The row symbol stays the base ticker so cache deletes by symbol keep
+    working.
+    """
+    return f"related-stocks:{limit}:" + ",".join(sorted(excluded))
+
+
 def get_related_stocks_payload(symbol: str, limit: int, exclude: str):
     """Return related stocks payload used by both standalone and snapshot endpoints."""
     excluded = {value.strip().upper() for value in exclude.split(",") if value.strip()}
     excluded.add(symbol)
+
+    # Every miss scans and scores the full fundamentals universe. The stock
+    # page asks for this payload on each visit, so reuse the last result for the
+    # same ticker/limit/exclude set until the market-aware cache expires.
+    cache_endpoint = _related_stocks_cache_endpoint(limit, excluded)
+    cached = db.get_cached_data(cache_endpoint, symbol)
+    if cached is not None:
+        return cached
 
     conn = db_timescale.get_conn()
     try:
@@ -878,7 +897,9 @@ def get_related_stocks_payload(symbol: str, limit: int, exclude: str):
 
         scored.sort(key=lambda row: row["score"])
         result = scored[:limit]
-        return {"symbol": symbol, "related": result}
+        payload = {"symbol": symbol, "related": result}
+        db.set_cached_data(cache_endpoint, payload, symbol)
+        return payload
     finally:
         conn.close()
 
