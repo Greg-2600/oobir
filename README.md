@@ -34,6 +34,7 @@
 - [Operations Guide](docs/OPERATIONS.md)
 - [Azure k3s Deployment](docs/AZURE_K3S.md)
 - [API Versioning and Deprecation Policy](docs/API_VERSIONING.md)
+- [Changelog](CHANGELOG.md)
 - [Key Features](#-key-features)
 - [Machine Learning Predictions](#machine-learning-predictions)
 - [REST API](#rest-api)
@@ -1883,6 +1884,7 @@ For issues, questions, or contributions:
 - **Issues & Bugs**: Please open an issue on GitHub with detailed reproduction steps
 - **Feature Requests**: Describe the feature and expected behavior
 - **Pull Requests**: Welcome! Please ensure tests pass and code follows project style
+- **Changelog**: See [CHANGELOG.md](CHANGELOG.md) for notable changes in each release
 
 ---
 

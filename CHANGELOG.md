@@ -9,64 +9,156 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
-- CI gates for linting, static analysis, and tests (#76).
-- In-process Prometheus metrics at `GET /metrics` (#88).
-- Cache and database status in `GET /health/deps` (#83).
+- CI gates for linting, static analysis, and tests
+  ([#76](https://github.com/Greg-2600/oobir/pull/76)).
+- In-process Prometheus metrics at `GET /metrics`
+  ([#88](https://github.com/Greg-2600/oobir/pull/88)).
+- Cache and database status in `GET /health/deps`
+  ([#83](https://github.com/Greg-2600/oobir/pull/83)).
 - PostgreSQL/TimescaleDB integration tests that skip when server binaries are
-  unavailable (#99).
-- Pluggable market-data and LLM provider interfaces (#111).
-- Persisted ML model registry (#106) and weekday scheduled retraining (#108).
-- Stooq price-history fallback for yfinance outages (#110).
-- Configurable API CORS origins (#81).
-- Heavy-job locks and resource limits for sync and ML work (#127).
-- Unapplied Azure k3s manifests and deployment notes (#128).
+  unavailable ([#99](https://github.com/Greg-2600/oobir/pull/99)), plus
+  performance regression tests for the batch export and screener routes
+  ([#95](https://github.com/Greg-2600/oobir/pull/95)).
+- Pluggable market-data and LLM provider interfaces
+  ([#111](https://github.com/Greg-2600/oobir/pull/111)).
+- Persisted ML model registry
+  ([#106](https://github.com/Greg-2600/oobir/pull/106)) and weekday scheduled
+  retraining ([#108](https://github.com/Greg-2600/oobir/pull/108)).
+- Stooq price-history fallback for yfinance outages
+  ([#110](https://github.com/Greg-2600/oobir/pull/110)).
+- Configurable API CORS origins
+  ([#81](https://github.com/Greg-2600/oobir/pull/81)).
+- Heavy-job locks and resource limits for sync and ML work
+  ([#127](https://github.com/Greg-2600/oobir/pull/127)).
+- Unapplied Azure k3s manifests and deployment notes
+  ([#128](https://github.com/Greg-2600/oobir/pull/128)).
+- S&P 500 preloading in the daily sync, with a checked-in constituent list
+  fallback ([#194](https://github.com/Greg-2600/oobir/pull/194)).
+- Shared web navigation through `web/nav.js`, with a mobile-friendly layout
+  ([#136](https://github.com/Greg-2600/oobir/pull/136)).
 - Documentation for operations, observability, API versioning, the stock
-  snapshot, the decision engine, and related stocks (#77, #91, #93, #121,
-  #124, #131).
-- The December 2026 roadmap (#147).
-- A Zenodo DOI and `CITATION.cff` release metadata (#71).
+  snapshot, the decision engine, related stocks, the ML backtest threshold, the
+  API key requirement, and the CI lint/test gates
+  ([#77](https://github.com/Greg-2600/oobir/pull/77),
+  [#91](https://github.com/Greg-2600/oobir/pull/91),
+  [#93](https://github.com/Greg-2600/oobir/pull/93),
+  [#121](https://github.com/Greg-2600/oobir/pull/121),
+  [#124](https://github.com/Greg-2600/oobir/pull/124),
+  [#131](https://github.com/Greg-2600/oobir/pull/131),
+  [#154](https://github.com/Greg-2600/oobir/pull/154),
+  [#190](https://github.com/Greg-2600/oobir/pull/190),
+  [#205](https://github.com/Greg-2600/oobir/pull/205)).
+- The December 2026 roadmap
+  ([#147](https://github.com/Greg-2600/oobir/pull/147)).
+- A Zenodo DOI, `CITATION.cff` release metadata, and GitHub Linguist rules for
+  the vendored web assets
+  ([#71](https://github.com/Greg-2600/oobir/pull/71),
+  [#74](https://github.com/Greg-2600/oobir/pull/74)).
 
 ### Changed
 
 - AI analysis is opt-in and selects Ollama or an OpenAI-compatible backend
-  through environment variables (#126).
-- Batch ticker lists are validated and capped at 500 symbols (#117).
+  through environment variables
+  ([#126](https://github.com/Greg-2600/oobir/pull/126)).
+- Batch ticker lists are validated and capped at 500 symbols
+  ([#117](https://github.com/Greg-2600/oobir/pull/117)).
 - The web proxy injects `X-API-Key` for `GET` and `HEAD` only and enforces
-  per-client rate limits (#134).
-- Cache, database, and system/health endpoints were extracted from
-  `flow_api.py` into routers (#139, #143, #145).
+  per-client rate limits
+  ([#134](https://github.com/Greg-2600/oobir/pull/134)).
+- Cache, database, system/health, trading/decision, AI, ML, market-data,
+  screener, and batch/export endpoints were extracted from `flow_api.py` into
+  routers ([#139](https://github.com/Greg-2600/oobir/pull/139),
+  [#143](https://github.com/Greg-2600/oobir/pull/143),
+  [#145](https://github.com/Greg-2600/oobir/pull/145),
+  [#162](https://github.com/Greg-2600/oobir/pull/162),
+  [#163](https://github.com/Greg-2600/oobir/pull/163),
+  [#164](https://github.com/Greg-2600/oobir/pull/164),
+  [#170](https://github.com/Greg-2600/oobir/pull/170),
+  [#178](https://github.com/Greg-2600/oobir/pull/178),
+  [#182](https://github.com/Greg-2600/oobir/pull/182)).
 - The Azure manifests raise the Postgres memory limit to 1 GiB and pin the app
-  image digest (#135).
-- Web navigation is shared through `web/nav.js` and the layout is mobile
-  friendly (#136).
-- Web pages were reviewed for contrast, tap targets, and headings (#148).
-- The `ml` package imports its submodules lazily, so the API no longer loads
-  scikit-learn at startup when no ML route is used.
-
-### Removed
-
-- The unused `/ws/prices/{symbol}` WebSocket placeholder. It never pushed
-  prices, no web page connected to it, and neither web proxy forwarded `/ws/`.
+  image digest ([#135](https://github.com/Greg-2600/oobir/pull/135)).
+- Web pages were reviewed for contrast, tap targets, and headings
+  ([#148](https://github.com/Greg-2600/oobir/pull/148)).
+- Production mode fails closed when `OOBIR_API_KEYS` or `PGPASSWORD` is missing
+  ([#125](https://github.com/Greg-2600/oobir/pull/125)).
+- The money-flow screener validates its period and direction
+  ([#119](https://github.com/Greg-2600/oobir/pull/119)).
+- Compose nginx points at the app service the compose file defines
+  ([#161](https://github.com/Greg-2600/oobir/pull/161)).
+- The web UI loads batch fundamentals through the read-only
+  `GET /api/batch/fundamentals?symbols=` route and parses the symbol-keyed
+  response ([#156](https://github.com/Greg-2600/oobir/pull/156),
+  [#158](https://github.com/Greg-2600/oobir/pull/158)).
+- The web UI resolves its API base from one shared configuration instead of a
+  hardcoded port ([#201](https://github.com/Greg-2600/oobir/pull/201)).
+- The image, CI, and README use the same Python 3.13 version
+  ([#90](https://github.com/Greg-2600/oobir/pull/90)).
+- README public counts were refreshed
+  ([#159](https://github.com/Greg-2600/oobir/pull/159)).
+- The unused `/ws/prices/{symbol}` WebSocket placeholder was removed. It never
+  pushed prices, no web page connected to it, and neither web proxy forwarded
+  `/ws/` ([#160](https://github.com/Greg-2600/oobir/pull/160)).
 
 ### Fixed
 
-- yfinance throttling and transport failures return HTTP 503 (#85), stale cache
-  entries are served when the provider is unavailable (#97).
-- Unexpected 500 responses no longer leak internal details (#115), and symbol or
-  dependency failures return JSON 4xx/503 responses (#149).
+- yfinance throttling and transport failures return HTTP 503
+  ([#85](https://github.com/Greg-2600/oobir/pull/85)), and stale cache entries
+  are served when the provider is unavailable
+  ([#97](https://github.com/Greg-2600/oobir/pull/97)).
+- Unexpected 500 responses no longer leak internal details
+  ([#115](https://github.com/Greg-2600/oobir/pull/115)), and symbol or
+  dependency failures return JSON 4xx/503 responses
+  ([#149](https://github.com/Greg-2600/oobir/pull/149)).
 - FastAPI's native telemetry is skipped when OpenTelemetry's `get_logger` would
-  raise a `TypeError` (#146).
-- A hardcoded API key was removed from two web pages (#133).
-- Portfolio, watchlist, and dividend pages load batch fundamentals through the
-  read-only `GET /api/batch/fundamentals?symbols=` route, and the stocks pages
-  no longer call unregistered screener or featured-ticker routes.
-- `ml.dataset` no longer reorders rows when sorting the index (#120).
+  raise a `TypeError`
+  ([#146](https://github.com/Greg-2600/oobir/pull/146)).
+- A hardcoded API key was removed from two web pages
+  ([#133](https://github.com/Greg-2600/oobir/pull/133)).
+- Sync scripts reject tickers that could escape the data directory
+  ([#186](https://github.com/Greg-2600/oobir/pull/186)).
+- `ml.dataset` no longer reorders rows when sorting the index
+  ([#120](https://github.com/Greg-2600/oobir/pull/120)).
+- The daily sync includes today by passing `end = today + 1` to yfinance
+  ([#198](https://github.com/Greg-2600/oobir/pull/198)).
+- The briefing and news views restore titles, sentiment, movers, ML signals, and
+  earnings, and ignore incomplete price rows
+  ([#195](https://github.com/Greg-2600/oobir/pull/195),
+  [#196](https://github.com/Greg-2600/oobir/pull/196)).
+- Web pages load all mini charts with one batch price-history request and retry
+  after a 429 response ([#203](https://github.com/Greg-2600/oobir/pull/203)).
+- Stocks pages no longer call unregistered featured-ticker or screener routes
+  ([#156](https://github.com/Greg-2600/oobir/pull/156)).
 
-### Security
+### Performance
 
-- Production mode fails closed when `OOBIR_API_KEYS` or `PGPASSWORD` is missing
-  (#125).
-- The money-flow screener validates its period and direction (#119).
+- Optional heavy dependencies are lazy-loaded, so idle API workers do not
+  import yfinance, pandas, numpy, scikit-learn, HTTP clients, or PostgreSQL
+  clients until a route needs them
+  ([#152](https://github.com/Greg-2600/oobir/pull/152),
+  [#177](https://github.com/Greg-2600/oobir/pull/177),
+  [#179](https://github.com/Greg-2600/oobir/pull/179),
+  [#206](https://github.com/Greg-2600/oobir/pull/206)).
+- Batch fundamentals and price histories use one database query, related-stock
+  fundamentals project only the needed fields, and portfolio market data and
+  prediction histories are prefetched
+  ([#183](https://github.com/Greg-2600/oobir/pull/183),
+  [#185](https://github.com/Greg-2600/oobir/pull/185),
+  [#189](https://github.com/Greg-2600/oobir/pull/189),
+  [#191](https://github.com/Greg-2600/oobir/pull/191),
+  [#209](https://github.com/Greg-2600/oobir/pull/209)).
+- Money-flow rows and quotes are reused across limits, directions, and
+  screeners instead of fetched per symbol
+  ([#187](https://github.com/Greg-2600/oobir/pull/187),
+  [#204](https://github.com/Greg-2600/oobir/pull/204)).
+- The database screener keeps pandas and numpy out of its request path
+  ([#200](https://github.com/Greg-2600/oobir/pull/200)), and the sync upserts
+  only new technical-indicator rows
+  ([#207](https://github.com/Greg-2600/oobir/pull/207)).
+- The loaded ML predictor is cached across requests
+  ([#208](https://github.com/Greg-2600/oobir/pull/208)), and the in-memory LRU
+  cache is bounded by payload bytes
+  ([#181](https://github.com/Greg-2600/oobir/pull/181)).
 
 ## [1.0.0] - 2026-11-04
 

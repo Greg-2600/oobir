@@ -30,7 +30,7 @@ Compose publishes the UI on host port 2009 and the API on host port 2010. `web/n
 
 Portfolio, watchlist, and dividend holdings are stored in `localStorage`. The websocket handler accepts a connection and answers `ping` with `pong`. Its docstring says it does not push prices. No file under `web/` references it, and neither nginx config proxies `/ws/`.
 
-`docs/AZURE_K3S.md` says the manifests have not been applied. Postgres there requests 512Mi and limits memory to 1Gi. The app, daily-sync, and web manifests pin `ghcr.io/greg-2600/oobir` to digest `sha256:1d9a2560171f86270fafc8503880c00f9bc8494bc4600983810bcd26ce707ce4`. Compose does not set a Postgres memory limit. `.github/workflows/publish-image.yml` builds `linux/amd64` and pushes `ghcr.io/greg-2600/oobir` on `v*` tags and on `workflow_dispatch`. The workflow file has no `environment` key. The README says publishing waits for operator approval. Tag `v1.0.0` exists. The repository has no `CHANGELOG` file.
+`docs/AZURE_K3S.md` says the manifests have not been applied. Postgres there requests 512Mi and limits memory to 1Gi. The app, daily-sync, and web manifests pin `ghcr.io/greg-2600/oobir` to digest `sha256:1d9a2560171f86270fafc8503880c00f9bc8494bc4600983810bcd26ce707ce4`. Compose does not set a Postgres memory limit. `.github/workflows/publish-image.yml` builds `linux/amd64` and pushes `ghcr.io/greg-2600/oobir` on `v*` tags and on `workflow_dispatch`. The workflow file has no `environment` key. The README says publishing waits for operator approval. Tag `v1.0.0` exists. `CHANGELOG.md` follows Keep a Changelog and records the changes since that tag.
 
 Five pull requests are open:
 
@@ -68,7 +68,7 @@ Coverage-focused test pull requests continued through #144 on 4 December. The me
 
 1. **(M)** Correct the README's public counts. The badge and the testing section say 420 tests and 76% coverage, and one line still says `flow_api.py` is at 67%. The footer says October 2026. The same file states 44, 30, and 40+ endpoints. The doc tests in `tests/test_stock_snapshot_docs.py`, `tests/test_related_stocks_docs.py`, `tests/test_decision_engine_docs.py`, `tests/test_api_versioning_docs.py`, and `tests/test_operations_observability_docs.py` lock specific README sentences, so a refresh has to keep those contracts.
 2. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. This run measured 97.25% with the same flags, so a drop of more than 16 points still passes. Pick the new floor from a run on the CI Python, which is 3.13. This measurement used 3.12.3.
-3. **(S)** Add a changelog. Tag `v1.0.0` is present, `publish-image.yml` runs when a `v*` tag is pushed, and the tree has no `CHANGELOG` file.
+3. **(S)** Add a changelog, done. `CHANGELOG.md` uses Keep a Changelog format with an Unreleased section and a `v1.0.0` entry, and the README links to it.
 
 ## Later
 
