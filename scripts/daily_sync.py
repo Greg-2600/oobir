@@ -49,6 +49,7 @@ with status 75 without starting a fetch.
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import sys
 import time
@@ -248,6 +249,81 @@ def get_last_dates(conn, tickers: list[str]) -> dict[str, datetime]:
     return {str(row[0]).upper(): row[1] for row in rows if row and row[0]}
 
 
+def _incremental_window(last_date: datetime) -> tuple[datetime, datetime] | None:
+    """Return the inclusive start and exclusive end day for an incremental sync.
+
+    ``end`` is tomorrow (US Eastern) because yfinance treats it as exclusive, so
+    the requested range includes today. ``None`` means the ticker is already up
+    to date and no provider request is needed.
+    """
+    last_day = _stored_date(last_date)
+    start_day = last_day + timedelta(days=1)
+    end_day = _market_date(market_now()) + timedelta(days=1)
+    if start_day >= end_day:
+        return None
+    return start_day, end_day
+
+
+_PRICE_FIELDS = ("Open", "High", "Low", "Close")
+
+
+def _finite_float(value) -> float | None:
+    """Return ``value`` as a finite float, or ``None`` when it is not one."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _price_rows(ticker: str, history) -> list[tuple]:
+    """Convert a yfinance history frame into price_history insert rows.
+
+    A multi-ticker ``yfinance.download`` reindexes every symbol to the union of
+    dates. With actions enabled, Dividends and Stock Splits may be 0.0 on dates
+    that only belong to another symbol, so ``dropna(how="all")`` cannot remove
+    those rows. Skip any row without a finite open, high, low and close instead;
+    otherwise the insert would write NaN prices.
+    """
+    rows = []
+    for idx, row in history.iterrows():
+        prices = [_finite_float(row.get(field)) for field in _PRICE_FIELDS]
+        if any(price is None for price in prices):
+            continue
+        volume = _finite_float(row.get("Volume"))
+        dividends = _finite_float(row.get("Dividends"))
+        stock_splits = _finite_float(row.get("Stock Splits"))
+        # idx is a Timestamp with tz info
+        date = idx.to_pydatetime()
+        rows.append(
+            (
+                ticker,
+                date,
+                *prices,
+                int(volume) if volume is not None else 0,
+                dividends if dividends is not None else 0.0,
+                stock_splits if stock_splits is not None else 0.0,
+            )
+        )
+    return rows
+
+
+def _insert_price_rows(conn, rows: list[tuple]) -> int:
+    """Insert price rows in one round trip and commit; return the row count."""
+    if not rows:
+        return 0
+    insert_sql = """
+        INSERT INTO price_history
+            (ticker, date, open, high, low, close, volume, dividends, stock_splits)
+        VALUES %s
+        ON CONFLICT (ticker, date) DO NOTHING
+    """
+    with conn.cursor() as cur:
+        execute_values(cur, insert_sql, rows, page_size=1000)
+    conn.commit()
+    return len(rows)
+
+
 def sync_prices(
     conn,
     ticker: str,
@@ -277,13 +353,13 @@ def sync_prices(
         # Fetch from the day after the last stored date through today. yfinance
         # treats ``end`` as exclusive, so request tomorrow to include today.
         last_day = _stored_date(last_date)
-        start_day = last_day + timedelta(days=1)
-        end_day = _market_date(market_now()) + timedelta(days=1)
-        if start_day >= end_day:
+        window = _incremental_window(last_date)
+        if window is None:
             print(
                 f"  {ticker}: already up to date (last: {last_day.strftime('%Y-%m-%d')})"
             )
             return 0
+        start_day, end_day = window
         start = start_day.strftime("%Y-%m-%d")
         end = end_day.strftime("%Y-%m-%d")
         print(f"  {ticker}: fetching {start} to {end}...")
@@ -294,39 +370,181 @@ def sync_prices(
         print(f"  {ticker}: no new data returned")
         return 0
 
-    rows = []
-    for idx, row in history.iterrows():
-        # idx is a Timestamp with tz info
-        date = idx.to_pydatetime()
-        rows.append(
-            (
-                ticker,
-                date,
-                float(row.get("Open", 0) or 0),
-                float(row.get("High", 0) or 0),
-                float(row.get("Low", 0) or 0),
-                float(row.get("Close", 0) or 0),
-                int(row.get("Volume", 0) or 0),
-                float(row.get("Dividends", 0) or 0),
-                float(row.get("Stock Splits", 0) or 0),
-            )
-        )
-
+    rows = _price_rows(ticker, history)
     if not rows:
         return 0
 
-    insert_sql = """
-        INSERT INTO price_history
-            (ticker, date, open, high, low, close, volume, dividends, stock_splits)
-        VALUES %s
-        ON CONFLICT (ticker, date) DO NOTHING
-    """
-    with conn.cursor() as cur:
-        execute_values(cur, insert_sql, rows, page_size=1000)
-    conn.commit()
-
+    _insert_price_rows(conn, rows)
     print(f"  {ticker}: inserted {len(rows)} new price rows")
     return len(rows)
+
+
+def _download_prices(
+    tickers: list[str],
+    *,
+    start: str | None = None,
+    end: str | None = None,
+    period: str | None = None,
+):
+    """Fetch many tickers with one yfinance.download call.
+
+    A shared download reuses one HTTP session and lets yfinance group the
+    per-symbol history requests, instead of constructing a new Ticker and
+    session for every symbol. ``actions`` and ``auto_adjust`` match the defaults
+    of ``Ticker.history`` (``auto_adjust=True``) so the stored price basis does
+    not change; ``ignore_tz=False`` keeps the exchange-local index so stored
+    timestamps match the existing per-ticker path.
+    """
+    kwargs = {
+        "actions": True,
+        "auto_adjust": True,
+        "progress": False,
+        "group_by": "ticker",
+        "ignore_tz": False,
+        "threads": False,
+    }
+    if period is not None:
+        kwargs["period"] = period
+    else:
+        kwargs["start"] = start
+        kwargs["end"] = end
+    return yf.download(tickers, **kwargs)
+
+
+def _downloaded_frame(data, ticker: str):
+    """Return one ticker's frame from a yfinance.download result."""
+    if data is None or data.empty:
+        return None
+    if getattr(data.columns, "nlevels", 1) > 1:
+        if ticker not in data.columns.get_level_values(0):
+            return None
+        return data[ticker]
+    return data
+
+
+def sync_prices_batch(
+    conn,
+    tickers: list[str],
+    last_dates: dict[str, datetime],
+    *,
+    preload_tickers=(),
+    initial_period: str = "max",
+) -> tuple[dict[str, int], dict[str, str]]:
+    """Sync prices for a batch with one download and one insert where possible.
+
+    Tickers with the same incremental window share a single ``yf.download``
+    call, and all fetched rows are written with one ``execute_values`` and one
+    commit. Tickers that are already current for today are skipped before any
+    provider call. If a grouped download or insert fails, the batch falls back
+    to the per-ticker path so one bad symbol cannot lose the rest of the batch.
+
+    Returns ``(inserted_rows_by_ticker, errors_by_ticker)``.
+    """
+    preload_set = set(preload_tickers)
+    windows: dict[tuple[datetime, datetime], list[str]] = {}
+    periods: dict[str, list[str]] = {}
+    inserted: dict[str, int] = {}
+    errors: dict[str, str] = {}
+
+    for ticker in tickers:
+        last_date = last_dates.get(ticker)
+        if last_date is None:
+            period = initial_period if ticker in preload_set else "max"
+            periods.setdefault(period, []).append(ticker)
+            continue
+        window = _incremental_window(last_date)
+        if window is None:
+            last_day = _stored_date(last_date)
+            print(
+                f"  {ticker}: already up to date (last: {last_day.strftime('%Y-%m-%d')})"
+            )
+            inserted[ticker] = 0
+            continue
+        windows.setdefault(window, []).append(ticker)
+
+    rows_by_ticker: dict[str, list[tuple]] = {}
+
+    def collect(group: list[str], data) -> None:
+        for ticker in group:
+            history = _downloaded_frame(data, ticker)
+            if history is None or history.empty:
+                print(f"  {ticker}: no new data returned")
+                inserted[ticker] = 0
+                continue
+            # yfinance reindexes every symbol to the group's union of dates;
+            # rows that only belong to another symbol are all NaN. Actions can
+            # leave Dividends/Stock Splits at 0.0 on those rows, so _price_rows
+            # also skips any row whose OHLC values are not finite.
+            history = history.dropna(how="all")
+            rows = _price_rows(ticker, history)
+            if rows:
+                rows_by_ticker[ticker] = rows
+                inserted[ticker] = len(rows)
+            else:
+                print(f"  {ticker}: no new data returned")
+                inserted[ticker] = 0
+
+    def run_per_ticker(group: list[str], period: str | None) -> None:
+        for ticker in group:
+            try:
+                if period is not None:
+                    rows = sync_prices(
+                        conn, ticker, initial_period=period, last_date=None
+                    )
+                else:
+                    rows = sync_prices(conn, ticker, last_date=last_dates.get(ticker))
+                inserted[ticker] = rows
+            except Exception as exc:  # pylint: disable=broad-except
+                errors[ticker] = str(exc)
+                inserted[ticker] = 0
+                print(f"  {ticker}: ERROR — {exc}")
+                conn.rollback()
+
+    for (start_day, end_day), group in windows.items():
+        start = start_day.strftime("%Y-%m-%d")
+        end = end_day.strftime("%Y-%m-%d")
+        for ticker in group:
+            print(f"  {ticker}: fetching {start} to {end}...")
+        try:
+            data = _download_prices(group, start=start, end=end)
+        except Exception as exc:  # pylint: disable=broad-except
+            print(f"  Batch download failed, falling back per ticker: {exc}")
+            run_per_ticker(group, None)
+            continue
+        collect(group, data)
+
+    for period, group in periods.items():
+        for ticker in group:
+            print(f"  {ticker}: no history found, fetching {period} history...")
+        try:
+            data = _download_prices(group, period=period)
+        except Exception as exc:  # pylint: disable=broad-except
+            print(f"  Batch download failed, falling back per ticker: {exc}")
+            run_per_ticker(group, period)
+            continue
+        collect(group, data)
+
+    pending_rows = [row for rows in rows_by_ticker.values() for row in rows]
+    if not pending_rows:
+        return inserted, errors
+
+    try:
+        _insert_price_rows(conn, pending_rows)
+    except Exception as exc:  # pylint: disable=broad-except
+        print(f"  Batch insert failed, falling back per ticker: {exc}")
+        conn.rollback()
+        for ticker, rows in rows_by_ticker.items():
+            try:
+                _insert_price_rows(conn, rows)
+            except Exception as ticker_exc:  # pylint: disable=broad-except
+                errors[ticker] = str(ticker_exc)
+                inserted[ticker] = 0
+                print(f"  {ticker}: ERROR — {ticker_exc}")
+                conn.rollback()
+    for ticker, rows in rows_by_ticker.items():
+        if ticker not in errors:
+            print(f"  {ticker}: inserted {len(rows)} new price rows")
+    return inserted, errors
 
 
 # ── Fundamentals refresh ───────────────────────────────────────────────────
@@ -653,14 +871,33 @@ def _run_sync(args) -> int:
             except Exception as exc:  # pylint: disable=broad-except
                 print(f"Last-date prefetch failed, falling back per ticker: {exc}")
             for batch in _batches(tickers, batch_size, pause):
+                if last_dates is not None:
+                    try:
+                        inserted, errors = sync_prices_batch(
+                            conn,
+                            batch,
+                            last_dates,
+                            preload_tickers=preload_set,
+                            initial_period=new_member_period,
+                        )
+                    except Exception as exc:  # pylint: disable=broad-except
+                        price_stats["errors"] += len(batch)
+                        print(f"  Price batch ERROR — {exc}")
+                        conn.rollback()
+                        continue
+                    for rows in inserted.values():
+                        if rows > 0:
+                            price_stats["synced"] += 1
+                            price_stats["new_rows"] += rows
+                    price_stats["errors"] += len(errors)
+                    continue
+
                 for ticker in batch:
                     try:
                         if ticker in preload_set:
                             kwargs = {"initial_period": new_member_period}
                         else:
                             kwargs = {}
-                        if last_dates is not None:
-                            kwargs["last_date"] = last_dates.get(ticker)
                         rows = sync_prices(conn, ticker, **kwargs)
                         if rows > 0:
                             price_stats["synced"] += 1
