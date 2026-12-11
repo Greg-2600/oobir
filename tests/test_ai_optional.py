@@ -198,6 +198,38 @@ def test_ai_on_backend_failure_returns_503(client, monkeypatch):
     assert "unavailable" in response.json()["detail"].lower()
 
 
+def test_news_sentiment_timeout_does_not_wait_for_stuck_worker(client, monkeypatch):
+    """A stuck LLM call must not hold the request open after the 504.
+
+    The route runs the blocking backend call in a worker thread so it can time
+    out. Leaving the ThreadPoolExecutor context manager calls ``shutdown()``
+    with ``wait=True``, which used to wait for that stuck worker before the 504
+    could reach the client, making the timeout ineffective.
+    """
+    import threading
+    import time
+
+    import routers.ai as ai_router
+
+    release = threading.Event()
+
+    def stuck(*_args, **_kwargs):
+        release.wait(3)
+        return "too late"
+
+    monkeypatch.setattr(ai_router, "AI_NEWS_SENTIMENT_TIMEOUT_SECONDS", 0.05)
+    started = time.monotonic()
+    with patch("flow_api.with_ai_cache", side_effect=stuck):
+        try:
+            response = client.get("/api/ai/news-sentiment/AAPL")
+        finally:
+            release.set()
+    elapsed = time.monotonic() - started
+
+    assert response.status_code == 504
+    assert elapsed < 1.0
+
+
 def test_openai_compatible_backend_reads_env_and_returns_content(monkeypatch):
     monkeypatch.setenv("OOBIR_LLM_BASE_URL", "https://llm.example.test/v1")
     monkeypatch.setenv("OOBIR_LLM_MODEL", "hosted-model")

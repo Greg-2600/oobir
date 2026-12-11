@@ -787,10 +787,13 @@ class TestAiEndpointErrorBranches(unittest.TestCase):
         future = MagicMock()
         future.result.side_effect = concurrent.futures.TimeoutError()
         executor.submit.return_value = future
-        with patch("concurrent.futures.ThreadPoolExecutor") as mock_pool:
-            mock_pool.return_value.__enter__.return_value = executor
+        with patch(
+            "concurrent.futures.ThreadPoolExecutor", return_value=executor
+        ) as mock_pool:
             response = self.client.get("/api/ai/news-sentiment/AAPL")
         self.assertEqual(response.status_code, 504)
+        mock_pool.assert_called_once_with(max_workers=1)
+        executor.shutdown.assert_called_once_with(wait=False)
 
 
 class TestFundamentalScreenerBranches(unittest.TestCase):
