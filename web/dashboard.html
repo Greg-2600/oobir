@@ -884,7 +884,12 @@
     // Stagger init so loading dots are actually visible
     initTooltip();
     refreshAll();
-    setInterval(refreshAll, 60 * 60 * 1000);
+    setInterval(() => {
+        // Browsers keep timers alive for hidden tabs, so skip the hourly
+        // refetch until the dashboard is visible again.
+        if (document.hidden) return;
+        refreshAll();
+    }, 60 * 60 * 1000);
 
     // ── Theme toggle ────────────────────────────────────────────
     (function() {

@@ -314,9 +314,12 @@ class TestDashboardRefreshBehaviour(unittest.TestCase):
     """Ensure the page refreshes itself hourly and renders in the right order."""
 
     def test_dashboard_auto_refreshes_hourly(self):
-        """The briefing should refresh on a 60-minute interval."""
+        """The briefing refreshes hourly, but not while the tab is hidden."""
         html = DASHBOARD.read_text(encoding="utf-8")
-        self.assertIn("setInterval(refreshAll, 60 * 60 * 1000)", html)
+        self.assertIn("setInterval(() => {", html)
+        self.assertIn("if (document.hidden) return;", html)
+        self.assertIn("refreshAll();", html.split("if (document.hidden) return;", 1)[1])
+        self.assertIn("}, 60 * 60 * 1000);", html)
 
     def test_dashboard_renders_instant_sections_before_awaiting(self):
         """Futures and earnings need no API and must not wait on the network."""
