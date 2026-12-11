@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- JSON export and import for portfolio, watchlist, and dividend holdings
+  ([#247](https://github.com/Greg-2600/oobir/pull/247)).
+  Each page downloads a versioned backup and can merge it into the saved
+  list or replace that list after confirmation. The lists still live in
+  `localStorage`; server-side storage remains later work.
 - CI gates for linting, static analysis, and tests
   ([#76](https://github.com/Greg-2600/oobir/pull/76)).
 - In-process Prometheus metrics at `GET /metrics`

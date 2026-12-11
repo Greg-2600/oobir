@@ -12,7 +12,7 @@
         .portfolio-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 12px; }
         .portfolio-header h1 { font-size: 1.8rem; font-weight: 800; color: #1f2937; }
         .portfolio-header p { color: #64748b; font-size: 0.85rem; margin-top: 2px; }
-        .portfolio-actions { display: flex; gap: 10px; align-items: center; }
+        .portfolio-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
         .btn-primary {
             background: #1a73e8; color: white; border: none; border-radius: 999px;
             padding: 9px 20px; font-size: 0.85rem; font-weight: 700; cursor: pointer; transition: all 0.2s;
@@ -112,9 +112,13 @@
                 <h1 class="page-title">💼 Portfolio</h1>
                 <p>Track your holdings, performance, and allocation</p>
             </div>
-            <div class="portfolio-actions">
-                <button class="btn-secondary" onclick="exportCSV()">📥 Export</button>
+            <div class="portfolio-actions" data-holdings-transfer="portfolio">
+                <button type="button" class="btn-secondary" data-holdings-export>Export</button>
+                <button type="button" class="btn-secondary" data-holdings-import>Import</button>
+                <input type="file" data-holdings-file accept="application/json,.json" hidden aria-label="Choose a portfolio backup file">
+                <button class="btn-secondary" onclick="exportCSV()">📥 Export CSV</button>
                 <button class="btn-primary" onclick="openAddPosition()">+ Add Position</button>
+                <p class="holdings-transfer-status" data-holdings-status role="status" aria-live="polite"></p>
             </div>
         </div>
 
@@ -498,8 +502,13 @@
         if (e.key === 'Enter' && !document.getElementById('add-position-modal').classList.contains('hidden')) confirmAddPosition();
     });
 
+    document.addEventListener('oobir-holdings-changed', function () {
+        loadAll();
+    });
+
     loadAll();
     </script>
+    <script src="holdings-transfer.js"></script>
     <script src="nav.js"></script>
 </body>
 </html>
