@@ -75,6 +75,10 @@ DEFAULT_SP500_PRELOAD_PERIOD = "1y"
 
 MARKET_TIMEZONE = ZoneInfo("America/New_York")
 
+# Distinguishes an omitted pre-fetched last date from an explicit ``None``
+# (no stored history) so sync_prices can fall back to a per-ticker query.
+_LAST_DATE_UNSET = object()
+
 
 def market_now() -> datetime:
     """Return the current time in the US Eastern market timezone."""
@@ -221,15 +225,48 @@ def get_last_date(conn, ticker: str) -> datetime | None:
         return row[0] if row else None
 
 
-def sync_prices(conn, ticker: str, initial_period: str = "max") -> int:
+def get_last_dates(conn, tickers: list[str]) -> dict[str, datetime]:
+    """Return the most recent price_history date for many tickers in one query.
+
+    ``sync_prices`` needs each ticker's last stored date to compute an
+    incremental start. Looking that up per ticker made a full sync issue one
+    ``SELECT MAX(date)`` per symbol (hundreds on a mature database); group the
+    same lookup into one round trip instead.
+    """
+    normalized = sorted({ticker for ticker in tickers if ticker})
+    if not normalized:
+        return {}
+
+    placeholders = ", ".join(["%s"] * len(normalized))
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT ticker, MAX(date) FROM price_history "  # nosec
+            f"WHERE ticker IN ({placeholders}) GROUP BY ticker",
+            tuple(normalized),
+        )
+        rows = cur.fetchall()
+    return {str(row[0]).upper(): row[1] for row in rows if row and row[0]}
+
+
+def sync_prices(
+    conn,
+    ticker: str,
+    initial_period: str = "max",
+    last_date: datetime | None = _LAST_DATE_UNSET,
+) -> int:
     """Fetch missing price data from yfinance and insert into the DB.
 
     If no data exists yet, fetches ``initial_period`` history (period='max' by
     default). Otherwise, fetches from the day after the last stored date through
     the current US Eastern market day (inclusive). Returns the number of new
     rows inserted.
+
+    ``last_date`` lets the caller supply a value already fetched in bulk. Pass
+    ``None`` when the ticker has no stored history; omit it to look the date up
+    for a single ticker.
     """
-    last_date = get_last_date(conn, ticker)
+    if last_date is _LAST_DATE_UNSET:
+        last_date = get_last_date(conn, ticker)
 
     if last_date is None:
         # No history at all — fetch the requested initial period
@@ -608,15 +645,23 @@ def _run_sync(args) -> int:
         if not args.fundamentals_only:
             print("=== Phase 1: Price History Sync ===")
             new_member_period = sp500_preload_period()
+            # One grouped lookup replaces a SELECT MAX(date) per ticker. If it
+            # fails, sync_prices keeps its per-ticker fallback.
+            last_dates = None
+            try:
+                last_dates = get_last_dates(conn, tickers)
+            except Exception as exc:  # pylint: disable=broad-except
+                print(f"Last-date prefetch failed, falling back per ticker: {exc}")
             for batch in _batches(tickers, batch_size, pause):
                 for ticker in batch:
                     try:
                         if ticker in preload_set:
-                            rows = sync_prices(
-                                conn, ticker, initial_period=new_member_period
-                            )
+                            kwargs = {"initial_period": new_member_period}
                         else:
-                            rows = sync_prices(conn, ticker)
+                            kwargs = {}
+                        if last_dates is not None:
+                            kwargs["last_date"] = last_dates.get(ticker)
+                        rows = sync_prices(conn, ticker, **kwargs)
                         if rows > 0:
                             price_stats["synced"] += 1
                             price_stats["new_rows"] += rows
