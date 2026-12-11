@@ -1,0 +1,185 @@
+name: Deploy
+
+# Manual deploy defaults to aws. Azure is selectable and is not the default.
+# A successful Publish image run, or a published release, deploys only when the
+# repository variable DEPLOY_TARGET is exactly aws or azure. When that variable
+# is unset, both jobs are skipped and nothing is deployed.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Deploy target
+        type: choice
+        options:
+          - aws
+          - azure
+        default: aws
+      image:
+        description: Image tag or digest (ghcr.io/greg-2600/oobir)
+        type: string
+        required: false
+        default: ""
+      dry_run:
+        description: Authenticate and print the plan without changing the host
+        type: boolean
+        default: false
+  workflow_run:
+    workflows: ["Publish image"]
+    types: [completed]
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy-aws:
+    name: Deploy to AWS
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.target == 'aws')
+      || (github.event_name == 'workflow_run'
+      && github.event.workflow_run.conclusion == 'success'
+      && vars.DEPLOY_TARGET == 'aws')
+      || (github.event_name == 'release' && vars.DEPLOY_TARGET == 'aws')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: aws-production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      LIGHTSAIL_INSTANCE_NAME: ${{ vars.LIGHTSAIL_INSTANCE_NAME }}
+      AWS_DEPLOY_HOST: ${{ vars.AWS_DEPLOY_HOST }}
+      AWS_SSH_USER: ${{ vars.AWS_SSH_USER }}
+      OOBIR_DOMAIN: ${{ vars.OOBIR_DOMAIN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Record dry run
+        id: mode
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DRY_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ] && [ "${DRY_INPUT}" = "true" ]; then
+            echo "dry_run=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "dry_run=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Resolve image digest
+        id: image
+        env:
+          INPUT_IMAGE: ${{ github.event_name == 'workflow_dispatch' && inputs.image || '' }}
+          HEAD_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
+          RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || '' }}
+        run: bash deploy/scripts/resolve-image.sh
+
+      - name: Check repository variables
+        run: >-
+          bash deploy/scripts/require-vars.sh
+          AWS_DEPLOY_ROLE_ARN AWS_REGION LIGHTSAIL_INSTANCE_NAME
+          AWS_DEPLOY_HOST AWS_SSH_USER OOBIR_DOMAIN
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e  # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: oobir-deploy
+
+      - name: Read the Lightsail instance
+        env:
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
+          DRY_RUN: ${{ steps.mode.outputs.dry_run }}
+        run: bash deploy/aws/scripts/preflight.sh
+
+      - name: Open port 22 to the runner
+        id: firewall
+        if: steps.mode.outputs.dry_run != 'true'
+        run: bash deploy/aws/scripts/lightsail-ssh-port.sh open
+
+      - name: Deploy over one SSH session
+        if: steps.mode.outputs.dry_run != 'true'
+        env:
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
+        run: bash deploy/aws/scripts/ssh-deploy.sh
+
+      - name: Close port 22
+        if: >-
+          (always() || cancelled())
+          && steps.firewall.outputs.opened == 'true'
+        run: bash deploy/aws/scripts/lightsail-ssh-port.sh close
+
+  deploy-azure:
+    name: Deploy to Azure
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.target == 'azure')
+      || (github.event_name == 'workflow_run'
+      && github.event.workflow_run.conclusion == 'success'
+      && vars.DEPLOY_TARGET == 'azure')
+      || (github.event_name == 'release' && vars.DEPLOY_TARGET == 'azure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: azure-production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      AZURE_VM_NAME: ${{ vars.AZURE_VM_NAME }}
+      OOBIR_DOMAIN: ${{ vars.OOBIR_DOMAIN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Record dry run
+        id: mode
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DRY_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ] && [ "${DRY_INPUT}" = "true" ]; then
+            echo "dry_run=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "dry_run=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Resolve image digest
+        id: image
+        env:
+          INPUT_IMAGE: ${{ github.event_name == 'workflow_dispatch' && inputs.image || '' }}
+          HEAD_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
+          RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || '' }}
+        run: bash deploy/scripts/resolve-image.sh
+
+      - name: Check repository variables
+        run: >-
+          bash deploy/scripts/require-vars.sh
+          AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID
+          AZURE_RESOURCE_GROUP AZURE_VM_NAME OOBIR_DOMAIN
+
+      - name: Azure login
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906  # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy with az vm run-command
+        env:
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
+          DRY_RUN: ${{ steps.mode.outputs.dry_run }}
+        run: bash deploy/azure/scripts/deploy.sh

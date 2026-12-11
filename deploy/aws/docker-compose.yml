@@ -1,0 +1,146 @@
+# Lightsail host stack. CI validates this file. It does not start it.
+# Measured working set is about 430 MiB. Backtests can reach about 1.2 GB.
+# The host bootstrap adds a 2 GB swap file so that spike fits in 2 GB of RAM.
+# Secrets stay in /opt/oobir/.env. The deploy writes /opt/oobir/image.env.
+name: oobir
+
+services:
+  caddy:
+    image: caddy:2.11.9
+    container_name: oobir-caddy
+    restart: unless-stopped
+    init: true
+    environment:
+      OOBIR_DOMAIN: ${OOBIR_DOMAIN:?OOBIR_DOMAIN must be set}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+    logging: &json_logs
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  web-assets:
+    image: ${OOBIR_IMAGE:?OOBIR_IMAGE must be set}
+    pull_policy: missing
+    user: "0:0"
+    restart: "no"
+    command:
+      - sh
+      - -c
+      - find /web-out -mindepth 1 -maxdepth 1 -exec rm -rf {} + && cp -a /home/app/oobir/web/. /web-out/
+    volumes:
+      - web_root:/web-out
+
+  web:
+    image: nginx:1.27.5-alpine
+    container_name: oobir-web
+    restart: unless-stopped
+    init: true
+    depends_on:
+      web-assets:
+        condition: service_completed_successfully
+      app:
+        condition: service_started
+    environment:
+      OOBIR_API_KEYS: ${OOBIR_API_KEYS:?OOBIR_API_KEYS must be set}
+      NGINX_ENVSUBST_FILTER: "^OOBIR_API_KEY$$"
+    ports:
+      - "127.0.0.1:2009:80"
+    volumes:
+      - web_root:/usr/share/nginx/html:ro
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./nginx/00-ratelimit.conf:/etc/nginx/conf.d/00-ratelimit.conf:ro
+      - ./nginx/05-derive-proxy-key.envsh:/docker-entrypoint.d/05-derive-proxy-key.envsh:ro
+    logging: *json_logs
+
+  app:
+    image: ${OOBIR_IMAGE:?OOBIR_IMAGE must be set}
+    pull_policy: missing
+    container_name: oobir-app
+    restart: unless-stopped
+    init: true
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      OOBIR_ENV: production
+      OOBIR_AUTH_ENABLED: "true"
+      OOBIR_AI_ENABLED: "false"
+      OOBIR_CORS_ORIGINS: https://${OOBIR_DOMAIN:?OOBIR_DOMAIN must be set}
+      OOBIR_API_KEYS: ${OOBIR_API_KEYS:?OOBIR_API_KEYS must be set}
+      OOBIR_LLM_API_KEY: ${OOBIR_LLM_API_KEY:-}
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: oobir
+      PGUSER: oobir
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+    ports:
+      - "127.0.0.1:2010:2009"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:2009/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    logging: *json_logs
+
+  daily-sync:
+    image: ${OOBIR_IMAGE:?OOBIR_IMAGE must be set}
+    pull_policy: missing
+    container_name: oobir-daily-sync
+    restart: unless-stopped
+    init: true
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: oobir
+      PGUSER: oobir
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      TZ: America/New_York
+      SYNC_HOUR: "18"
+      SYNC_MINUTE: "0"
+      SYNC_ON_STARTUP: "0"
+    command: ["python", "scripts/daily_sync_scheduler.py"]
+    logging: *json_logs
+
+  postgres:
+    image: timescale/timescaledb:latest-pg16
+    container_name: oobir-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: oobir
+      POSTGRES_USER: oobir
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+    # No host port. Clients use the Compose DNS name postgres:5432.
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U oobir -d oobir"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging: *json_logs
+
+volumes:
+  caddy_data:
+  caddy_config:
+  web_root:
+  postgres_data:

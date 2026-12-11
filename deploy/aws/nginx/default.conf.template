@@ -1,0 +1,94 @@
+server {
+    listen 80;
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+
+    # Live dashboards must never be served from browser cache
+    location ~* ^/(dashboard|news-timeline|predictions|portfolio|watchlist|money-flow|options)\.html$ {
+        add_header Cache-Control "no-store, no-cache, must-revalidate, max-age=0" always;
+        add_header Pragma "no-cache" always;
+        add_header Expires "0" always;
+        try_files $uri $uri/ =404;
+    }
+
+    # Health probes skip the shared API limit so they are not easily 429'd.
+    location = /api/health {
+        if ($request_method !~ ^(GET|HEAD)$) {
+            return 405;
+        }
+
+        proxy_pass http://app:2009/api/health;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-API-Key ${OOBIR_API_KEY};
+    }
+
+    # Heavy read routes get a tighter per client limit.
+    location ~ ^/api/(ml/|predict/|price-history/|option-chain/|export/price-history/) {
+        if ($request_method !~ ^(GET|HEAD)$) {
+            return 405;
+        }
+
+        limit_req zone=oobir_heavy burst=3 nodelay;
+
+        proxy_pass http://app:2009;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-API-Key ${OOBIR_API_KEY};
+    }
+
+    location /api/ {
+        if ($request_method !~ ^(GET|HEAD)$) {
+            return 405;
+        }
+
+        limit_req zone=oobir_api burst=10 nodelay;
+
+        proxy_pass http://app:2009/api/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-API-Key ${OOBIR_API_KEY};
+    }
+
+    location /docs {
+        proxy_pass http://app:2009/docs;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /openapi.json {
+        proxy_pass http://app:2009/openapi.json;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /redoc {
+        proxy_pass http://app:2009/redoc;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
