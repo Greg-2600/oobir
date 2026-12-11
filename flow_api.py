@@ -1201,11 +1201,29 @@ def _prefetch_portfolio_market_data(tickers: list[str]) -> None:
         conn.close()
 
 
+def _decision_engine_cache_endpoint(portfolio_tickers: list[str]) -> str:
+    """Return a stable cache endpoint for a decision-engine payload.
+
+    The score depends on the set of holdings, not their order, so the sorted
+    tickers form the endpoint. The row symbol stays the requested symbol, which
+    keeps ``DELETE /api/cache/{symbol}`` effective for these derived entries.
+    """
+    if not portfolio_tickers:
+        return "decision-engine"
+    return "decision-engine:" + ",".join(portfolio_tickers)
+
+
 def get_decision_engine_payload(
     symbol: str, portfolio_tickers: list[str] | None = None
 ):
     """Build deterministic investment decision payload with risk gating."""
-    _prefetch_portfolio_market_data(portfolio_tickers or [])
+    portfolio_tickers = sorted(portfolio_tickers or [])
+    cache_endpoint = _decision_engine_cache_endpoint(portfolio_tickers)
+    cached = db.get_cached_data(cache_endpoint, symbol)
+    if cached is not None:
+        return cached
+
+    _prefetch_portfolio_market_data(portfolio_tickers)
 
     fundamentals = get_fundamentals_payload(symbol)
     price_payload = get_price_history_payload(symbol)
@@ -1286,10 +1304,10 @@ def get_decision_engine_payload(
         + risk_score * 0.10
     )
 
-    portfolio_tickers = portfolio_tickers or []
     sector_penalty = 0.0
     corr_penalty = 0.0
     portfolio_notes: list[str] = []
+    portfolio_data_complete = True
 
     if portfolio_tickers:
         target_sector = str(
@@ -1342,6 +1360,7 @@ def get_decision_engine_payload(
                         if not math.isnan(corr):
                             max_abs_corr = max(max_abs_corr, abs(corr))
             except Exception:  # nosec
+                portfolio_data_complete = False
                 continue
 
         if same_sector >= 2:
@@ -1424,7 +1443,7 @@ def get_decision_engine_payload(
         risk_notes.append("RSI is near an extreme; pullback risk is higher.")
     risk_notes.extend(portfolio_notes)
 
-    return {
+    payload = {
         "symbol": symbol,
         "action": action,
         "action_label": action_label,
@@ -1464,6 +1483,12 @@ def get_decision_engine_payload(
             "total_penalty": round(sector_penalty + corr_penalty, 2),
         },
     }
+
+    # A failed holding lookup leaves a partial portfolio adjustment in the
+    # payload. Do not pin that degraded result for the rest of the session.
+    if portfolio_data_complete:
+        db.set_cached_data(cache_endpoint, serialize_value(payload), symbol)
+    return payload
 
 
 # ============================================================================

@@ -168,6 +168,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   ([#208](https://github.com/Greg-2600/oobir/pull/208)), and the in-memory LRU
   cache is bounded by payload bytes
   ([#181](https://github.com/Greg-2600/oobir/pull/181)).
+- Decision-engine payloads are cached by symbol and normalized portfolio, so a
+  repeated stock-page or snapshot request reuses the computed decision instead
+  of reading fundamentals and price history again and rescoring the symbol.
 
 ## [1.0.0] - 2026-11-04
 
