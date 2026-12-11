@@ -1,5 +1,6 @@
 """Regression tests for closing yfinance's thread-local SQLite caches."""
 
+import sys
 from unittest.mock import patch
 
 import pytest
@@ -30,6 +31,12 @@ def open_cookie_cache(tmp_path):
         yf_cache._CookieDBManager.close_db()
         yf_cache._CookieDBManager.set_location(old_location)
         yf_cache._CookieCacheManager._Cookie_cache = None
+
+
+def test_close_yfinance_sqlite_caches_without_imported_cache_module():
+    """No cache module means there is nothing to close."""
+    with patch.dict(sys.modules, {"yfinance.cache": None}):
+        assert flow.close_yfinance_sqlite_caches() is None
 
 
 def test_call_flow_closes_yfinance_sqlite_cache(open_cookie_cache):

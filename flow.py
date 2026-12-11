@@ -1398,8 +1398,11 @@ def get_ai_fundamental_analysis(ticker):
             if k in data:
                 fundamentals_summary[k] = data.get(k)
             else:
-                alt = k[0].lower() + k[1:] if len(k) > 1 else k.lower()
-                if alt in data:
+                alt = next(
+                    (key for key in data if key.lower() == k.lower()),
+                    None,
+                )
+                if alt is not None:
                     fundamentals_summary[k] = data.get(alt)
 
         # Small helpful derived field
@@ -2294,7 +2297,7 @@ def get_trading_strategy(ticker):
         if macd > macd_signal:
             signals.append("MACD bullish crossover")
             bullish_count += 1
-        else:
+        elif macd < macd_signal:
             signals.append("MACD bearish crossover")
             bearish_count += 1
 
