@@ -203,6 +203,36 @@
             ? window.OOBIR_API_BASE
             : window.location.origin;
 
+        // Cards used to fetch fundamentals and 30-day prices with one request
+        // per ticker. Batch both endpoints instead, and keep successful entries
+        // for three minutes so a repeat render or back-navigation reuses them.
+        // Failed or empty payloads are never cached, so the next load retries.
+        const STOCK_DATA_TTL_MS = 3 * 60 * 1000;
+        const fundamentalsCache = new Map();
+        const priceHistoryCache = new Map();
+
+        function readCached(cache, ticker, now) {
+            const entry = cache.get(ticker);
+            if (!entry) return null;
+            if (now - entry.cachedAt <= STOCK_DATA_TTL_MS) return entry.data;
+            cache.delete(ticker);
+            return null;
+        }
+
+        function writeCached(cache, ticker, data, now) {
+            if (!data || (Array.isArray(data) && data.length === 0)) return;
+            cache.set(ticker, { data: data, cachedAt: now });
+        }
+
+        function extractPriceRows(payload) {
+            if (Array.isArray(payload)) return payload;
+            if (!payload || typeof payload !== 'object') return [];
+            if (Array.isArray(payload.data)) return payload.data;
+            if (Array.isArray(payload.prices)) return payload.prices;
+            if (Array.isArray(payload.history)) return payload.history;
+            return [];
+        }
+
         // Escape HTML to prevent XSS
         function escapeHtml(text) {
             const div = document.createElement('div');
@@ -362,33 +392,63 @@
             container.innerHTML = chartHtml;
         }
 
-        // Load individual stock data
-        async function loadStockData(ticker) {
-            try {
-                const [fundamentalsRes, priceHistoryRes] = await Promise.all([
-                    fetch(`${API_BASE_URL}/api/fundamentals/${encodeURIComponent(ticker)}`),
-                    fetch(`${API_BASE_URL}/api/price-history/${encodeURIComponent(ticker)}?days=30`)
-                ]);
+        // Load every card's data with one batch request per endpoint.
+        async function loadStocksData(tickers) {
+            const now = Date.now();
+            const result = {};
+            const missingFundamentals = [];
+            const missingPriceHistory = [];
 
-                const fundamentals = fundamentalsRes.ok ? await fundamentalsRes.json() : {};
-                let priceHistory = priceHistoryRes.ok ? await priceHistoryRes.json() : {};
+            tickers.forEach(ticker => {
+                const cachedFundamentals = readCached(fundamentalsCache, ticker, now);
+                const cachedPriceRows = readCached(priceHistoryCache, ticker, now);
+                result[ticker] = {
+                    fundamentals: cachedFundamentals || {},
+                    priceHistory: { data: cachedPriceRows || [] }
+                };
+                if (cachedFundamentals === null) missingFundamentals.push(ticker);
+                if (cachedPriceRows === null) missingPriceHistory.push(ticker);
+            });
 
-                // Handle different response formats
-                if (priceHistory && !priceHistory.data) {
-                    if (Array.isArray(priceHistory)) {
-                        priceHistory = { data: priceHistory };
-                    } else if (priceHistory.prices) {
-                        priceHistory = { data: priceHistory.prices };
-                    } else if (priceHistory.history) {
-                        priceHistory = { data: priceHistory.history };
-                    }
-                }
+            const requests = [];
 
-                return { fundamentals, priceHistory };
-            } catch (error) {
-                console.error(`Error loading ${ticker}:`, error);
-                return { fundamentals: {}, priceHistory: {} };
+            if (missingFundamentals.length) {
+                const query = missingFundamentals.map(encodeURIComponent).join(',');
+                requests.push(
+                    fetch(`${API_BASE_URL}/api/batch/fundamentals?symbols=${query}`)
+                        .then(response => (response.ok ? response.json() : null))
+                        .catch(() => null)
+                        .then(data => {
+                            missingFundamentals.forEach(ticker => {
+                                const payload = data && data[ticker];
+                                if (!payload || payload.error || !Object.keys(payload).length) {
+                                    return;
+                                }
+                                result[ticker].fundamentals = payload;
+                                writeCached(fundamentalsCache, ticker, payload, now);
+                            });
+                        })
+                );
             }
+
+            if (missingPriceHistory.length) {
+                const query = missingPriceHistory.map(encodeURIComponent).join(',');
+                requests.push(
+                    fetch(`${API_BASE_URL}/api/batch/price-history?symbols=${query}`)
+                        .then(response => (response.ok ? response.json() : null))
+                        .catch(() => null)
+                        .then(data => {
+                            missingPriceHistory.forEach(ticker => {
+                                const rows = extractPriceRows(data && data[ticker]);
+                                result[ticker].priceHistory = { data: rows };
+                                writeCached(priceHistoryCache, ticker, rows, now);
+                            });
+                        })
+                );
+            }
+
+            await Promise.all(requests);
+            return result;
         }
 
         // Create stock card
@@ -519,11 +579,11 @@
                     ));
                 }
 
-                // Load dynamic stocks
+                // Load dynamic stocks with two batch requests for the whole grid
                 console.log('Loading dynamic stocks...');
+                const stockData = await loadStocksData(dynamicTickers);
                 for (const ticker of dynamicTickers) {
-                    const data = await loadStockData(ticker);
-                    const card = createStockCard(ticker, data);
+                    const card = createStockCard(ticker, stockData[ticker]);
                     grid.appendChild(card);
                 }
 
