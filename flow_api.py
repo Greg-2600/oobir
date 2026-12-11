@@ -1624,6 +1624,18 @@ def get_ml_price_history_payload(symbol: str):
                         symbol,
                     )
                     return stale
+                fallback_rows = market_data_fallback.fetch_price_history(
+                    symbol, max_rows=ML_HISTORY_LIMIT
+                )
+                if fallback_rows:
+                    logger.warning(
+                        "Serving fallback ML price history for %s after market data "
+                        "failure",
+                        symbol,
+                    )
+                    payload = serialize_value({"data": fallback_rows})
+                    db.set_cached_data("ml-price-history", payload, symbol)
+                    return payload
                 raise mapped from exc
             logger.warning("ML yfinance history failed for %s: %s", symbol, str(exc))
             return None

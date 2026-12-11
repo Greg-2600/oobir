@@ -151,6 +151,41 @@ class TestStaleCacheRoutes(unittest.TestCase):
 
         self.assertEqual(result, stale)
 
+    def test_ml_price_history_uses_stooq_when_no_stale_payload(self):
+        from yfinance.exceptions import YFRateLimitError
+
+        rows = [
+            {
+                "Date": "2024-01-02",
+                "Open": 9.5,
+                "High": 11.0,
+                "Low": 9.0,
+                "Close": 10.5,
+                "Volume": 1000.0,
+                "Dividends": 0.0,
+                "Stock Splits": 0.0,
+            }
+        ]
+        with (
+            patch("db.get_cached_data", return_value=None),
+            patch.object(
+                flow_api.db_timescale, "get_conn", side_effect=RuntimeError("offline")
+            ),
+            patch("yfinance.Ticker", side_effect=YFRateLimitError()),
+            patch("db.get_stale_cached_data", return_value=None),
+            patch.object(
+                flow_api.market_data_fallback,
+                "fetch_price_history",
+                return_value=rows,
+            ) as fallback,
+            patch.object(flow_api.db, "set_cached_data") as set_cached,
+        ):
+            result = flow_api.get_ml_price_history_payload("AAPL")
+
+        self.assertEqual(result, {"data": rows})
+        fallback.assert_called_once_with("AAPL", max_rows=flow_api.ML_HISTORY_LIMIT)
+        set_cached.assert_called_once_with("ml-price-history", {"data": rows}, "AAPL")
+
 
 if __name__ == "__main__":
     unittest.main()
