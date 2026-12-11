@@ -1108,7 +1108,7 @@ run that does not need authentication. See
 
 **Machine Learning Prediction Endpoints** (scikit-learn, no LLM in the request path):
 
-- `GET /api/predict/{symbol}?horizon=5` - Trained ML directional forecast (direction + up/flat/down probabilities)
+- `GET /api/predict/{symbol}?horizon=5` - ML directional forecast (direction + up/flat/down probabilities); when no model artifact exists it falls back to a transparent trend baseline with `baseline` set to `true`
 - `GET /api/predict/{symbol}/backtest?horizon=5` - Walk-forward backtest metrics for a single symbol
 - `GET /api/predict/{symbol}/features?top_n=5` - Top model feature contributions
 - `GET /api/predict/{symbol}/explore` - Interactive model-lab experiment (see knobs below)
@@ -1243,7 +1243,7 @@ python scripts/ml_retrain_scheduler.py
 python scripts/ml_retrain_scheduler.py --once  # single run for cron
 ```
 
-Artifacts are written to `models/` (gitignored). If `/api/predict/{symbol}` reports a 503, the model has not been trained yet — run `python -m ml train` and restart the API. The interactive **explore** endpoint trains on demand and does not require a saved artifact. Every save also updates `models/registry.json` so each artifact can be traced back to the metadata it was trained with.
+Artifacts are written to `models/` (gitignored). `/api/predict/{symbol}` returns a transparent trend-baseline forecast with `baseline: true` when no artifact exists; `/api/predict/{symbol}/features` instead returns 503 until you run `python -m ml train` and restart the API. The interactive **explore** endpoint trains on demand and does not require a saved artifact. Every save also updates `models/registry.json` so each artifact can be traced back to the metadata it was trained with.
 
 ### Configurability
 

@@ -184,10 +184,17 @@ resolve to all groups.
 | Method | Path | Purpose |
 | -------- | ------ | --------- |
 | `GET` | `/api/ml/options` | Models, feature groups, defaults, and bounds |
-| `GET` | `/api/predict/{symbol}?horizon=5` | Cached-model directional forecast |
+| `GET` | `/api/predict/{symbol}?horizon=5` | Trained-model directional forecast, or the trend baseline when no artifact exists |
 | `GET` | `/api/predict/{symbol}/backtest?horizon=5` | Cached walk-forward backtest |
-| `GET` | `/api/predict/{symbol}/features?top_n=5` | Cached-model feature importances |
+| `GET` | `/api/predict/{symbol}/features?top_n=5` | Cached-model feature importances (requires a saved artifact) |
 | `GET` | `/api/predict/{symbol}/explore` | Full lab experiment from knobs |
+
+`/api/predict/{symbol}` never fails solely because no model artifact is saved. It
+returns a transparent trend-baseline prediction with `model_version:
+"baseline-trend"`, `baseline: true`, and a `baseline_detail` object containing
+the 5-day momentum, 20-day momentum, and close-versus-SMA20 inputs. The
+`/features` route does require a saved artifact and returns 503 until one is
+trained.
 
 ### Example: explore request
 
@@ -226,7 +233,7 @@ Example response (abridged):
 | `200` | Success |
 | `422` | Insufficient history (< `OOOBIR_ML_MIN_HISTORY` rows) or no labelled rows |
 | `429` | Another heavy ML job (or a daily sync sharing `OOBIR_HEAVY_JOB_LOCK`) is already running |
-| `503` | Cached model not trained (only for `/predict`, `/backtest`, `/features`) |
+| `503` | Market-data provider unavailable, or no cached model for `/api/predict/{symbol}/features` |
 | `500` | Unexpected error |
 
 ---
@@ -322,6 +329,8 @@ All settings are environment-overridable via the `OOOBIR_ML_*` prefix (see
 `tests/test_ml_registry.py` covers the persisted registry: save registration,
 replacement of a retrained artifact, newest-first listing, version lookup,
 corrupt-index recovery, and the `python -m ml registry` CLI.
+`tests/test_ml_predictions_docs.py` keeps this guide and the README's ML section
+aligned with the untrained-model baseline fallback.
 
 Run them with:
 
