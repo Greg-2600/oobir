@@ -76,8 +76,12 @@ class TestRateLimiting(unittest.TestCase):
         from starlette.testclient import TestClient as RawTC
 
         c = RawTC(flow_api.app)
-        # The /api/fundamentals endpoint is rate-limited; health is not.
-        response = c.get("/api/fundamentals/AAPL")
+        # The /api/fundamentals endpoint is rate-limited; health is not. Serve
+        # the payload from cache so the test stays offline.
+        with patch(
+            "db.get_cached_data", return_value={"symbol": "AAPL", "pe_ratio": 25.5}
+        ):
+            response = c.get("/api/fundamentals/AAPL")
         # Headers may be present on 200 or 429 responses.
         self.assertIn(response.status_code, (200, 429))
 

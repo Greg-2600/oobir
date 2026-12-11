@@ -27,9 +27,14 @@ def _disable_native_telemetry() -> bool:
     if "telemetry" not in inspect.signature(FastAPI).parameters:
         return False
     try:
-        from opentelemetry._logs import get_logger
+        # ``opentelemetry.logs`` replaced the deprecated ``_logs`` module in
+        # OpenTelemetry 1.46; fall back for older releases.
+        from opentelemetry.logs import get_logger
     except ImportError:
-        return False
+        try:
+            from opentelemetry._logs import get_logger
+        except ImportError:
+            return False
     # The positional call is the probe. OpenTelemetry 1.46 types it as keyword-only.
     try:
         _call_positional(get_logger, ("oobir", "0", None))

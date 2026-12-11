@@ -94,7 +94,10 @@ def compute_indicators(price_df: pd.DataFrame) -> pd.DataFrame:
     frame["ret_1"] = close.pct_change(1)
     frame["ret_5"] = close.pct_change(5)
     frame["ret_10"] = close.pct_change(10)
-    frame["log_ret_1"] = np.log(close / close.shift(1))
+    # log() is only defined for positive ratios; mask the rest to NaN so they
+    # drop out with the warm-up rows instead of warning on non-positive prices.
+    close_ratio = close / close.shift(1)
+    frame["log_ret_1"] = np.log(close_ratio.where(close_ratio > 0))
 
     # Volatility / dispersion.
     frame["volatility_10"] = frame["log_ret_1"].rolling(10).std()

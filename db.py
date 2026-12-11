@@ -54,27 +54,39 @@ def _get_conn():
     """Get or create the persistent SQLite connection with optimized settings."""
     global _conn
     if _conn is None:
-        _conn = sqlite3.connect(str(DB_FILE), timeout=30.0, isolation_level="DEFERRED")
-        _conn.execute("PRAGMA journal_mode = WAL")
-        _conn.execute("PRAGMA synchronous = NORMAL")
-        _conn.execute("PRAGMA cache_size = -64000")  # 64MB cache
-        _conn.execute("PRAGMA temp_store = MEMORY")
-        _conn.row_factory = sqlite3.Row
-        _conn.execute(
-            "CREATE TABLE IF NOT EXISTS cache ("
-            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-            "endpoint TEXT NOT NULL, "
-            "symbol TEXT NOT NULL, "
-            "data TEXT NOT NULL, "
-            "cached_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, "
-            "market_aware BOOLEAN DEFAULT 1, "
-            "UNIQUE(endpoint, symbol)"
-            ")"
-        )
-        _conn.execute(
-            "CREATE INDEX IF NOT EXISTS idx_endpoint_symbol ON cache(endpoint, symbol)"
-        )
-        _conn.commit()
+        # Double-checked locking keeps worker threads from racing to create
+        # connections that would otherwise be orphaned and never closed. The
+        # connection itself is shared across request threads, serialized by
+        # _conn_lock, so it must allow access beyond its creating thread.
+        with _conn_lock:
+            if _conn is None:
+                _conn = sqlite3.connect(
+                    str(DB_FILE),
+                    timeout=30.0,
+                    isolation_level="DEFERRED",
+                    check_same_thread=False,
+                )
+                _conn.execute("PRAGMA journal_mode = WAL")
+                _conn.execute("PRAGMA synchronous = NORMAL")
+                _conn.execute("PRAGMA cache_size = -64000")  # 64MB cache
+                _conn.execute("PRAGMA temp_store = MEMORY")
+                _conn.row_factory = sqlite3.Row
+                _conn.execute(
+                    "CREATE TABLE IF NOT EXISTS cache ("
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                    "endpoint TEXT NOT NULL, "
+                    "symbol TEXT NOT NULL, "
+                    "data TEXT NOT NULL, "
+                    "cached_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, "
+                    "market_aware BOOLEAN DEFAULT 1, "
+                    "UNIQUE(endpoint, symbol)"
+                    ")"
+                )
+                _conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_endpoint_symbol "
+                    "ON cache(endpoint, symbol)"
+                )
+                _conn.commit()
     return _conn
 
 

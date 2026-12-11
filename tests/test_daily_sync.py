@@ -11,7 +11,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
-from contextlib import ExitStack, redirect_stdout
+from contextlib import ExitStack, closing, redirect_stdout
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
@@ -294,7 +294,7 @@ def _fake_execute_values(cursor, query, rows, page_size=1000):
 
 
 def _create_sync_schema(path):
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection:
         connection.executescript(_SYNC_SCHEMA)
 
 
@@ -328,25 +328,28 @@ def run_sync_entrypoint(database_path, argv, ticker_factory):
         env["OOBIR_SYNC_LOCK"] = os.path.join(lock_dir, "sync.lock")
         env["OOBIR_SYNC_BATCH_PAUSE"] = "0"
         env["OOBIR_SP500_PRELOAD"] = "0"
-        with (
-            patch.dict(os.environ, env, clear=True),
-            patch.object(sync, "get_conn", return_value=conn),
-            patch.object(sync.yf, "Ticker", side_effect=ticker_factory),
-            patch.object(sync, "datetime", FixedDateTime),
-            patch.object(sync, "execute_values", side_effect=_fake_execute_values),
-            patch.object(
-                pg_sql.Composed,
-                "as_string",
-                new=lambda node, _context: _render_sql(node),
-            ),
-            patch("sys.argv", argv),
-        ):
-            return sync.main()
+        try:
+            with (
+                patch.dict(os.environ, env, clear=True),
+                patch.object(sync, "get_conn", return_value=conn),
+                patch.object(sync.yf, "Ticker", side_effect=ticker_factory),
+                patch.object(sync, "datetime", FixedDateTime),
+                patch.object(sync, "execute_values", side_effect=_fake_execute_values),
+                patch.object(
+                    pg_sql.Composed,
+                    "as_string",
+                    new=lambda node, _context: _render_sql(node),
+                ),
+                patch("sys.argv", argv),
+            ):
+                return sync.main()
+        finally:
+            conn.close()
 
 
 def sync_table_counts(database_path):
     """Return row counts for the three daily-sync tables."""
-    with sqlite3.connect(database_path) as connection:
+    with closing(sqlite3.connect(database_path)) as connection:
         return {
             table: connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
             for table in ("price_history", "fundamentals", "technical_indicators")
@@ -922,7 +925,7 @@ class TestEntrypointWithSQLite(unittest.TestCase):
                 "technical_indicators": 41,
             },
         )
-        with sqlite3.connect(path) as connection:
+        with closing(sqlite3.connect(path)) as connection:
             first = connection.execute(
                 "SELECT ticker, date, close FROM price_history ORDER BY date LIMIT 1"
             ).fetchone()
@@ -963,7 +966,7 @@ class TestEntrypointWithSQLite(unittest.TestCase):
                 "technical_indicators": 41,
             },
         )
-        with sqlite3.connect(path) as connection:
+        with closing(sqlite3.connect(path)) as connection:
             for table in ("price_history", "fundamentals", "technical_indicators"):
                 tickers = {
                     row[0]

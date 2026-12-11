@@ -35,7 +35,7 @@ def test_health_request_does_not_raise(monkeypatch):
 def test_build_fastapi_disables_telemetry_when_get_logger_rejects_positional(
     monkeypatch,
 ):
-    import opentelemetry._logs as logs
+    from opentelemetry import logs
 
     def reject_positional(name, *args, **kwargs):
         del name, kwargs
@@ -60,7 +60,7 @@ def test_build_fastapi_disables_telemetry_when_get_logger_rejects_positional(
 
 
 def test_build_fastapi_keeps_telemetry_when_the_positional_call_works(monkeypatch):
-    import opentelemetry._logs as logs
+    from opentelemetry import logs
 
     monkeypatch.setattr(logs, "get_logger", lambda *args, **kwargs: None)
     app = fastapi_app.build_fastapi(title="compat")
@@ -115,7 +115,7 @@ def test_build_fastapi_omits_telemetry_when_opentelemetry_logs_are_missing(monke
     real_import = builtins.__import__
 
     def guarded(name, *args, **kwargs):
-        if name == "opentelemetry._logs":
+        if name in ("opentelemetry.logs", "opentelemetry._logs"):
             raise ImportError(name)
         return real_import(name, *args, **kwargs)
 
