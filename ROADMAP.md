@@ -66,7 +66,7 @@ Coverage-focused test pull requests continued through #144 on 4 December. The me
 
 ## Next
 
-1. **(M)** Correct the README's public counts. The badge and the testing section say 420 tests and 76% coverage, and one line still says `flow_api.py` is at 67%. The footer says October 2026. The same file states 44, 30, and 40+ endpoints. The doc tests in `tests/test_stock_snapshot_docs.py`, `tests/test_related_stocks_docs.py`, `tests/test_decision_engine_docs.py`, `tests/test_api_versioning_docs.py`, and `tests/test_operations_observability_docs.py` lock specific README sentences, so a refresh has to keep those contracts.
+1. **(M)** Correct the README's public counts, done. The badge now reports 1,353 passing tests (1,363 collected, 10 skipped), the testing section reports 97.76% coverage, and `flow_api.py` is listed at 98%. The footer says December 2026. The endpoint claims now consistently use the 50 routes under `/api/` in the snapshot. The doc tests in `tests/test_stock_snapshot_docs.py`, `tests/test_related_stocks_docs.py`, `tests/test_decision_engine_docs.py`, `tests/test_api_versioning_docs.py`, and `tests/test_operations_observability_docs.py` lock specific README sentences, and those contracts still pass.
 2. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. This run measured 97.25% with the same flags, so a drop of more than 16 points still passes. Pick the new floor from a run on the CI Python, which is 3.13. This measurement used 3.12.3.
 3. **(S)** Add a changelog. Tag `v1.0.0` is present, `publish-image.yml` runs when a `v*` tag is pushed, and the tree has no `CHANGELOG` file.
 
