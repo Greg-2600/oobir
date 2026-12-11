@@ -720,11 +720,20 @@ input:focus-visible {
     outline: none;
     font-size: 16px;
     padding: 12px 0;
-    color: var(--text-primary);
+    /* UA stylesheet sets input color to fieldtext (near-black). Inherit would
+       stay black on the dark-theme pill, so the control color is explicit. */
+    color: #202124;
+    -webkit-text-fill-color: #202124;
+    caret-color: #202124;
+    background-color: transparent;
+    color-scheme: light;
+    opacity: 1;
 }
 
 .search-input::placeholder {
-    color: var(--text-secondary);
+    color: #5f6368;
+    -webkit-text-fill-color: #5f6368;
+    opacity: 1;
 }
 
 .search-button {
@@ -783,6 +792,41 @@ input:focus-visible {
     gap: 12px;
 }
 
+.header-center {
+    display: flex;
+    justify-content: center;
+    min-width: 0;
+}
+
+.header-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 0 0 auto;
+}
+
+.export-pdf-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 8px 14px;
+    border-radius: 12px;
+    border: 1px solid #dadce0;
+    background: #f3f4f6;
+    color: #202124;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.export-pdf-button:hover {
+    background: #e5e7eb;
+}
+
 .logo-small {
     font-size: 24px;
     font-weight: 500;
@@ -806,7 +850,18 @@ input:focus-visible {
     outline: none;
     font-size: 14px;
     padding: 8px 0;
-    background: transparent;
+    color: #202124;
+    -webkit-text-fill-color: #202124;
+    caret-color: #202124;
+    background-color: transparent;
+    color-scheme: light;
+    opacity: 1;
+}
+
+.search-input-compact::placeholder {
+    color: #5f6368;
+    -webkit-text-fill-color: #5f6368;
+    opacity: 1;
 }
 
 .search-button-compact {
@@ -814,7 +869,7 @@ input:focus-visible {
     border: none;
     cursor: pointer;
     padding: 4px;
-    color: var(--text-secondary);
+    color: #3c4043;
 }
 
 .back-button {
@@ -1719,10 +1774,14 @@ video {
         flex: 1 1 auto;
     }
 
-    .theme-toggle {
+    .app-header .theme-toggle {
         width: auto;
         flex: 0 0 auto;
         margin-left: auto;
+    }
+
+    .results-header .theme-toggle {
+        margin-left: 0;
     }
 
     .app-header .search-form,
@@ -2327,6 +2386,78 @@ video {
     background: #1e293b;
     border-color: #334155;
     color: #cbd5e1;
+}
+
+/* The results header and stock summary card stay white in both themes.
+   Dark-theme tokens (--text-primary, --primary-color, .stock-price) are
+   light colors meant for dark surfaces, so they wash out here unless reset. */
+[data-theme="dark"] .results-header .logo-small {
+    color: #1a73e8;
+}
+
+[data-theme="dark"] .results-header .back-button {
+    background: #1557b0;
+    color: #ffffff;
+}
+
+[data-theme="dark"] .results-header .back-button:hover {
+    background: #174ea6;
+}
+
+[data-theme="dark"] .search-form,
+[data-theme="dark"] .search-form-compact,
+[data-theme="dark"] .search-box {
+    background: #292a2d;
+    border-color: #5f6368;
+}
+
+[data-theme="dark"] .search-input,
+[data-theme="dark"] .search-input-compact {
+    color: #f8fafc;
+    -webkit-text-fill-color: #f8fafc;
+    caret-color: #f8fafc;
+    color-scheme: dark;
+}
+
+[data-theme="dark"] .search-input::placeholder,
+[data-theme="dark"] .search-input-compact::placeholder {
+    color: #cbd5e1;
+    -webkit-text-fill-color: #cbd5e1;
+    opacity: 1;
+}
+
+[data-theme="dark"] .search-button,
+[data-theme="dark"] .search-button-compact {
+    color: #f8fafc;
+}
+
+[data-theme="dark"] .stock-header {
+    color: #202124;
+}
+
+[data-theme="dark"] .stock-header h1 {
+    color: #202124;
+}
+
+[data-theme="dark"] .stock-header .stock-price {
+    color: #5f6368;
+}
+
+[data-theme="dark"] .stock-header .stock-key-stats,
+[data-theme="dark"] .stock-header .stock-key-stats .stat-label {
+    color: #4b5563;
+}
+
+[data-theme="dark"] .stock-header .stock-key-stats .stat-value {
+    color: #1f2937;
+}
+
+[data-theme="dark"] .stock-header .text-danger {
+    color: #b91c1c;
+}
+
+[data-theme="dark"] .stock-header .text-success {
+    color: #137333;
 }
 
 /* Shared rhythm and accessible controls.
