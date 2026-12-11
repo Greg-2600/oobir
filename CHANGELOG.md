@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- Offline DOM accessibility rules for every page under `web/`
+  ([#252](https://github.com/Greg-2600/oobir/pull/252)).
+  `tests/test_web_a11y_dom.py` parses the static HTML with `html.parser`
+  and checks one heading, a skip link, labels, alt text, table header
+  scope, button names, and the document language. No browser is required.
 - Manual Selenium coverage for the shared mobile nav at a 375 by 812
   viewport
   ([#249](https://github.com/Greg-2600/oobir/pull/249)).
