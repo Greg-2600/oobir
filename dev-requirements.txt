@@ -9,7 +9,7 @@ flake8>=7.3.0
 mypy>=2.4.1
 
 # Code formatting and analysis
-djlint>=1.36.0
+djlint>=1.54.5
 
 # Web UI testing
 selenium>=4.54.0
