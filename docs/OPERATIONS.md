@@ -50,9 +50,11 @@ port mapped to the API container's port `2009`. Cross-origin browser calls also
 require the UI origin to be listed in `OOBIR_CORS_ORIGINS`.
 
 The web container also receives `OOBIR_API_KEYS` and adds `X-API-Key` to proxied
-API requests. Only `GET` and `HEAD` requests receive the key. Every other method
-on `/api/` returns HTTP 405, so public visitors can read data but cannot inject
-or clear it. The key stays inside nginx and never reaches the browser. The
+API requests. Only `GET` and `HEAD` requests receive the key, plus `PUT` on
+`/api/holdings/` so the portfolio, watchlist, and dividend pages can save a
+list. Every other method on `/api/` returns HTTP 405, so public visitors can
+read data and update those three lists, but cannot inject or clear the cache.
+The key stays inside nginx and never reaches the browser. The
 entrypoint script uses the first key from the comma separated list and the
 template is rendered at container start. General `/api/` traffic is limited to
 about 5 requests per second per client IP with a burst of 10, and heavy routes
