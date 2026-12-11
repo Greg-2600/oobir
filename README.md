@@ -549,12 +549,12 @@ OOBIR includes a **sophisticated SQLite-based caching layer** (`db.py`) with **m
 
 #### How It Works
 
-The cache system respects US stock market hours (9:30 AM - 4:00 PM ET, Mon-Fri) to determine when data should be refreshed:
+The cache system respects US stock market hours (9:30 AM - 4:00 PM ET, Mon-Fri) to determine when data should be refreshed. Session times use the `America/New_York` clock, including daylight saving time, not the server's local timezone.
 
 - **During Market Hours**: Cache expires if data was cached before today's 9:30 AM market open—ensuring fresh intraday data
 - **After Market Close**: Cache remains valid through the night—avoiding unnecessary refetches during overnight analysis
-- **Weekends/Holidays**: Cache valid for 24 hours (no market hours apply)
-- **Absolute TTL**: All data expires after 24 hours regardless of market state
+- **Weekends**: Cache valid for 24 hours (no session open applies). Weekday exchange holidays are not on a separate calendar, so they follow the 9:30 AM ET open
+- **Absolute TTL**: Market-aware data expires after 24 hours regardless of market state
 
 **Example Timeline:**
 
@@ -622,20 +622,16 @@ curl -X POST http://localhost:2010/api/cache-flush
 
 ```python
 def _should_expire_cache(cached_at_str: str) -> bool:
-    # Always expire if older than 24 hours
+    # Always expire if older than 24 hours.
     if (now - cached_at).total_seconds() > 86400:
         return True
-    
-    # During market hours: expire if before today's 9:30 AM open
-    if _is_market_open_now():
-        if cached_at < today_market_open:  # 9:30 AM
-            return True
-    else:
-        # After market close: only expire if before today's open
-        if now > today_market_close and cached_at < today_market_open:
-            return True
-    
-    return False  # Cache is still valid
+
+    # Weekends have no session. On a weekday, once 9:30 AM America/New_York
+    # has passed, entries cached before that open are stale. Entries cached
+    # after the open stay valid through the close and overnight.
+    if is_weekday and now_et >= today_open_et and cached_at < today_open_et:
+        return True
+    return False
 ```
 
 **FastAPI Integration** (in `flow_api.py`):

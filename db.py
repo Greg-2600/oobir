@@ -6,8 +6,9 @@ import sqlite3
 import threading
 from collections import OrderedDict
 from contextlib import contextmanager
-from datetime import datetime, time
+from datetime import UTC, datetime, time
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 # Setup logging
 logger = logging.getLogger(__name__)
@@ -15,9 +16,12 @@ logger = logging.getLogger(__name__)
 # Database file location
 DB_FILE = Path(__file__).parent / "cache.db"
 
-# US Stock Market hours: 9:30 AM - 4:00 PM ET on weekdays
+# US cash session, evaluated on the America/New_York clock. A container whose
+# local zone is UTC must not treat 9:30-16:00 UTC as the trading day.
+MARKET_TIMEZONE = ZoneInfo("America/New_York")
 MARKET_OPEN_TIME = time(9, 30)
 MARKET_CLOSE_TIME = time(16, 0)
+ABSOLUTE_TTL_SECONDS = 86400
 
 # In-memory LRU cache to avoid SQLite hits for hot entries. Entry count alone
 # does not bound memory: a few option-chain or price-history payloads can dwarf
@@ -110,25 +114,77 @@ def init_db():
     logger.info("Database initialized successfully")
 
 
-def _is_market_open_now():
-    """Check if the US stock market is currently open."""
-    now = datetime.now()
-    is_weekday = now.weekday() < 5
-    if not is_weekday:
+def _utcnow() -> datetime:
+    """Return the current instant in UTC. Tests patch this clock."""
+    return datetime.now(UTC)
+
+
+def _as_utc(moment: datetime) -> datetime:
+    """Interpret a naive timestamp as UTC and convert aware ones to UTC."""
+    if moment.tzinfo is None:
+        return moment.replace(tzinfo=UTC)
+    return moment.astimezone(UTC)
+
+
+def _parse_cached_at(cached_at_str: str) -> datetime:
+    """Parse a cache timestamp.
+
+    New writes store an offset via ``datetime.isoformat()``. Rows written by
+    SQLite ``CURRENT_TIMESTAMP`` are ``YYYY-MM-DD HH:MM:SS`` with no offset;
+    those are UTC, which is what SQLite records and what the app container
+    clock uses.
+    """
+    text = cached_at_str.strip()
+    if " " in text and "T" not in text:
+        text = text.replace(" ", "T", 1)
+    return _as_utc(datetime.fromisoformat(text))
+
+
+def _now_et(now: datetime | None = None) -> datetime:
+    """Return ``now`` (or the current instant) on the New York clock."""
+    moment = _as_utc(now) if now is not None else _utcnow()
+    return moment.astimezone(MARKET_TIMEZONE)
+
+
+def _session_open_utc(now_et: datetime) -> datetime:
+    """Return today's 9:30 AM America/New_York as a UTC instant."""
+    open_et = now_et.replace(
+        hour=MARKET_OPEN_TIME.hour,
+        minute=MARKET_OPEN_TIME.minute,
+        second=0,
+        microsecond=0,
+    )
+    return open_et.astimezone(UTC)
+
+
+def _is_market_open_now(now: datetime | None = None) -> bool:
+    """Check if the US cash session is open on the New York clock."""
+    now_et = _now_et(now)
+    if now_et.weekday() >= 5:
         return False
-    current_time = now.time()
+    current_time = now_et.time().replace(tzinfo=None)
     return MARKET_OPEN_TIME <= current_time <= MARKET_CLOSE_TIME
 
 
-def _should_expire_cache(cached_at_str: str) -> bool:
-    """Determine if cache should expire based on market status."""
+def _should_expire_cache(cached_at_str: str, now: datetime | None = None) -> bool:
+    """Expire entries at the New York open, with a 24-hour cap.
+
+    A weekday entry cached before today's 9:30 AM ET is stale once that open
+    has passed, including after the close. An entry cached after the open stays
+    valid overnight and until the next open. Weekends apply only the 24-hour
+    cap. Exchange holidays are not on a separate calendar.
+    """
     try:
-        cached_at = datetime.fromisoformat(cached_at_str)
-        now = datetime.now()
-        cache_age_seconds = (now - cached_at).total_seconds()
-        if cache_age_seconds > 86400:
+        cached_at = _parse_cached_at(cached_at_str)
+        now_utc = _as_utc(now) if now is not None else _utcnow()
+        if (now_utc - cached_at).total_seconds() > ABSOLUTE_TTL_SECONDS:
             return True
-        return bool(_is_market_open_now() and cache_age_seconds > 3600)
+        now_et = now_utc.astimezone(MARKET_TIMEZONE)
+        if now_et.weekday() >= 5:
+            return False
+        if now_et.time().replace(tzinfo=None) < MARKET_OPEN_TIME:
+            return False
+        return cached_at < _session_open_utc(now_et)
     except Exception:
         return True
 
@@ -200,21 +256,22 @@ def set_cached_data(
     try:
         with get_db_connection() as conn:
             data_str = json.dumps(data)
+            cached_at = _utcnow().isoformat()
             conn.execute(
                 """
-                INSERT INTO cache (endpoint, symbol, data, market_aware)
-                VALUES (?, ?, ?, ?)
+                INSERT INTO cache (endpoint, symbol, data, cached_at, market_aware)
+                VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT(endpoint, symbol) DO UPDATE SET
                     data = excluded.data,
-                    cached_at = CURRENT_TIMESTAMP,
+                    cached_at = excluded.cached_at,
                     market_aware = excluded.market_aware
                 """,
-                (endpoint, symbol, data_str, 1 if market_aware else 0),
+                (endpoint, symbol, data_str, cached_at, 1 if market_aware else 0),
             )
 
-        # Update LRU
+        # Update LRU with the same UTC timestamp stored in SQLite.
         with _lru_lock:
-            _lru_cache[cache_key] = (data_str, datetime.now().isoformat())
+            _lru_cache[cache_key] = (data_str, cached_at)
             _lru_evict_locked()
 
         return True
@@ -321,12 +378,20 @@ def clear_expired_cache() -> int:
     """Clear all expired cache entries."""
     try:
         with get_db_connection() as conn:
-            cursor = conn.execute("""
-                DELETE FROM cache
-                WHERE market_aware = 1
-                AND (julianday('now') - julianday(cached_at)) * 86400 > 86400
-            """)
-            count = cursor.rowcount
+            rows = conn.execute(
+                "SELECT endpoint, symbol, cached_at FROM cache WHERE market_aware = 1"
+            ).fetchall()
+            expired = [
+                (row["endpoint"], row["symbol"])
+                for row in rows
+                if _should_expire_cache(row["cached_at"])
+            ]
+            for endpoint, symbol in expired:
+                conn.execute(
+                    "DELETE FROM cache WHERE endpoint = ? AND symbol = ?",
+                    (endpoint, symbol),
+                )
+            count = len(expired)
         with _lru_lock:
             expired_keys = [
                 k
