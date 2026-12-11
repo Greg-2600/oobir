@@ -57,6 +57,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- The README Tests badge and testing paragraph report the current offline
+  suite: 1,456 passing tests (1,466 collected, 10 skipped) and 97.94% coverage
+  ([#244](https://github.com/Greg-2600/oobir/pull/244)).
 - AI analysis is opt-in and selects Ollama or an OpenAI-compatible backend
   through environment variables
   ([#126](https://github.com/Greg-2600/oobir/pull/126)).
