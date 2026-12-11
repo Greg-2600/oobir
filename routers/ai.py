@@ -11,6 +11,10 @@ import flow_api
 
 logger = logging.getLogger(__name__)
 
+# Upper bound on the blocking backend call in /api/ai/news-sentiment. Kept at
+# module scope so tests can exercise the timeout without a real LLM.
+AI_NEWS_SENTIMENT_TIMEOUT_SECONDS = 30
+
 router = APIRouter()
 
 
@@ -173,7 +177,8 @@ def get_ai_news_sentiment(symbol: str):
 
     logger.info("AI news sentiment requested for %s", symbol)
     try:
-        with concurrent.futures.ThreadPoolExecutor() as executor:
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        try:
             future = executor.submit(
                 flow_api.with_ai_cache,
                 "ai-news-sentiment",
@@ -181,15 +186,20 @@ def get_ai_news_sentiment(symbol: str):
                 flow.get_ai_news_sentiment,
             )
             try:
-                result = future.result(timeout=30)
-                logger.info("Successfully generated AI news sentiment for %s", symbol)
-                return JSONResponse(content=result)
+                result = future.result(timeout=AI_NEWS_SENTIMENT_TIMEOUT_SECONDS)
             except concurrent.futures.TimeoutError:
+                future.cancel()
                 logger.warning("News sentiment analysis timed out for %s", symbol)
                 raise HTTPException(
                     status_code=504,
                     detail="News sentiment analysis timed out. Please try again.",
                 ) from None
+        finally:
+            # Never wait for a worker that is still blocked in the backend call:
+            # the request has already timed out and must return immediately.
+            executor.shutdown(wait=False)
+        logger.info("Successfully generated AI news sentiment for %s", symbol)
+        return JSONResponse(content=result)
     except HTTPException:
         raise
     except flow.MarketDataError:
