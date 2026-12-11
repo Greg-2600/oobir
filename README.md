@@ -1100,7 +1100,7 @@ run that does not need authentication. See
 - `GET /api/health` - Application health check with `status`, `service`, `ai_enabled`, `ai_backend` (`none` when off), and `ollama_status`. AI being off or Ollama being unreachable does not fail this endpoint.
 - `GET /health` - Lightweight unversioned health check returning `status`, `service`, `ollama_configured`, and the same AI status fields. It is exempt from `X-API-Key` like the other health routes.
 - `GET /health/ollama` - Ollama service health check
-- `GET /health/deps` - Dependency health for the selected AI backend, yfinance, the SQLite cache, and PostgreSQL/TimescaleDB. When AI is off, Ollama is reported as `disabled` and is not required. The cache check opens SQLite and runs a trivial query; the database check runs only when PostgreSQL is configured, uses a short timeout, and reports `ok`, `degraded`, or `unconfigured` without exposing connection details. Degraded required dependencies return HTTP 503; an unconfigured database and disabled AI do not.
+- `GET /health/deps` - Dependency health for the selected AI backend, yfinance, the SQLite cache, and PostgreSQL/TimescaleDB. When AI is off, Ollama is reported as `disabled` and is not required. The cache check opens SQLite and runs a trivial query; the database check runs only when PostgreSQL is configured, uses a short timeout, and reports `ok`, `degraded`, or `unconfigured` without exposing connection details. Degraded required dependencies return HTTP 503; an unconfigured database and disabled AI do not. A top-level `ml_model` field reports `ready` with its registry version, or `missing` when predictions still use the trend baseline; a missing artifact does not fail the check.
 
 **Build identity:**
 

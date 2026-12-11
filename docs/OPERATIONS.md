@@ -281,6 +281,12 @@ the state of each dependency:
   `unconfigured`.
 - `yfinance` reports `healthy` or `degraded` for the Yahoo Finance client.
 
+The response also has a top-level `ml_model` field. It reports `ready` with the
+newest registry version when `models/model.joblib` exists, or `missing` when a
+fresh environment has no trained artifact. A missing model does not fail the
+check because the prediction routes fall back to the transparent trend
+baseline.
+
 The endpoint returns HTTP 503 when the required AI backend, the cache, or a
 configured database is degraded. An unconfigured database and AI being off do
 not fail the check. Dependency errors are reduced to a status and a generic
