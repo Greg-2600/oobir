@@ -102,6 +102,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- The money-flow screener scores dollar flow as price change times volume.
+  Day quotes use `regularMarketChange` as dollars (falling back to the percent
+  only when that field is absent). Multi-day `in` keeps gainers and `out`
+  keeps losers, each ranked by the largest absolute dollar flow.
 - yfinance throttling and transport failures return HTTP 503
   ([#85](https://github.com/Greg-2600/oobir/pull/85)), and stale cache entries
   are served when the provider is unavailable
