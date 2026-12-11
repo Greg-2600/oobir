@@ -6,6 +6,7 @@ can be exercised deterministically without a live TimescaleDB or network.
 
 import io
 import json
+import math
 import os
 import sqlite3
 import sys
@@ -522,6 +523,16 @@ class TestSyncPrices(unittest.TestCase):
         self.assertEqual(rows[0][6], 1000)
         conn.commit.assert_called_once()
 
+    def test_price_rows_never_emit_non_finite_prices(self):
+        history = sync_price_frame(3)
+        history.loc[history.index[0], "Close"] = float("inf")
+        history.loc[history.index[1], "Open"] = float("nan")
+        history.loc[history.index[2], "High"] = None
+
+        rows = sync._price_rows("AAPL", history)
+
+        self.assertEqual(rows, [])
+
     def test_incremental_fetch_starts_day_after_last_date(self):
         conn, _ = mock_conn()
         ticker = MagicMock()
@@ -790,6 +801,108 @@ class TestBatchPriceSync(unittest.TestCase):
         self.assertEqual(execute_values.call_count, 3)
         self.assertEqual(conn.commit.call_count, 2)
         conn.rollback.assert_called_once()
+
+    def test_foreign_dates_with_zero_actions_insert_no_nan_prices(self):
+        tickers = ["AAPL", "MSFT"]
+        dates = pd.to_datetime(["2024-01-02", "2024-01-03", "2024-01-04"], utc=True)
+        fields = [
+            "Open",
+            "High",
+            "Low",
+            "Close",
+            "Volume",
+            "Dividends",
+            "Stock Splits",
+        ]
+        data = pd.DataFrame(
+            index=dates,
+            columns=pd.MultiIndex.from_product([tickers, fields]),
+            dtype=float,
+        )
+        # AAPL is missing Jan 4; MSFT is missing Jan 2. The download reindexes
+        # both to the union and leaves the other symbol's Dividends and Stock
+        # Splits at 0.0, so dropna(how="all") keeps those bogus rows.
+        valid_dates = {"AAPL": dates[:2], "MSFT": dates[1:]}
+        for ticker_index, ticker in enumerate(tickers):
+            for row_index, date in enumerate(valid_dates[ticker]):
+                base = 100.0 + ticker_index * 10 + row_index
+                data.loc[date, (ticker, "Open")] = base
+                data.loc[date, (ticker, "High")] = base + 2
+                data.loc[date, (ticker, "Low")] = base - 1
+                data.loc[date, (ticker, "Close")] = base + 1
+                data.loc[date, (ticker, "Volume")] = 1000 + row_index
+                data.loc[date, (ticker, "Dividends")] = 0.0
+                data.loc[date, (ticker, "Stock Splits")] = 0.0
+        for ticker in tickers:
+            for date in dates:
+                if date not in valid_dates[ticker]:
+                    data.loc[date, (ticker, "Dividends")] = 0.0
+                    data.loc[date, (ticker, "Stock Splits")] = 0.0
+
+        conn, _ = mock_conn()
+        last_date = datetime(2024, 1, 1, tzinfo=UTC)
+        with (
+            patch.object(sync, "datetime", FixedDateTime),
+            patch.object(sync.yf, "download", return_value=data),
+            patch.object(sync.yf, "Ticker") as ticker,
+            patch.object(sync, "execute_values") as execute_values,
+        ):
+            inserted, errors = sync.sync_prices_batch(
+                conn, tickers, {ticker: last_date for ticker in tickers}
+            )
+
+        self.assertEqual(errors, {})
+        self.assertEqual(inserted, {"AAPL": 2, "MSFT": 2})
+        ticker.assert_not_called()
+        statement, rows = execute_values.call_args.args[1:3]
+        self.assertIn("ON CONFLICT", statement)
+        self.assertEqual(
+            sorted((row[0], pd.Timestamp(row[1]).date().isoformat()) for row in rows),
+            [
+                ("AAPL", "2024-01-02"),
+                ("AAPL", "2024-01-03"),
+                ("MSFT", "2024-01-03"),
+                ("MSFT", "2024-01-04"),
+            ],
+        )
+        for row in rows:
+            for price in row[2:6]:
+                self.assertTrue(math.isfinite(price))
+
+    def test_all_nan_ticker_inserts_no_rows(self):
+        tickers = ["AAPL", "BAD"]
+        data = self._download_data(tickers, rows=2)
+        for field in ("Open", "High", "Low", "Close", "Volume"):
+            data[("BAD", field)] = float("nan")
+        data[("BAD", "Dividends")] = 0.0
+        data[("BAD", "Stock Splits")] = 0.0
+
+        conn, _ = mock_conn()
+        last_date = datetime(2024, 1, 1, tzinfo=UTC)
+        with (
+            patch.object(sync, "datetime", FixedDateTime),
+            patch.object(sync.yf, "download", return_value=data),
+            patch.object(sync, "execute_values") as execute_values,
+        ):
+            inserted, errors = sync.sync_prices_batch(
+                conn, tickers, {ticker: last_date for ticker in tickers}
+            )
+
+        self.assertEqual(errors, {})
+        self.assertEqual(inserted, {"AAPL": 2, "BAD": 0})
+        statement, rows = execute_values.call_args.args[1:3]
+        self.assertIn("ON CONFLICT", statement)
+        self.assertEqual([row[0] for row in rows], ["AAPL", "AAPL"])
+
+    def test_batch_download_uses_ticker_history_auto_adjust_basis(self):
+        with patch.object(sync.yf, "download", return_value=pd.DataFrame()) as download:
+            sync._download_prices(["AAPL"], start="2024-01-02", end="2024-01-06")
+
+        kwargs = download.call_args.kwargs
+        # Ticker.history() defaults to auto_adjust=True; keep the batch path on
+        # the same adjusted-price basis so stored prices do not change.
+        self.assertIs(kwargs["auto_adjust"], True)
+        self.assertIs(kwargs["actions"], True)
 
 
 class TestSyncFundamentals(unittest.TestCase):

@@ -49,6 +49,7 @@ with status 75 without starting a fetch.
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import sys
 import time
@@ -263,23 +264,45 @@ def _incremental_window(last_date: datetime) -> tuple[datetime, datetime] | None
     return start_day, end_day
 
 
+_PRICE_FIELDS = ("Open", "High", "Low", "Close")
+
+
+def _finite_float(value) -> float | None:
+    """Return ``value`` as a finite float, or ``None`` when it is not one."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
 def _price_rows(ticker: str, history) -> list[tuple]:
-    """Convert a yfinance history frame into price_history insert rows."""
+    """Convert a yfinance history frame into price_history insert rows.
+
+    A multi-ticker ``yfinance.download`` reindexes every symbol to the union of
+    dates. With actions enabled, Dividends and Stock Splits may be 0.0 on dates
+    that only belong to another symbol, so ``dropna(how="all")`` cannot remove
+    those rows. Skip any row without a finite open, high, low and close instead;
+    otherwise the insert would write NaN prices.
+    """
     rows = []
     for idx, row in history.iterrows():
+        prices = [_finite_float(row.get(field)) for field in _PRICE_FIELDS]
+        if any(price is None for price in prices):
+            continue
+        volume = _finite_float(row.get("Volume"))
+        dividends = _finite_float(row.get("Dividends"))
+        stock_splits = _finite_float(row.get("Stock Splits"))
         # idx is a Timestamp with tz info
         date = idx.to_pydatetime()
         rows.append(
             (
                 ticker,
                 date,
-                float(row.get("Open", 0) or 0),
-                float(row.get("High", 0) or 0),
-                float(row.get("Low", 0) or 0),
-                float(row.get("Close", 0) or 0),
-                int(row.get("Volume", 0) or 0),
-                float(row.get("Dividends", 0) or 0),
-                float(row.get("Stock Splits", 0) or 0),
+                *prices,
+                int(volume) if volume is not None else 0,
+                dividends if dividends is not None else 0.0,
+                stock_splits if stock_splits is not None else 0.0,
             )
         )
     return rows
@@ -368,11 +391,13 @@ def _download_prices(
     A shared download reuses one HTTP session and lets yfinance group the
     per-symbol history requests, instead of constructing a new Ticker and
     session for every symbol. ``actions`` and ``auto_adjust`` match the defaults
-    of ``Ticker.history``; ``ignore_tz=False`` keeps the exchange-local index so
-    stored timestamps match the existing per-ticker path.
+    of ``Ticker.history`` (``auto_adjust=True``) so the stored price basis does
+    not change; ``ignore_tz=False`` keeps the exchange-local index so stored
+    timestamps match the existing per-ticker path.
     """
     kwargs = {
         "actions": True,
+        "auto_adjust": True,
         "progress": False,
         "group_by": "ticker",
         "ignore_tz": False,
@@ -447,7 +472,9 @@ def sync_prices_batch(
                 inserted[ticker] = 0
                 continue
             # yfinance reindexes every symbol to the group's union of dates;
-            # rows that only belong to another symbol are all NaN.
+            # rows that only belong to another symbol are all NaN. Actions can
+            # leave Dividends/Stock Splits at 0.0 on those rows, so _price_rows
+            # also skips any row whose OHLC values are not finite.
             history = history.dropna(how="all")
             rows = _price_rows(ticker, history)
             if rows:
