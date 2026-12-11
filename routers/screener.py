@@ -70,11 +70,11 @@ def get_money_flow_screener(
     direction = direction.strip().lower()
     if period not in MONEY_FLOW_PERIODS:
         raise HTTPException(
-            status_code=400,
+            status_code=422,
             detail=("period must be one of: " + ", ".join(MONEY_FLOW_PERIODS)),
         )
     if direction not in MONEY_FLOW_DIRECTIONS:
-        raise HTTPException(status_code=400, detail="direction must be 'in' or 'out'")
+        raise HTTPException(status_code=422, detail="direction must be 'in' or 'out'")
 
     logger.info(
         "Money flow screener requested: period=%s, direction=%s, limit=%d",

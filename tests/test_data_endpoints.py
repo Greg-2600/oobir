@@ -820,7 +820,7 @@ class TestDataEndpoints(unittest.TestCase):
             "/api/screener/money-flow?period=decade&direction=in"
         )
 
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.status_code, 422)
         self.assertIn("period", response.json()["detail"])
         mock_get_money_flow.assert_not_called()
 
@@ -831,7 +831,7 @@ class TestDataEndpoints(unittest.TestCase):
             "/api/screener/money-flow?period=day&direction=sideways"
         )
 
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.status_code, 422)
         self.assertIn("direction", response.json()["detail"])
         mock_get_money_flow.assert_not_called()
 
