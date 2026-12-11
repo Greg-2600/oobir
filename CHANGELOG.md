@@ -102,6 +102,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- The money-flow screener scores dollar flow as price change times volume.
+  Day quotes use `regularMarketChange` as dollars (falling back to the percent
+  only when that field is absent). Multi-day `in` keeps gainers and `out`
+  keeps losers, each ranked by the largest absolute dollar flow.
 - Market-aware cache entries expire at the 9:30 AM America/New_York session
   open, including after the close, and stay valid overnight until the next
   open or the 24-hour cap. `DELETE /api/cache/expired` removes those

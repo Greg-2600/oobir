@@ -176,7 +176,7 @@ class TestScreenerRoutePerformance(unittest.TestCase):
     def test_money_flow_non_day_reuses_rows_across_limits_and_directions(
         self, mock_screen, mock_ticker
     ):
-        moves = {"AAA": 1.1, "BBB": 1.2, "CCC": 1.3}
+        moves = {"AAA": 1.1, "BBB": 0.8, "CCC": 1.3}
         quotes = [
             _quote(symbol, regularMarketPrice=100.0 * moves[symbol])
             for symbol in ("AAA", "BBB", "CCC")
@@ -223,10 +223,8 @@ class TestScreenerRoutePerformance(unittest.TestCase):
         self.assertEqual(second.status_code, 200)
         self.assertEqual(third.status_code, 200)
         self.assertEqual([row["symbol"] for row in first.json()], ["CCC"])
-        self.assertEqual(
-            [row["symbol"] for row in second.json()], ["CCC", "BBB", "AAA"]
-        )
-        self.assertEqual([row["symbol"] for row in third.json()], ["AAA", "BBB"])
+        self.assertEqual([row["symbol"] for row in second.json()], ["CCC", "AAA"])
+        self.assertEqual([row["symbol"] for row in third.json()], ["BBB"])
 
         # One snapshot and one history fetch per ticker serves every limit and
         # both directions for the same period.

@@ -61,8 +61,9 @@ class TestGetMoneyFlowStocksDay(unittest.TestCase):
 
         mock_screener.screen.assert_called_once_with("day_gainers", count=2)
         self.assertEqual([item["symbol"] for item in result], ["AAA", "BBB"])
-        self.assertEqual(result[0]["moneyFlow"], 500.0)
-        self.assertEqual(result[1]["moneyFlow"], 800.0)
+        # Dollar change times volume: 5 * 1000 and -2 * 2000.
+        self.assertEqual(result[0]["moneyFlow"], 5000.0)
+        self.assertEqual(result[1]["moneyFlow"], -4000.0)
 
     @patch.object(flow.yf, "screener")
     def test_day_losers_respects_limit(self, mock_screener):
@@ -85,6 +86,40 @@ class TestGetMoneyFlowStocksDay(unittest.TestCase):
         self.assertEqual(result[0]["shortName"], "")
         self.assertEqual(result[0]["quoteType"], "EQUITY")
         self.assertEqual(result[0]["regularMarketPrice"], 0)
+
+    @patch.object(flow.yf, "screener")
+    def test_day_flow_uses_dollar_change_not_percent(self, mock_screener):
+        """A $1 move on a $50 stock is $1 times volume, not change/100."""
+        mock_screener.screen.return_value = {
+            "quotes": [
+                _quote(
+                    "AAA",
+                    regularMarketPrice=50.0,
+                    regularMarketChange=1.0,
+                    regularMarketChangePercent=2.0,
+                    regularMarketVolume=1000,
+                )
+            ]
+        }
+
+        result = flow.get_money_flow_stocks("day", "in", limit=1)
+
+        self.assertEqual(result[0]["moneyFlow"], 1000.0)
+
+    @patch.object(flow.yf, "screener")
+    def test_day_flow_derives_change_from_percent_when_missing(self, mock_screener):
+        quote = _quote(
+            "AAA",
+            regularMarketPrice=50.0,
+            regularMarketChangePercent=2.0,
+            regularMarketVolume=1000,
+        )
+        del quote["regularMarketChange"]
+        mock_screener.screen.return_value = {"quotes": [quote]}
+
+        result = flow.get_money_flow_stocks("day", "in", limit=1)
+
+        self.assertEqual(result[0]["moneyFlow"], 1000.0)
 
 
 class TestGetMoneyFlowStocksPeriods(unittest.TestCase):
@@ -121,11 +156,10 @@ class TestGetMoneyFlowStocksPeriods(unittest.TestCase):
         mock_ticker.assert_any_call("AAA")
         mock_ticker.assert_any_call("BBB")
         self.assertEqual(mock_ticker.call_count, 2)
-        self.assertEqual([item["symbol"] for item in result], ["BBB", "AAA"])
-        self.assertEqual(result[0]["moneyFlow"], 360.0)
-        self.assertEqual(result[1]["moneyFlow"], 240.0)
-        self.assertEqual(result[0]["regularMarketPrice"], 17.5)
-        self.assertEqual(result[1]["regularMarketPrice"], 12.5)
+        self.assertEqual([item["symbol"] for item in result], ["AAA"])
+        # (12 - 10) * average volume 100. The loser is not a gainer.
+        self.assertEqual(result[0]["moneyFlow"], 200.0)
+        self.assertEqual(result[0]["regularMarketPrice"], 12.5)
 
     @patch.object(flow.yf, "Ticker")
     @patch.object(flow.yf, "screener")
@@ -147,10 +181,10 @@ class TestGetMoneyFlowStocksPeriods(unittest.TestCase):
 
         result = flow.get_money_flow_stocks("week", "out", limit=10)
 
-        self.assertEqual([item["symbol"] for item in result], ["AAA", "BBB"])
-        self.assertEqual(result[0]["moneyFlow"], 240.0)
-        self.assertEqual(result[1]["moneyFlow"], 360.0)
-        self.assertEqual(result[0]["regularMarketPrice"], 12.0)
+        self.assertEqual([item["symbol"] for item in result], ["BBB"])
+        # (18 - 20) * average volume 200.
+        self.assertEqual(result[0]["moneyFlow"], -400.0)
+        self.assertEqual(result[0]["regularMarketPrice"], 18.0)
 
     @patch.object(flow.yf, "Ticker")
     @patch.object(flow.yf, "screener")
@@ -267,6 +301,24 @@ class TestGetMoneyFlowStocksPeriods(unittest.TestCase):
         mock_screener.screen.side_effect = RuntimeError("screener unavailable")
 
         self.assertIsNone(flow.get_money_flow_rows("week"))
+
+
+class TestSortMoneyFlowRows(unittest.TestCase):
+    """Direction filters the sign of the move; rank uses absolute dollar flow."""
+
+    def test_in_and_out_keep_only_their_side(self):
+        rows = [
+            {"symbol": "SMALL", "periodChange": 1.0, "moneyFlow": 100.0},
+            {"symbol": "BIG", "periodChange": 2.0, "moneyFlow": 500.0},
+            {"symbol": "LOSER", "periodChange": -3.0, "moneyFlow": -900.0},
+            {"symbol": "FLAT", "periodChange": 0.0, "moneyFlow": 50.0},
+        ]
+
+        gainers = flow.sort_money_flow_rows(rows, "in", 10)
+        losers = flow.sort_money_flow_rows(rows, "out", 10)
+
+        self.assertEqual([row["symbol"] for row in gainers], ["BIG", "SMALL"])
+        self.assertEqual([row["symbol"] for row in losers], ["LOSER"])
 
 
 class TestGetScreenUndervaluedLargeCaps(unittest.TestCase):

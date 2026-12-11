@@ -779,6 +779,32 @@ def get_screen_undervalued_large_caps():
         return None
 
 
+def _quote_dollar_change(quote):
+    """Return the quote's price change in dollars.
+
+    ``regularMarketChange`` is the currency change. When that field is missing,
+    derive it from ``regularMarketChangePercent`` and the last price. A present
+    change of zero stays zero and does not fall through to the percent.
+    """
+    if quote.get("regularMarketChange") is not None:
+        change = _safe_float(quote.get("regularMarketChange"))
+        return 0.0 if change is None else change
+    price = _safe_float(quote.get("regularMarketPrice"))
+    percent = _safe_float(quote.get("regularMarketChangePercent"))
+    if price is None or percent is None:
+        return 0.0
+    return price * (percent / 100.0)
+
+
+def _dollar_flow(price_change, volume):
+    """Return signed dollar flow: price change times volume."""
+    change = _safe_float(price_change)
+    shares = _safe_float(volume)
+    if not change or not shares:
+        return 0.0
+    return change * shares
+
+
 def get_money_flow_stocks(period="day", direction="in", limit=25):
     """Get top stocks by money flow (net dollar volume) for a given period.
 
@@ -798,7 +824,7 @@ def get_money_flow_stocks(period="day", direction="in", limit=25):
     -------
     list of dict with keys: symbol, shortName, regularMarketPrice,
         regularMarketChange, regularMarketChangePercent, regularMarketVolume,
-        moneyFlow (calculated as price_change * volume)
+        moneyFlow (signed price change in dollars times volume)
     """
     try:
         if period == "day":
@@ -808,11 +834,9 @@ def get_money_flow_stocks(period="day", direction="in", limit=25):
             results = []
             for quote in screen.get("quotes", [])[:limit]:
                 price = quote.get("regularMarketPrice", 0)
-                change = quote.get("regularMarketChange", 0)
+                change = _quote_dollar_change(quote)
                 volume = quote.get("regularMarketVolume", 0)
-                money_flow = (
-                    abs(price * volume * (change / 100)) if price and volume else 0
-                )
+                money_flow = _dollar_flow(change, volume)
 
                 results.append(
                     {
@@ -902,12 +926,7 @@ def get_money_flow_rows(period="week"):
 
                 period_return = ((end_price - start_price) / start_price) * 100
                 avg_volume = hist["Volume"].mean() if "Volume" in hist.columns else 0
-
-                money_flow = (
-                    abs(end_price * avg_volume * (period_return / 100))
-                    if end_price and avg_volume
-                    else 0
-                )
+                money_flow = _dollar_flow(end_price - start_price, avg_volume)
 
                 ticker_data[ticker] = {
                     "symbol": ticker,
@@ -939,13 +958,25 @@ def get_money_flow_rows(period="week"):
 
 
 def sort_money_flow_rows(rows, direction, limit):
-    """Sort pre-scored money-flow rows for a direction and cap the result."""
-    results = list(rows)
-    if direction == "in":
-        results.sort(key=lambda x: x["moneyFlow"], reverse=True)
-    else:
-        results.sort(key=lambda x: x["moneyFlow"], reverse=False)
-    return results[:limit]
+    """Keep rows that moved with ``direction`` and rank them by dollar flow.
+
+    ``in`` is gainers (positive period change) and ``out`` is losers. Both
+    directions are ordered by the absolute dollar flow, largest first, so a
+    large loser is not reported as money flowing in.
+    """
+    want_gainers = direction == "in"
+    selected = []
+    for row in rows:
+        change = _safe_float(row.get("periodChange"))
+        if change is None or change == 0:
+            continue
+        if (change > 0) == want_gainers:
+            selected.append(row)
+    selected.sort(
+        key=lambda row: abs(_safe_float(row.get("moneyFlow")) or 0.0),
+        reverse=True,
+    )
+    return selected[:limit]
 
 
 def _safe_float(value):
