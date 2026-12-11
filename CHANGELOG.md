@@ -13,7 +13,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   aligned with the offline suite (`pytest --ignore=tests/ui`). The badge is
   the passing count. The paragraph also records how many tests were collected
   and how many the PostgreSQL integration module skips when server binaries
-  are absent.
+  are absent
+  ([#244](https://github.com/Greg-2600/oobir/pull/244)).
 - CI gates for linting, static analysis, and tests
   ([#76](https://github.com/Greg-2600/oobir/pull/76)).
 - In-process Prometheus metrics at `GET /metrics`
@@ -63,7 +64,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ### Changed
 
 - The README Tests badge and testing paragraph report the current offline
-  suite: 1,456 passing tests (1,466 collected, 10 skipped) and 97.94% coverage.
+  suite: 1,456 passing tests (1,466 collected, 10 skipped) and 97.94% coverage
+  ([#244](https://github.com/Greg-2600/oobir/pull/244)).
 - AI analysis is opt-in and selects Ollama or an OpenAI-compatible backend
   through environment variables
   ([#126](https://github.com/Greg-2600/oobir/pull/126)).

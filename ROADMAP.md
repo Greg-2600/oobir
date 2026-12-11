@@ -75,13 +75,13 @@ All five items in the previous Now queue are done:
 
 The two gaps found on 10 December are closed:
 
-1. **(S)** Refresh the README test badge and testing paragraph, done here. The badge is the offline passing count. The testing paragraph also records the collected and skipped counts. `tests/test_readme_test_counts.py` collects the suite with `pytest --collect-only --ignore=tests/ui` and fails when those numbers drift. The run below measured 1,456 passed (1,466 collected), 10 skipped, and 97.94% coverage.
+1. **(S)** Refresh the README test badge and testing paragraph, done in #244. The badge is the offline passing count. The testing paragraph also records the collected and skipped counts. `tests/test_readme_test_counts.py` collects the suite with `pytest --collect-only --ignore=tests/ui` and fails when those numbers drift. The run below measured 1,456 passed (1,466 collected), 10 skipped, and 97.94% coverage.
 2. **(S)** Close the last pytest warning, done in #236. #219 removed the project-originated pandas and FastAPI warnings. The remaining `ResourceWarning` came from yfinance's thread-local SQLite cache. The run below reported no warnings.
 
 ## Next
 
 1. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. This run measured 97.94% with the same flags, so a drop of more than 16 points still passes. Pick the new floor from a run on the CI Python, 3.13; this measurement used 3.13.18.
-2. **(S)** Add a contract test that the README's `Tests` badge matches the collected test count, done with the badge refresh above. The badge stays the passing count: every collected test except `tests/test_postgres_integration.py`, which the offline run skips when server binaries are absent. The paragraph's collected count is the full collection. #212 refreshed the prose, and the badge had drifted again as the suite grew.
+2. **(S)** Add a contract test that the README's `Tests` badge matches the collected test count, done in #244 with the badge refresh above. The badge stays the passing count: every collected test except `tests/test_postgres_integration.py`, which the offline run skips when server binaries are absent. The paragraph's collected count is the full collection. #212 refreshed the prose, and the badge had drifted again as the suite grew.
 3. **(S)** Add a changelog, done in #213. `CHANGELOG.md` uses Keep a Changelog format with an Unreleased section and a `v1.0.0` entry, and the README links to it.
 
 ## Later
