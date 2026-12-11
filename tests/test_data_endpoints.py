@@ -852,6 +852,20 @@ class TestDataEndpoints(unittest.TestCase):
 
     @patch("db.get_cached_data", return_value=None)
     @patch("db.set_cached_data")
+    @patch("flow.get_money_flow_rows", return_value=None)
+    def test_money_flow_screener_non_day_without_rows_returns_null(
+        self, mock_get_money_flow_rows, mock_set_cache, mock_get_cache
+    ):
+        """A non-day period with no rows caches the miss and returns null."""
+        response = self.client.get("/api/screener/money-flow?period=month&direction=in")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.json())
+        mock_get_money_flow_rows.assert_called_once_with("month")
+        mock_set_cache.assert_called_once_with("money-flow", None, "month")
+
+    @patch("db.get_cached_data", return_value=None)
+    @patch("db.set_cached_data")
     @patch("flow_api.get_fundamentals_payload")
     def test_batch_fundamentals(
         self, mock_get_fundamentals, mock_set_cache, mock_get_cache

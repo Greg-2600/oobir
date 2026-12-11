@@ -223,6 +223,30 @@ class TestGetTradingStrategy(unittest.TestCase):
         self.assertIn("Error generating strategy", result["signals"])
         self.assertIn("error", result)
 
+    @patch("flow.get_analyst_price_targets")
+    @patch("flow.get_price_history")
+    def test_missing_indicators_produce_wait_without_macd_bias(
+        self, mock_price, mock_targets
+    ):
+        mock_price.return_value = _price_history([100.0] * 25)
+        mock_targets.return_value = None
+        indicators = _indicators(
+            sma_20=None,
+            sma_50=None,
+            rsi=None,
+            macd=None,
+            macd_signal=None,
+            bb_upper=None,
+            bb_lower=None,
+        )
+
+        with patch("flow._compute_technical_indicators", return_value=indicators):
+            result = json.loads(flow.get_trading_strategy("AAPL"))
+
+        self.assertEqual(result["strategy_type"], "WAIT")
+        self.assertEqual(result["confidence"], "LOW")
+        self.assertEqual(result["signals"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

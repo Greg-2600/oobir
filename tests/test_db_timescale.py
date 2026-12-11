@@ -2,6 +2,7 @@
 
 import unittest
 from datetime import UTC, date, datetime
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 
@@ -46,6 +47,22 @@ class TestDbTimescale(unittest.TestCase):
         mock_conn = self._mock_conn()
         result = insert_price_history_rows(mock_conn, [])
         self.assertEqual(result, 0)
+
+    def test_execute_values_delegates_to_extras(self):
+        import db_timescale
+
+        fake_execute = MagicMock(return_value="inserted")
+        fake_extras = SimpleNamespace(execute_values=fake_execute)
+
+        with patch.dict(db_timescale.__dict__, {"extras": fake_extras}):
+            result = db_timescale.execute_values(
+                "cursor", "INSERT %s", [("AAPL",)], page_size=250
+            )
+
+        self.assertEqual(result, "inserted")
+        fake_execute.assert_called_once_with(
+            "cursor", "INSERT %s", [("AAPL",)], page_size=250
+        )
 
     def test_insert_price_history_rows_success(self):
         from db_timescale import insert_price_history_rows

@@ -333,6 +333,28 @@ class TestAIHelpers(unittest.TestCase):
 
         self.assertEqual(flow.get_ai_fundamental_analysis("AAPL"), "analysis")
 
+    @patch.object(flow, "_chat_completion")
+    @patch.object(flow, "_ensure_chat_backend")
+    @patch.object(flow, "get_fundamentals")
+    def test_fundamental_analysis_matches_alternate_key_casing(
+        self, mock_fundamentals, _mock_ensure, mock_chat
+    ):
+        mock_fundamentals.return_value = json.dumps(
+            {"Symbol": "AAPL", "MarketCap": 3_000_000_000_000}
+        )
+        mock_chat.return_value = SimpleNamespace(
+            message=SimpleNamespace(content="analysis")
+        )
+
+        self.assertEqual(flow.get_ai_fundamental_analysis("AAPL"), "analysis")
+
+        messages = mock_chat.call_args.kwargs["messages"]
+        summary = json.loads(messages[1]["content"].split("\n", 1)[1])
+        fundamentals_summary = summary["fundamentals_summary"]
+        self.assertEqual(fundamentals_summary["symbol"], "AAPL")
+        self.assertEqual(fundamentals_summary["marketCap"], 3_000_000_000_000)
+        self.assertEqual(fundamentals_summary["marketCapBillions"], 3000.0)
+
 
 class TestIncomeStatementAnalysis(unittest.TestCase):
     def _call(self, statement, content="Revenue & Profitability: ok"):
