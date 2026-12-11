@@ -140,6 +140,11 @@ class TestDecisionEngineHelpers(unittest.TestCase):
         )
         self.assertTrue(math.isnan(flow_api._pearson_correlation([1.0], [2.0])))
 
+    def test_pearson_correlation_is_nan_when_variance_overflows(self):
+        self.assertTrue(
+            math.isnan(flow_api._pearson_correlation([1e154, -1e154], [1.0, 2.0]))
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

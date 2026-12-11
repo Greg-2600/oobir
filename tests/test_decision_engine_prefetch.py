@@ -122,6 +122,65 @@ class TestPortfolioMarketDataPrefetch(unittest.TestCase):
         set_cached.assert_not_called()
         conn.close.assert_called_once()
 
+    def test_prefetch_returns_when_connection_cannot_be_opened(self):
+        with (
+            patch("flow_api.db_timescale.is_configured", return_value=True),
+            patch("flow_api.db.get_cached_data", return_value=None),
+            patch(
+                "flow_api.db_timescale.get_conn",
+                side_effect=RuntimeError("database down"),
+            ),
+            patch("flow_api.db.set_cached_data") as set_cached,
+        ):
+            flow_api._prefetch_portfolio_market_data(["MSFT"])
+
+        set_cached.assert_not_called()
+
+    def test_prefetch_skips_missing_and_empty_rows_and_isolates_errors(self):
+        conn = MagicMock()
+        rows = {
+            "MSFT": {"ticker": "MSFT", "raw_info": {"currentPrice": 200.0}},
+            "BAD": {"ticker": "BAD"},
+        }
+        history = {
+            "MSFT": _price_history(200.0)["data"],
+            "MISSING": _price_history(300.0)["data"],
+            "BAD": [],
+        }
+        stored = {}
+
+        def convert(row, symbol):
+            if symbol == "BAD":
+                raise ValueError("corrupt row")
+            return {"symbol": symbol}
+
+        def set_cached(endpoint, data, symbol):
+            stored[(endpoint, symbol)] = data
+
+        with (
+            patch("flow_api.db_timescale.is_configured", return_value=True),
+            patch("flow_api.db_timescale.get_conn", return_value=conn),
+            patch(
+                "flow_api.db_timescale.fetch_latest_fundamentals_bulk",
+                return_value=rows,
+            ),
+            patch(
+                "flow_api.db_timescale.fetch_price_history_bulk",
+                return_value=history,
+            ),
+            patch("flow_api.db.get_cached_data", return_value=None),
+            patch("flow_api._fundamentals_payload_from_db_row", side_effect=convert),
+            patch("flow_api.db.set_cached_data", side_effect=set_cached),
+        ):
+            flow_api._prefetch_portfolio_market_data(["MSFT", "MISSING", "BAD"])
+
+        self.assertEqual(stored[("fundamentals", "MSFT")], {"symbol": "MSFT"})
+        self.assertNotIn(("fundamentals", "MISSING"), stored)
+        self.assertNotIn(("fundamentals", "BAD"), stored)
+        self.assertIn(("price-history", "MSFT"), stored)
+        self.assertIn(("price-history", "MISSING"), stored)
+        self.assertNotIn(("price-history", "BAD"), stored)
+
     def test_decision_payload_matches_per_symbol_path(self):
         holdings = ["MSFT", "NVDA"]
         fundamentals = {

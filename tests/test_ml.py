@@ -9,7 +9,7 @@ import unittest
 import warnings
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pandas as pd
@@ -17,6 +17,7 @@ import pandas as pd
 # Ensure project root is on path.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 import flow_api
@@ -30,6 +31,7 @@ from ml import (
     limits,
     model,
 )
+from routers import ml as ml_router
 
 
 def _sample_price_df(days: int = 200, uptrend: bool = True) -> pd.DataFrame:
@@ -1401,6 +1403,62 @@ class TestBacktestFunctions(unittest.TestCase):
         self.assertIsInstance(summary, str)
         self.assertIn("Samples", summary)
         self.assertIn("Accuracy", summary)
+
+
+class TestPredictionFallbackHelpers(unittest.TestCase):
+    """Guard the baseline path when prices are short, zero-based, or empty."""
+
+    def test_sanitize_prediction_payload_handles_nested_sequences(self):
+        payload = {
+            "values": [float("nan"), {"up": float("inf")}, True],
+            "tuple": (1, float("-inf")),
+        }
+
+        result = ml_router.sanitize_prediction_payload(payload)
+
+        self.assertEqual(
+            result,
+            {
+                "values": [None, {"up": None}, True],
+                "tuple": [1, None],
+            },
+        )
+
+    def test_pct_return_is_zero_without_enough_rows(self):
+        self.assertEqual(ml_router._pct_return(pd.Series([100.0, 101.0]), 5), 0.0)
+
+    def test_pct_return_is_zero_when_base_price_is_zero(self):
+        closes = pd.Series([9.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+
+        self.assertEqual(ml_router._pct_return(closes, 5), 0.0)
+
+    def test_bounded_rejects_non_positive_scale(self):
+        self.assertEqual(ml_router._bounded(1.0, 0.0), 0.0)
+        self.assertEqual(ml_router._bounded(1.0, -2.0), 0.0)
+        self.assertEqual(ml_router._bounded(2.0, 4.0), 0.5)
+
+    def test_baseline_prediction_rejects_a_frame_without_valid_closes(self):
+        frame = pd.DataFrame({"Close": [float("nan"), float("inf"), None]})
+
+        with self.assertRaises(HTTPException) as caught:
+            ml_router._baseline_prediction("BAD", frame, 5)
+
+        self.assertEqual(caught.exception.status_code, 422)
+        self.assertIn("No valid close prices", caught.exception.detail)
+
+    def test_predict_payload_reraises_non_503_predictor_errors(self):
+        with (
+            patch.object(flow_api, "_ml_price_frame", return_value=MagicMock()),
+            patch.object(
+                flow_api,
+                "_require_predictor",
+                side_effect=HTTPException(status_code=500, detail="model corrupt"),
+            ),
+            self.assertRaises(HTTPException) as caught,
+        ):
+            ml_router.predict_payload("AAPL")
+
+        self.assertEqual(caught.exception.status_code, 500)
 
 
 if __name__ == "__main__":

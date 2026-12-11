@@ -2,7 +2,7 @@
 
 import json
 import unittest
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -171,6 +171,57 @@ class TestHeadlineSentiment(unittest.TestCase):
         self.assertEqual(
             market_data.score_news_sentiment("Don’t sell it")[1], "Bullish"
         )
+
+
+class TestNewsNormalizationHelpers(unittest.TestCase):
+    """Provider timestamps come in several shapes and some are unusable."""
+
+    def test_iso_datetime_accepts_seconds_millis_and_datetimes(self):
+        self.assertEqual(market_data._iso_datetime(1765100000), "2025-12-07T09:33:20Z")
+        self.assertEqual(
+            market_data._iso_datetime(1765100000000), "2025-12-07T09:33:20Z"
+        )
+        self.assertEqual(
+            market_data._iso_datetime(datetime(2026, 1, 2, 3, 4, 5)),
+            "2026-01-02T03:04:05Z",
+        )
+        self.assertEqual(
+            market_data._iso_datetime(datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)),
+            "2026-01-02T03:04:05Z",
+        )
+        self.assertEqual(
+            market_data._iso_datetime("2026-01-02T03:04:05"),
+            "2026-01-02T03:04:05Z",
+        )
+
+    def test_iso_datetime_discards_unusable_values(self):
+        for value in ("", "   ", "not-a-date", float("nan"), 1e20):
+            with self.subTest(value=value):
+                self.assertIsNone(market_data._iso_datetime(value))
+
+    def test_content_provider_publish_time_is_used(self):
+        item = {
+            "content": {
+                "title": "Provider timestamped headline",
+                "providerPublishTime": 1765100000,
+            }
+        }
+
+        normalized = market_data._normalize_news_item(item)
+
+        self.assertEqual(normalized["publishedAt"], "2025-12-07T09:33:20Z")
+
+    def test_price_window_skips_rows_with_no_date(self):
+        rows = [
+            {"Date": None, "Close": 1.0},
+            {"Date": "2024-01-02", "Close": 2.0},
+            {"Date": "2023-12-31", "Close": 3.0},
+            "not a row",
+        ]
+
+        filtered = market_data._filter_price_rows(rows, "2024-01-01", "2024-01-31")
+
+        self.assertEqual(filtered, [{"Date": "2024-01-02", "Close": 2.0}])
 
 
 class TestBatchCalendarEndpoint(unittest.TestCase):
