@@ -64,6 +64,10 @@ def test_documented_endpoint_category_counts_match_their_bullets():
 def test_readme_has_no_stale_public_counts():
     for stale in (
         "Tests-420_Passing",
+        "Tests-1353_Passing",
+        "1,353 passing tests",
+        "1,363 collected",
+        "97.76%",
         "76% code coverage",
         "flow_api.py (67%)",
         "October 2026",

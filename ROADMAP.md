@@ -73,15 +73,15 @@ All five items in the previous Now queue are done:
 4. **(S)** Use one Python version in the image, in CI, and in the README, done in #90. The image is `python:3.13-slim`, every workflow uses `3.13`, the README says 3.13+, and `tests/test_python_version_alignment.py` locks it.
 5. **(M)** Preload S&P 500 members in the daily sync (issue [#193](https://github.com/Greg-2600/oobir/issues/193)), done in #194. When no tickers are given, add up to 50 members that are not stored yet and fetch about one year of prices for each new member. The constituent list comes from Wikipedia when it is valid and from the checked in `sp500_tickers.txt` otherwise. Preload can be turned off with an environment variable or a command line flag.
 
-Newly discovered gaps:
+The two gaps found on 10 December are closed:
 
-1. **(S)** Refresh the README test badge and testing paragraph after #208–#232. The badge still says 1,353 passing tests and the testing section says 97.76% coverage; the run below measured 1,412 passed (1,422 collected), 10 skipped, and 97.86% coverage.
-2. **(S)** Close the last pytest warning. #219 removed the project-originated pandas and FastAPI warnings; one `ResourceWarning` for an unclosed SQLite connection remains in `tests/test_web_ui_integration.py`.
+1. **(S)** Refresh the README test badge and testing paragraph, done here. The badge is the offline passing count. The testing paragraph also records the collected and skipped counts. `tests/test_readme_test_counts.py` collects the suite with `pytest --collect-only --ignore=tests/ui` and fails when those numbers drift. The run below measured 1,456 passed (1,466 collected), 10 skipped, and 97.94% coverage.
+2. **(S)** Close the last pytest warning, done in #236. #219 removed the project-originated pandas and FastAPI warnings. The remaining `ResourceWarning` came from yfinance's thread-local SQLite cache. The run below reported no warnings.
 
 ## Next
 
-1. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. This run measured 97.86% with the same flags, so a drop of more than 16 points still passes. Pick the new floor from a run on the CI Python, 3.13; this measurement used 3.13.5.
-2. **(S)** Add a contract test that the README's `Tests` badge matches the collected test count. #212 refreshed the prose, but the badge drifted again as the suite grew.
+1. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. This run measured 97.94% with the same flags, so a drop of more than 16 points still passes. Pick the new floor from a run on the CI Python, 3.13; this measurement used 3.13.18.
+2. **(S)** Add a contract test that the README's `Tests` badge matches the collected test count, done with the badge refresh above. The badge stays the passing count: every collected test except `tests/test_postgres_integration.py`, which the offline run skips when server binaries are absent. The paragraph's collected count is the full collection. #212 refreshed the prose, and the badge had drifted again as the suite grew.
 3. **(S)** Add a changelog, done in #213. `CHANGELOG.md` uses Keep a Changelog format with an Unreleased section and a `v1.0.0` entry, and the README links to it.
 
 ## Later
@@ -93,7 +93,7 @@ Applying `deploy/k8s/` remains the operator step in `docs/AZURE_K3S.md`: the man
 
 ## Quality and DevOps
 
-Measured on 10 December 2026 from a clean tree at `cc7944e`, using a virtualenv installed from `requirements.txt` and `dev-requirements.txt` on CPython 3.13.5. CI runs this suite on 3.13. The command matches the test job, including the coverage floor:
+Measured on 11 December 2026 from this tree, using a virtualenv installed from `requirements.txt` and `dev-requirements.txt` on CPython 3.13.18. CI runs this suite on 3.13. The command matches the test job, including the coverage floor:
 
 ```bash
 python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
@@ -101,20 +101,20 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,412 |
+| Passed | 1,456 |
 | Skipped | 10 |
 | Failed | 0 |
-| Warnings | 1 |
-| Statements | 17,954 |
-| Missed | 385 |
-| Coverage | 97.86% |
+| Warnings | 0 |
+| Statements | 18,636 |
+| Missed | 384 |
+| Coverage | 97.94% |
 | Floor in `ci.yml` | 81% |
 
-The 10 skips are the whole of `tests/test_postgres_integration.py`. The skip reason is that PostgreSQL server binaries are not installed (`OOBIR_TEST_PG_BINDIR` was unset). `db_timescale.py` is at 99% in this run (139 statements, 1 missed). The integration module itself reports 23% because those tests did not execute. `tests/ui` is excluded here, as in CI.
+The 10 skips are the whole of `tests/test_postgres_integration.py`. The skip reason is that PostgreSQL server binaries are not installed (`OOBIR_TEST_PG_BINDIR` was unset). `db_timescale.py` is at 99% in this run (139 statements, 1 missed). The integration module itself reports 21% because those tests did not execute. `tests/ui` is excluded here, as in CI.
 
-`routers/market_data.py` and `routers/ml.py` are the lowest application modules at 97% (330 statements with 10 missed, and 218 statements with 6 missed). `flow_api.py` is at 98% (899 statements, 16 missed), and `flow.py` is at 99% (1,121 statements, 3 missed). `routers/screener.py` is at 98%, `db_timescale.py` is at 99%, and `llm_backends.py` and `market_data_fallback.py` are at 100%.
+`routers/screener.py` is the lowest application module at 98% (59 statements, 1 missed). `flow.py` and `db_timescale.py` are at 99% (1,130 statements with 4 missed, and 139 statements with 1 missed). `flow_api.py` (914 statements), `routers/market_data.py` (330 statements), `routers/ml.py` (218 statements), `llm_backends.py`, and `market_data_fallback.py` are at 100%. `ml/config.py`, `ml/explore.py`, and `ml/labels.py` are at 100% as well.
 
-The single warning is a `ResourceWarning: unclosed database` raised by `tests/test_web_ui_integration.py::TestTrendPredictionFeature::test_fundamentals_supports_dividend_indicator`. #219 removed the earlier pandas and FastAPI warnings; this test still leaves a SQLite connection open.
+This run reported no warnings. #219 removed the project-originated pandas and FastAPI warnings, and #236 closes yfinance's thread-local SQLite caches after provider calls.
 
 `ci.yml` runs Ruff check, Ruff format, ESLint, ShellCheck, Hadolint, yamllint, actionlint, markdownlint, SQLFluff, and pytest. markdownlint's glob is `README.md` and `docs/**/*.md`, so this root file is outside that job. `dev-requirements.txt` includes mypy and Black, but no workflow runs either. The README's quality section lists only the gates CI runs: Ruff, npm, ShellCheck, yamllint, markdownlint, SQLFluff, Bandit, and pytest.
 
@@ -130,5 +130,5 @@ Open pull requests are listed under [Current state](#current-state).
 - The k8s app image is pinned to one digest, while `timescale/timescaledb:latest-pg16`, `nginx:alpine`, and `ollama/ollama:latest` float. The manifests are unapplied. Compose Postgres has no memory limit. The k8s Postgres limit is 1Gi. `docs/AZURE_K3S.md` describes the `netweather` node as amd64 with 4 GB. The README says a full daily sync and an ML train or backtest should not run at the same time on a small host, and it describes the sync limits as protection on a 4 GB server.
 - Browser coverage is the two manual Selenium tests. `web/app.js` is 3,958 lines, and the shared mobile nav from #136 is not one of those two tests.
 - When the telemetry guard in `fastapi_app.py` trips, FastAPI's native tracing, metrics, and logs are turned off for that process. `GET /metrics` still reports the in-process counters.
-- The README's badge and testing paragraph report 1,353 passing tests and 97.76% coverage from #212. This run measured 1,412 passed and 97.86%; the gap is tracked under Now and Next.
+- The README's badge and testing paragraph reported 1,353 passing tests and 97.76% coverage after #212. They now report 1,456 passing tests and 97.94% coverage, and `tests/test_readme_test_counts.py` locks the counts to the offline collection. The coverage floor in `ci.yml` is still 81%.
 - `git shortlog` on `main` lists the author strings Gregory Baker, Greg Baker, Greg, greg, and dependabot[bot].
