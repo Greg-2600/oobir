@@ -13,6 +13,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   FastAPI's native tracing, metrics, and logs are enabled (`1`) or were
   disabled by the `fastapi_app.py` guard (`0`), so operators can see why native
   telemetry is unavailable. The in-process request metrics are unchanged.
+- Local mypy check for `routers/` and `app_version.py`
+  ([#259](https://github.com/Greg-2600/oobir/pull/259)).
+  `mypy.ini` is the config, `python -m mypy` is the command, and
+  `tests/test_mypy_routers.py` runs that scope offline, skipping when mypy
+  is not installed. Third-party libraries without stubs use
+  `ignore_missing_imports`. No workflow runs mypy as its own step.
 - `GET /api/version` identifies the running build
   ([#255](https://github.com/Greg-2600/oobir/pull/255)).
   `version` is the product version (`APP_VERSION`, the same value as the
