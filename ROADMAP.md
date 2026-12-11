@@ -77,6 +77,7 @@ The two gaps found on 10 December are closed:
 
 1. **(S)** Refresh the README test badge and testing paragraph, done in #244. The badge and testing paragraph now report this run: 1,456 passed (1,466 collected), 10 skipped, and 97.94% coverage. Those figures are a snapshot. They are not locked to the live collected count. #242 pinned the badge that way and was closed, because every later pull request that adds a test would fail until the README was edited.
 2. **(S)** Close the last pytest warning, done in #236. #219 removed the project-originated pandas and FastAPI warnings. The remaining `ResourceWarning` came from yfinance's thread-local SQLite cache. The run below reported no warnings.
+3. **(S)** Check static page accessibility offline, done in #252. `tests/test_web_a11y_dom.py` parses every `web/*.html` page with `html.parser` and does not open a browser. Each page needs one `h1`, a skip link to main content, a label or `aria-label` on form controls, `alt` on images, `scope` on table headers, an accessible name on buttons, and `lang` on `<html>`. The README quality section lists the same rules.
 
 ## Next
 
