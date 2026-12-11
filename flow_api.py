@@ -23,7 +23,7 @@ from fastapi import (
 )
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -40,12 +40,13 @@ import runtime_env
 from fastapi_app import build_fastapi
 from lazy_import import LazyModule
 from rate_limit import limiter
-from request_metrics import PROMETHEUS_CONTENT_TYPE, REQUEST_METRICS
+from request_metrics import REQUEST_METRICS
 from routers.ai import router as ai_router
 from routers.batch_export import router as batch_export_router
 from routers.cache import router as cache_router
 from routers.database import router as database_router
 from routers.market_data import router as market_data_router
+from routers.metrics import router as metrics_router
 from routers.ml import router as ml_router
 from routers.screener import router as screener_router
 from routers.strategy import router as strategy_router
@@ -404,13 +405,9 @@ async def unhandled_exception_handler(_request: Request, exc: Exception):
 
 app.include_router(system_router)
 
+# ── Prometheus Metrics Endpoint ─────────────────────────────────────────────
 
-@app.get("/metrics")
-def metrics_endpoint() -> PlainTextResponse:
-    """Expose in-process request metrics in Prometheus text format."""
-    return PlainTextResponse(
-        REQUEST_METRICS.render(), media_type=PROMETHEUS_CONTENT_TYPE
-    )
+app.include_router(metrics_router)
 
 
 def _call_flow(flow_function, *args, **kwargs):
