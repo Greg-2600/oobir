@@ -51,6 +51,59 @@ class TestBacktestGuardBranches(unittest.TestCase):
         self.assertEqual(result["n_features"], 1)
         self.assertGreater(result["n_samples"], 0)
 
+    def test_frame_without_date_column_is_backtested_in_input_order(self):
+        # Multi-ticker frames may not carry a Date column; the walk-forward
+        # split then follows the row order as supplied instead of failing.
+        result = backtest.run_backtest(
+            _frame(70).drop(columns=["Date"]),
+            folds=2,
+            min_train=60,
+        )
+
+        self.assertNotIn("error", result)
+        self.assertEqual(result["n_samples"], 10)
+        self.assertEqual(result["horizon_days"], backtest.config.HORIZON_DAYS)
+
+    def test_frames_at_or_below_the_minimum_training_size(self):
+        cases = (
+            (69, False),
+            (70, True),
+        )
+        for rows, expected_valid in cases:
+            with self.subTest(rows=rows):
+                result = backtest.run_backtest(
+                    _frame(rows),
+                    folds=2,
+                    min_train=60,
+                )
+
+                self.assertEqual(result["n_samples"] > 0, expected_valid)
+                self.assertEqual("error" in result, not expected_valid)
+
+    def test_non_positive_fold_count_is_clamped_to_one(self):
+        for folds in (0, -3):
+            with self.subTest(folds=folds):
+                result = backtest.run_backtest(
+                    _frame(70),
+                    folds=folds,
+                    min_train=60,
+                )
+
+                self.assertEqual(result["folds"], 1)
+                self.assertGreater(result["n_samples"], 0)
+
+    def test_custom_model_name_is_reported_in_the_result(self):
+        result = backtest.run_backtest(
+            _frame(70),
+            folds=2,
+            min_train=60,
+            model_name="extra_trees",
+        )
+
+        self.assertEqual(result["model_name"], "extra_trees")
+        self.assertEqual(result["n_features"], 1)
+        self.assertGreater(result["n_samples"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()
