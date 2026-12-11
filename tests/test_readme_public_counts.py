@@ -71,5 +71,6 @@ def test_readme_has_no_stale_public_counts():
         "30 production",
         "40+ Comprehensive",
         "44 Endpoints",
+        "47 Endpoints",
     ):
         assert stale not in README

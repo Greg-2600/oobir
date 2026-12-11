@@ -5,7 +5,7 @@
 ![Docker](https://img.shields.io/badge/Cloud_Native-Docker-blue?logo=docker)
 ![AI](https://img.shields.io/badge/AI-Ollama_LLM-purple?logo=ai)
 ![HTML5](https://img.shields.io/badge/Web_UI-HTML5_CSS3_JS-orange?logo=html5)
-![Tests](https://img.shields.io/badge/Tests-1216_Passing-brightgreen)
+![Tests](https://img.shields.io/badge/Tests-1353_Passing-brightgreen)
 ![Status](https://img.shields.io/badge/Status-Production_Ready-success)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23966299.svg)](https://doi.org/10.5281/zenodo.23966299)
 [![CI](https://github.com/Greg-2600/oobir/actions/workflows/ci.yml/badge.svg)](https://github.com/Greg-2600/oobir/actions/workflows/ci.yml)
@@ -1474,7 +1474,7 @@ Ollama.
 │  • Handle user interactions              │
 │  • On-demand AI button loading           │
 ├─────────────────────────────────────────┤
-│    REST API (FastAPI) - 47 Endpoints     │
+│    REST API (FastAPI) - 50 Endpoints     │
 └─────────────────────────────────────────┘
 ```
 
@@ -1563,7 +1563,7 @@ docker compose exec app pytest tests/ -v
 - ✅ **Database caching behavior verified**: Cache hits/misses tested in all endpoints
 - ✅ **Cache behavior verified**: Tests validate `set_cached_data()` is called exactly once per successful request
 - ✅ **CI browser smoke tests**: GitHub Actions validates critical Selenium user flows on headless Chrome
-- ✅ **Code coverage**: 97.66% overall — ml/config.py (100%), db_timescale.py (100%), ml/explore.py (100%), ml/labels.py (100%), flow_api.py (99%)
+- ✅ **Code coverage**: 97.76% overall across 1,353 passing tests (1,363 collected, 10 skipped) — ml/config.py (100%), db_timescale.py (99%), ml/explore.py (100%), ml/labels.py (100%), flow_api.py (98%)
 
 #### Test Files
 
