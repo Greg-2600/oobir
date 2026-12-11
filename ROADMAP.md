@@ -75,13 +75,13 @@ All five items in the previous Now queue are done:
 
 The two gaps found on 10 December are closed:
 
-1. **(S)** Refresh the README test badge and testing paragraph, done in #244. The badge is the offline passing count. The testing paragraph also records the collected and skipped counts. `tests/test_readme_test_counts.py` collects the suite with `pytest --collect-only --ignore=tests/ui` and fails when those numbers drift. The run below measured 1,456 passed (1,466 collected), 10 skipped, and 97.94% coverage.
+1. **(S)** Refresh the README test badge and testing paragraph, done in #244. The badge and testing paragraph now report this run: 1,456 passed (1,466 collected), 10 skipped, and 97.94% coverage. Those figures are a snapshot. They are not locked to the live collected count. #242 pinned the badge that way and was closed, because every later pull request that adds a test would fail until the README was edited.
 2. **(S)** Close the last pytest warning, done in #236. #219 removed the project-originated pandas and FastAPI warnings. The remaining `ResourceWarning` came from yfinance's thread-local SQLite cache. The run below reported no warnings.
 
 ## Next
 
 1. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. This run measured 97.94% with the same flags, so a drop of more than 16 points still passes. Pick the new floor from a run on the CI Python, 3.13; this measurement used 3.13.18.
-2. **(S)** Add a contract test that the README's `Tests` badge matches the collected test count, done in #244 with the badge refresh above. The badge stays the passing count: every collected test except `tests/test_postgres_integration.py`, which the offline run skips when server binaries are absent. The paragraph's collected count is the full collection. #212 refreshed the prose, and the badge had drifted again as the suite grew.
+2. **(S)** Add a contract test that the README's `Tests` badge matches the collected test count. Not taken. #212 refreshed the prose and the badge drifted again, but #242 and the first draft of #244 showed that failing CI whenever the collected count changes is more friction than value.
 3. **(S)** Add a changelog, done in #213. `CHANGELOG.md` uses Keep a Changelog format with an Unreleased section and a `v1.0.0` entry, and the README links to it.
 
 ## Later
@@ -130,5 +130,5 @@ Open pull requests are listed under [Current state](#current-state).
 - The k8s app image is pinned to one digest, while `timescale/timescaledb:latest-pg16`, `nginx:alpine`, and `ollama/ollama:latest` float. The manifests are unapplied. Compose Postgres has no memory limit. The k8s Postgres limit is 1Gi. `docs/AZURE_K3S.md` describes the `netweather` node as amd64 with 4 GB. The README says a full daily sync and an ML train or backtest should not run at the same time on a small host, and it describes the sync limits as protection on a 4 GB server.
 - Browser coverage is the two manual Selenium tests. `web/app.js` is 3,958 lines, and the shared mobile nav from #136 is not one of those two tests.
 - When the telemetry guard in `fastapi_app.py` trips, FastAPI's native tracing, metrics, and logs are turned off for that process. `GET /metrics` still reports the in-process counters.
-- The README's badge and testing paragraph reported 1,353 passing tests and 97.76% coverage after #212. They now report 1,456 passing tests and 97.94% coverage, and `tests/test_readme_test_counts.py` locks the counts to the offline collection. The coverage floor in `ci.yml` is still 81%.
+- The README's badge and testing paragraph reported 1,353 passing tests and 97.76% coverage after #212. #244 refreshed them to 1,456 passing tests and 97.94% coverage. The figures are a snapshot, not a live lock. The coverage floor in `ci.yml` is still 81%.
 - `git shortlog` on `main` lists the author strings Gregory Baker, Greg Baker, Greg, greg, and dependabot[bot].

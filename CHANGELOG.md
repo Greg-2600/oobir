@@ -9,12 +9,6 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
-- A contract test that keeps the README Tests badge and testing paragraph
-  aligned with the offline suite (`pytest --ignore=tests/ui`). The badge is
-  the passing count. The paragraph also records how many tests were collected
-  and how many the PostgreSQL integration module skips when server binaries
-  are absent
-  ([#244](https://github.com/Greg-2600/oobir/pull/244)).
 - CI gates for linting, static analysis, and tests
   ([#76](https://github.com/Greg-2600/oobir/pull/76)).
 - In-process Prometheus metrics at `GET /metrics`
