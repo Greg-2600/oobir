@@ -39,6 +39,27 @@ def _yfinance():
     return _YFINANCE
 
 
+def close_yfinance_sqlite_caches():
+    """Close yfinance's thread-local SQLite caches on the current thread.
+
+    yfinance keeps cookies, timezones and ISIN lookups in SQLite databases whose
+    connections live in thread-local state. API routes run synchronous flow
+    helpers on worker threads; when such a thread exits, its last reference to
+    an open connection can disappear and CPython reports
+    ``ResourceWarning: unclosed database``. Closing the caches here, on the
+    thread that used yfinance, releases the handle deterministically.
+    """
+    cache_module = sys.modules.get("yfinance.cache")
+    if cache_module is None:
+        return
+
+    for manager_name in ("_CookieDBManager", "_TzDBManager", "_ISINDBManager"):
+        manager = getattr(cache_module, manager_name, None)
+        close_db = getattr(manager, "close_db", None)
+        if close_db is not None:
+            close_db()
+
+
 def __getattr__(name):
     """Expose ``flow.yf`` lazily without importing yfinance at module load."""
     if name == "yf":
