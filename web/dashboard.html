@@ -414,6 +414,7 @@
     const LOADER = '<div class="loading-wrap" style="width:100%"><div class="loading-dots">LOADING</div></div>';
 
     // ── Helpers ───────────────────────────────────────────────
+    function escapeHtml(v){return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\x22/g,'&quot;').replace(/\x27/g,'&#39;');}
     function pctColor(v) { return v >= 0 ? 'var(--green)' : 'var(--red)'; }
     function hmColor(v) {
         if (v > 6) return '#166534';
@@ -519,8 +520,8 @@
             if (!host) return;
             const title = host.getAttribute('data-tip-title');
             const sub = host.getAttribute('data-tip-sub');
-            tipEl.innerHTML = (title ? `<span class="tip-title">${title}</span>` : '')
-                + (sub ? `<span class="tip-sub">${sub}</span>` : '');
+            tipEl.innerHTML = (title ? `<span class="tip-title">${escapeHtml(title)}</span>` : '')
+                + (sub ? `<span class="tip-sub">${escapeHtml(sub)}</span>` : '');
             tipEl.classList.add('show');
             positionTip(e);
         });

@@ -232,6 +232,8 @@
     const API = window.OOBIR_API_BASE || window.location.origin;
     const $ = id => document.getElementById(id);
 
+    function escapeHtml(v){return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\x22/g,'&quot;').replace(/\x27/g,'&#39;');}
+
     let priceData = {};
     let correlationMatrix = [];
     let tickers = [];
@@ -407,12 +409,12 @@
 
         let html = '<thead><tr><th class="corner">Ticker</th>';
         for (let j = 0; j < n; j++) {
-            html += `<th>${tickerList[j]}</th>`;
+            html += `<th>${escapeHtml(tickerList[j])}</th>`;
         }
         html += '</tr></thead><tbody>';
 
         for (let i = 0; i < n; i++) {
-            html += `<tr><th class="row-header">${tickerList[i]}</th>`;
+            html += `<tr><th class="row-header">${escapeHtml(tickerList[i])}</th>`;
             for (let j = 0; j < n; j++) {
                 const corr = matrix[i][j];
                 const bg = correlationColor(corr);
@@ -658,12 +660,12 @@
         grid.innerHTML = `
             <div class="stat-card">
                 <div class="sc-label">Most Correlated Pair</div>
-                <div class="sc-value" style="color:var(--red)">${maxPair ? maxPair.join(' / ') : '—'}</div>
+                <div class="sc-value" style="color:var(--red)">${maxPair ? escapeHtml(maxPair.join(' / ')) : '—'}</div>
                 <div class="sc-sub">r = ${maxCorr.toFixed(3)} (diversification risk)</div>
             </div>
             <div class="stat-card ${minCorr < 0 ? 'good-hedge' : ''}">
                 <div class="sc-label">Least Correlated Pair</div>
-                <div class="sc-value" style="color:${minCorr < 0 ? 'var(--green)' : 'var(--text-primary)'}">${minPair ? minPair.join(' / ') : '—'}</div>
+                <div class="sc-value" style="color:${minCorr < 0 ? 'var(--green)' : 'var(--text-primary)'}">${minPair ? escapeHtml(minPair.join(' / ')) : '—'}</div>
                 <div class="sc-sub">r = ${minCorr.toFixed(3)} ${minCorr < 0 ? '(good hedge)' : ''}</div>
             </div>
             <div class="stat-card">
