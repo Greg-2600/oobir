@@ -187,6 +187,7 @@ class TestResponsiveAndContrast(unittest.TestCase):
         pairs = [
             ("#848d97", "#0d1117"),
             ("#848d97", "#161b22"),
+            ("#c9d1d9", "#161b22"),
             ("#848d97", "#1c2128"),
             ("#4b5563", "#ffffff"),
             ("#4b5563", "#f8fafc"),

@@ -14,8 +14,9 @@ client, and a proxy route before it can be documented as a supported interface.
 | ----------- | --------------- | --------------- | ------------------- |
 | v1          | 1.0.0           | none (`/api/*`) | Current, supported  |
 
-The product version is reported by `app.version` in `flow_api.py` and by
-`CITATION.cff`. The API contract is the generated OpenAPI schema at
+The product version is reported by `app.version` in `flow_api.py` (the
+`APP_VERSION` constant), by `GET /api/version`, and by `CITATION.cff`. The
+API contract is the generated OpenAPI schema at
 `/openapi.json`; it is authoritative if it disagrees with prose in this file.
 
 ## Compatibility rules

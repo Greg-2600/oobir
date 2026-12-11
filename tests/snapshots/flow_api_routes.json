@@ -39,6 +39,13 @@
     "name": "health_endpoint"
   },
   {
+    "path": "/api/version",
+    "methods": [
+      "GET"
+    ],
+    "name": "version_endpoint"
+  },
+  {
     "path": "/api/cache-info",
     "methods": [
       "GET"

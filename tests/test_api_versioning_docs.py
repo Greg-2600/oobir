@@ -54,14 +54,19 @@ class TestApiVersioningPolicy(unittest.TestCase):
         v1_rows = [row for row in rows if row[0] == "v1"]
         self.assertEqual(len(v1_rows), 1)
 
-        app_version = re.search(r'^\s+version="([^"]+)",', FLOW_API, re.MULTILINE)
+        self.assertIn("version=app_version.APP_VERSION", FLOW_API)
+        constant = re.search(
+            r'^APP_VERSION = "([^"]+)"',
+            (ROOT / "app_version.py").read_text(encoding="utf-8"),
+            re.MULTILINE,
+        )
         citation_version = re.search(r"^version:\s*(\S+)", CITATION, re.MULTILINE)
-        self.assertIsNotNone(app_version)
+        self.assertIsNotNone(constant)
         self.assertIsNotNone(citation_version)
-        self.assertEqual(app_version.group(1), citation_version.group(1))
+        self.assertEqual(constant.group(1), citation_version.group(1))
 
         row = v1_rows[0]
-        self.assertEqual(row[1], app_version.group(1))
+        self.assertEqual(row[1], constant.group(1))
         self.assertIn("/api/*", row[2])
         self.assertIn("Current", row[3])
 

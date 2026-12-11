@@ -76,6 +76,7 @@ def test_database_routes_are_served_from_the_database_router():
 def test_system_routes_are_served_from_the_system_router():
     system_paths = {
         "/api/health",
+        "/api/version",
         "/api/cache-info",
         "/api/cache-flush",
         "/",
@@ -90,6 +91,7 @@ def test_system_routes_are_served_from_the_system_router():
     ]
     assert [route.path for route in system_routes] == [
         "/api/health",
+        "/api/version",
         "/api/cache-info",
         "/api/cache-flush",
         "/",

@@ -9,6 +9,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `GET /api/version` identifies the running build. `version` is the product
+  version (`APP_VERSION`, the same value as the FastAPI app and the newest
+  released changelog heading). `commit` is `OOBIR_GIT_SHA` when that variable
+  is a single token of up to 64 letters, digits, dots, underscores, or
+  hyphens, and `unknown` when it is absent, blank, or anything else. The
+  shared page footer in `web/nav.js` requests the route on the page origin,
+  so the existing web proxy forwards it. Dockerfiles, workflows, and
+  Kubernetes manifests are unchanged and do not set the variable.
 - Offline DOM accessibility rules for every page under `web/`
   ([#252](https://github.com/Greg-2600/oobir/pull/252)).
   `tests/test_web_a11y_dom.py` parses the static HTML with `html.parser`
