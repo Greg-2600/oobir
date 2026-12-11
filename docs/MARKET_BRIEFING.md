@@ -82,12 +82,12 @@ instead of clipping.
 
 | Card | Source | Notes |
 | --- | --- | --- |
-| **Index snapshot** | `/api/price-history/{symbol}?days=2` | SPY, QQQ, DIA, IWM — price and % change vs. prior close |
+| **Index snapshot** | `/api/batch/price-history?symbols=...` | SPY, QQQ, DIA, IWM share one batch request with the movers — price and % change vs. prior close |
 | **Futures & pre-market** | static | ES, NQ, RTY, CL, GC, DXY with instrument descriptions |
 | **Sentiment** | derived from SPY history | Fear & Greed gauge, VIX proxy, put/call ratio, A/D breadth |
-| **Top movers** | `/api/price-history/{symbol}?days=2` | 15 tickers ranked by absolute % move; `GAP` badge past 5% |
-| **ML direction (5d)** | `/api/predict/{symbol}?horizon=5` | Model direction and up-probability per ticker |
-| **Earnings this week** | curated list | BMO/AMC badge, date and EPS estimate |
+| **Top movers** | `/api/batch/price-history?symbols=...` | 15 tickers ranked by absolute % move; `GAP` badge past 5% |
+| **ML direction (5d)** | `/api/batch/predict?symbols=...&horizon=5` | Model direction and up-probability per ticker |
+| **Earnings this week** | `/api/batch/calendar?symbols=...` | BMO/AMC badge, date and EPS estimate |
 | **Key macro events** | curated list | ISM, Retail Sales, NFP, CPI, FOMC with impact rating |
 | **Sector rotation** | static | 10 SPDR sectors × 3M/6M/YTD/1Y, colour-coded heatmap |
 
@@ -166,16 +166,17 @@ setLoading($('futures-row'));
 setLoading($('ml-signals'));
 // ...
 loadFutures();   // no API needed — render immediately
-loadEarnings();  // no API needed — render immediately
+loadEarnings();  // starts its own /api/batch/calendar request
 await Promise.all([
     loadIndices(), loadSentiment(), loadMovers(),
     loadMlSignals(), loadMacroEvents(), loadSectorRotation(),
 ]);
 ```
 
-Futures and earnings need no network call, so they render *before* the
-`await`. Otherwise they would sit blank for the several seconds it takes the
-slowest price-history request to resolve.
+Futures needs no network call, so it renders *before* the `await`. Earnings
+starts its own `/api/batch/calendar` request and fills in when it settles rather
+than delaying the other cards. Otherwise the static card would sit blank for
+the several seconds it takes the slowest price-history request to resolve.
 
 Each loader also re-arms its own loading state when it starts, so a manual
 refresh shows progress in every card rather than leaving stale data on screen.
@@ -301,12 +302,13 @@ pytest tests/test_dashboard_ui.py -v
 
 ## 12. Limitations
 
-- **Futures, earnings and macro events are curated static data.** There is no
-  live futures feed or economic-calendar API wired in yet; the values are
+- **Futures and macro events are curated static data.** There is no live
+  futures feed or economic-calendar API wired in yet; the values are
   placeholders that need a real feed to become useful.
 - **The sentiment score is illustrative.** VIX is derived from SPY's realised
   volatility as a proxy; the Fear & Greed value itself is a placeholder.
 - **Sector rotation is static.** The heatmap reflects hardcoded performance
   rather than live sector ETF quotes.
-- **Earnings dates are curated.** A live earnings feed would replace the
-  static list.
+- **Earnings depend on the provider.** Dates and EPS estimates come from the
+  live calendar through `/api/batch/calendar`; when the provider is unavailable
+  the card shows a data-unavailable message instead of a curated fallback list.

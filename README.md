@@ -1045,7 +1045,8 @@ run that does not need authentication. See
 
 **Health:**
 
-- `GET /api/health` - Application health check with `ai_enabled`, `ai_backend` (`none` when off), and `ollama_status`. AI being off or Ollama being unreachable does not fail this endpoint.
+- `GET /api/health` - Application health check with `status`, `service`, `ai_enabled`, `ai_backend` (`none` when off), and `ollama_status`. AI being off or Ollama being unreachable does not fail this endpoint.
+- `GET /health` - Lightweight unversioned health check returning `status`, `service`, `ollama_configured`, and the same AI status fields. It is exempt from `X-API-Key` like the other health routes.
 - `GET /health/ollama` - Ollama service health check
 - `GET /health/deps` - Dependency health for the selected AI backend, yfinance, the SQLite cache, and PostgreSQL/TimescaleDB. When AI is off, Ollama is reported as `disabled` and is not required. The cache check opens SQLite and runs a trivial query; the database check runs only when PostgreSQL is configured, uses a short timeout, and reports `ok`, `degraded`, or `unconfigured` without exposing connection details. Degraded required dependencies return HTTP 503; an unconfigured database and disabled AI do not.
 
@@ -1053,10 +1054,10 @@ run that does not need authentication. See
 
 - `GET /metrics` - In-process request counts, error counts by status class, and latency summaries in Prometheus text format. Uses route templates for bounded labels and requires `X-API-Key` like other non-health endpoints. See [OPERATIONS.md](docs/OPERATIONS.md) for scrape configuration, dashboard panels, and starter alerts.
 
-**Data Endpoints (12):**
+**Data Endpoints (16):**
 
 - `GET /api/fundamentals/{symbol}` - Company fundamentals
-- `GET /api/price-history/{symbol}` - Historical price data
+- `GET /api/price-history/{symbol}` - Historical price data; optional `start` and `end` query parameters (`YYYY-MM-DD`) filter the returned rows
 - `GET /api/analyst-targets/{symbol}` - Analyst consensus
 - `GET /api/calendar/{symbol}` - Earnings/events calendar
 - `GET /api/income-stmt/{symbol}` - Quarterly income statement
@@ -1064,9 +1065,13 @@ run that does not need authentication. See
 - `GET /api/option-chain/{symbol}` - Options data
 - `GET /api/news/{symbol}` - Recent news articles
 - `GET /api/screen-undervalued` - Stock screener
+- `GET /api/screener/money-flow` - Top stocks ranked by net dollar volume; query parameters `period` (`day`, `week`, `month`, `3month`, `6month`, `year`; default `day`), `direction` (`in` or `out`; default `in`), and `limit` (`1-100`, default `25`)
 - `GET /api/batch/fundamentals?symbols=AAPL,MSFT` - Bulk fundamentals for browser callers (comma-separated query, up to 500 symbols)
 - `POST /api/batch/fundamentals` - Bulk fundamentals for multiple tickers (body: JSON array, e.g. `["AAPL","MSFT"]`; up to 500 symbols per request)
+- `GET /api/batch/price-history?symbols=AAPL,MSFT` - Bulk price history for browser callers (comma-separated query, up to 500 symbols)
 - `POST /api/batch/price-history` - Bulk price history for multiple tickers (body: JSON array, e.g. `["AAPL","MSFT"]`; up to 500 symbols per request)
+- `GET /api/batch/calendar?symbols=AAPL,MSFT` - Bulk earnings calendars (comma-separated query); returns a dict keyed by symbol, and a provider failure for one symbol is isolated to that entry
+- `GET /api/batch/predict?symbols=AAPL,MSFT&horizon=5` - Bulk ML directional predictions (comma-separated query, up to 500 symbols; optional `horizon`); returns a dict keyed by symbol, with per-symbol `error` and `detail` fields when one prediction fails
 
 **Ownership & Analyst Data Endpoints (4):**
 
@@ -1115,11 +1120,22 @@ run that does not need authentication. See
 - `DELETE /api/cache/{symbol}` — Clear all cache entries for a symbol
 - `DELETE /api/cache/expired` — Purge all expired cache entries
 
+**Legacy Cache Endpoints:**
+
+- `GET /api/cache-info` — Legacy cache statistics endpoint; returns the same payload as `GET /api/cache/stats`
+- `POST /api/cache-flush` — Clear cache entries; optional `endpoint` (for example `price-history`) and `symbol` query parameters. Omitting both clears the entire cache. Returns `cleared` and `message`.
+
 **Fundamentals Database Endpoints:**
 
-- `GET /api/fundamentals-db` — Search/filter stored fundamentals (sector, market cap, P/E, ROE, …); `limit` is capped at 500
+- `GET /api/fundamentals-db` — Search/filter stored fundamentals (`sector`, `min_market_cap`, `max_pe`, `min_dividend_yield`, `min_roe`, `max_debt_to_equity`, `sort_by`, `sort_dir`); `limit` defaults to `100`, accepts `1-500`, and out-of-range values fall back to `100`
 - `GET /api/fundamentals-db/sectors` — Distinct sectors available in the database
 - `GET /api/fundamentals-db/{symbol}` — Stored fundamentals for one symbol
+- `GET /api/db/stats` — Data freshness and row counts for TimescaleDB: `price_history`, `fundamentals`, `technical_indicators`, plus the five `stalest_tickers`
+
+**Export Endpoints:**
+
+- `GET /api/export/fundamentals/{symbol}` — Download fundamentals as CSV (default) or JSON with `format=json`; an invalid `format` returns 400
+- `GET /api/export/price-history/{symbol}` — Download price history as CSV (default) or JSON with `format=json`; an invalid `format` returns 400
 
 **Single-page snapshot:**
 
@@ -1133,10 +1149,11 @@ The dashboard (`web/dashboard.html`) is built entirely on the existing API — n
 
 | Endpoint | Used for |
 | --- | --- |
-| `GET /api/price-history/{symbol}?days=2` | Index snapshot and top movers |
+| `GET /api/batch/price-history?symbols=SPY,QQQ,DIA,IWM,NVDA,...` | Index snapshot and top movers (one shared price-history request) |
 | `GET /api/fundamentals-db?limit=500` | Company names in one bulk call |
 | `GET /api/fundamentals/{symbol}` | Fallback name lookup for tickers outside the bulk list |
-| `GET /api/predict/{symbol}?horizon=5` | ML direction signals |
+| `GET /api/batch/predict?symbols=NVDA,AAPL,...&horizon=5` | ML direction signals for all briefing tickers |
+| `GET /api/batch/calendar?symbols=AAPL,MSFT,...` | Earnings this week |
 
 > 📖 **Deep dive:** see [`docs/MARKET_BRIEFING.md`](docs/MARKET_BRIEFING.md) for the layout, company-name resolution, tooltip system, loading-state design and the test strategy behind the dashboard.
 
