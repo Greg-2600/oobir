@@ -608,13 +608,20 @@ def _extract_fundamentals_payload(db_result: dict | None, symbol: str) -> dict:
 
 
 def _to_float(value, default=0.0):
-    """Convert to float with fallback."""
+    """Convert to a finite float with fallback.
+
+    Provider payloads and stored rows can carry NaN or Infinity when an
+    upstream price row is incomplete. Those values are not JSON compliant and
+    also defeat guards such as ``price <= 0`` because NaN compares false, so
+    treat them like any other unusable value.
+    """
     try:
         if value is None:
             return default
-        return float(value)
+        result = float(value)
     except (TypeError, ValueError):
         return default
+    return result if math.isfinite(result) else default
 
 
 def _feature_vector(payload: dict) -> dict:

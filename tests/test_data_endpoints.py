@@ -588,6 +588,43 @@ class TestDataEndpoints(unittest.TestCase):
         self.assertNotIn("NIO", tickers)
 
     @patch("db_timescale.get_conn")
+    @patch("db_timescale.fetch_related_fundamentals")
+    def test_related_stocks_skips_non_finite_candidates(
+        self,
+        mock_fetch_related,
+        mock_get_conn,
+    ):
+        """A NaN/Infinity price must not reach JSON response serialization."""
+        mock_conn = MagicMock()
+        mock_get_conn.return_value = mock_conn
+
+        def row(ticker, price):
+            return {
+                "ticker": ticker,
+                "raw_info": {
+                    "symbol": ticker,
+                    "shortName": ticker,
+                    "currentPrice": price,
+                    "regularMarketPreviousClose": 100.0,
+                    "averageVolume": 20000000,
+                    "dividendYield": 0.0,
+                },
+            }
+
+        mock_fetch_related.return_value = [
+            row("AAPL", 100.0),
+            row("NAN", float("nan")),
+            row("INF", float("inf")),
+            row("OK", 101.0),
+        ]
+
+        response = self.client.get("/api/related-stocks/AAPL?limit=3")
+
+        self.assertEqual(response.status_code, 200)
+        tickers = [item["ticker"] for item in response.json()["related"]]
+        self.assertEqual(tickers, ["OK"])
+
+    @patch("db_timescale.get_conn")
     def test_fundamentals_db_sectors(self, mock_get_conn):
         """Test sectors endpoint returns distinct sectors from DB."""
         mock_conn = MagicMock()
