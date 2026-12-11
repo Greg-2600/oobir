@@ -251,3 +251,15 @@ def test_trading_and_decision_routes_are_served_from_the_strategy_router():
     assert {route.endpoint.__module__ for route in strategy_routes} == {
         "routers.strategy"
     }
+
+
+def test_metrics_route_is_served_from_the_metrics_router():
+    metrics_routes = [
+        route
+        for route in _iter_registered_routes(flow_api.app.routes)
+        if getattr(route, "path", None) == "/metrics"
+    ]
+    assert [route.path for route in metrics_routes] == ["/metrics"]
+    assert {route.endpoint.__module__ for route in metrics_routes} == {
+        "routers.metrics"
+    }
