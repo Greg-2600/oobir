@@ -265,21 +265,15 @@ class TestWebUIDataEndpoints(unittest.TestCase):
             self.assertIn("High", first_day)
             self.assertIn("Low", first_day)
 
-    def test_stock_screener_endpoint_for_unified_page(self):
+    @patch("flow.get_screen_undervalued_large_caps", return_value=["AAPL"])
+    def test_stock_screener_endpoint_for_unified_page(self, mock_screen):
         """Test stock screener endpoint returns tickers for unified page grid."""
         # Test that the endpoint exists and returns valid JSON
         response = self.client.get("/api/screen-undervalued")
 
         self.assertEqual(response.status_code, 200)
-        data = response.json()
-
-        # Should return list or array structure
-        self.assertTrue(isinstance(data, (list, dict)))
-        # If list, items should be strings or objects with ticker
-        if isinstance(data, list) and len(data) > 0:
-            first_item = data[0]
-            # Can be string ticker or object with ticker field
-            self.assertIsInstance(first_item, (str, dict))
+        self.assertEqual(response.json(), ["AAPL"])
+        mock_screen.assert_called_once_with()
 
     @patch("flow.get_fundamentals")
     def test_fundamentals_supports_human_readable_market_cap(

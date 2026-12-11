@@ -428,8 +428,13 @@ app.include_router(metrics_router)
 
 def _call_flow(flow_function, *args, **kwargs):
     """Call a flow helper and let genuine yfinance failures propagate."""
-    with flow.raise_market_data_errors():
-        return flow_function(*args, **kwargs)
+    try:
+        with flow.raise_market_data_errors():
+            return flow_function(*args, **kwargs)
+    finally:
+        # Provider helpers run on API worker threads. Close any SQLite cache
+        # connections yfinance opened there before the thread state is dropped.
+        flow.close_yfinance_sqlite_caches()
 
 
 def with_cache(endpoint: str, symbol: str, flow_function, *args, **kwargs):
