@@ -74,6 +74,23 @@ class TestTrainOnFrameFeatureFallback(unittest.TestCase):
         self.assertEqual(estimator.fit_columns, ["ret_1"])
         self.assertTrue(set(predictor.feature_names).issubset(features.FEATURE_COLUMNS))
 
+    def test_precomputed_feature_importances_skip_recomputation(self):
+        frame = pd.DataFrame({"ret_1": [0.01, -0.02], "target": ["UP", "DOWN"]})
+        estimator = _RecordingEstimator()
+        supplied = [{"feature": "ret_1", "importance": 0.5}]
+
+        with (
+            patch.object(model, "build_estimator", return_value=estimator),
+            patch.object(model, "_permutation_importances") as permutation,
+        ):
+            predictor = model.train_on_frame(
+                frame, meta={"feature_importances": supplied}
+            )
+
+        permutation.assert_not_called()
+        self.assertIs(predictor.meta["feature_importances"], supplied)
+        self.assertEqual(predictor.feature_names, ["ret_1"])
+
 
 class TestPermutationImportances(unittest.TestCase):
     def test_large_frames_are_sampled_to_one_thousand_rows(self):
