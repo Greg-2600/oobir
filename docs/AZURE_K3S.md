@@ -130,8 +130,10 @@ requests receive the header. Every other method on `/api/` returns HTTP 405
 before it reaches the app. Public visitors can therefore use `GET` and `HEAD`
 reads through this proxy, but they cannot inject or clear data. The write routes
 `POST /api/cache-flush`, `DELETE /api/cache/{symbol}`, and
-`DELETE /api/cache/expired` are blocked by the method rule even though the app
-middleware exempts `/api/cache*` from key checks. `POST /api/batch/fundamentals`
+`DELETE /api/cache/expired` are blocked by the method rule. The app also
+requires `X-API-Key` for those writes, so the published API port cannot flush
+or delete the cache anonymously. `GET /api/cache/stats` and
+`GET /api/cache-info` stay readable without a key. `POST /api/batch/fundamentals`
 and `POST /api/batch/price-history` are also blocked by the same rule. The
 read-only `GET /api/batch/fundamentals?symbols=AAPL,MSFT` form is available for
 the browser portfolio, watchlist, and dividend pages. No write route can be

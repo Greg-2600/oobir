@@ -292,14 +292,30 @@ async def reject_invalid_symbol(request: Request, call_next):
     return await call_next(request)
 
 
+# Read-only cache inspection stays open, in the same way health probes do.
+# Cache flush and cache deletes do not: the published API port has no web
+# proxy in front of it, so those writes would otherwise be anonymous.
+_PUBLIC_CACHE_READS = frozenset({"/api/cache/stats", "/api/cache-info"})
+
+
+def _is_public_api_path(path: str, method: str) -> bool:
+    """Return True for API routes that do not require an API key."""
+    if path.startswith("/api/health"):
+        return True
+    return method in {"GET", "HEAD"} and path in _PUBLIC_CACHE_READS
+
+
 @app.middleware("http")
 async def require_api_key_middleware(request: Request, call_next):
-    """Enforce API key authentication on all non-health API endpoints and /metrics."""
+    """Require an API key on data routes, cache writes, and /metrics.
+
+    Health probes and the read-only cache stats routes stay open. Cache flush
+    and cache deletes require a key because the published API port does not
+    apply the web proxy's GET/HEAD filter.
+    """
     path = request.url.path
     protected = (
-        path.startswith("/api/")
-        and not path.startswith("/api/health")
-        and not path.startswith("/api/cache")
+        path.startswith("/api/") and not _is_public_api_path(path, request.method)
     ) or path == "/metrics"
     if protected and os.getenv("OOBIR_AUTH_ENABLED", "true").lower() != "false":
         api_key = request.headers.get("X-API-Key")

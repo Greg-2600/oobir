@@ -107,6 +107,80 @@ class TestCorrelationId(unittest.TestCase):
         self.assertEqual(response.headers["X-Correlation-ID"], custom_id)
 
 
+class TestCacheMutationAuth(unittest.TestCase):
+    """Cache writes require a key. Read-only cache inspection does not."""
+
+    def _decision(self, path, method, api_key=None):
+        from starlette.requests import Request
+        from starlette.responses import JSONResponse
+
+        headers = []
+        if api_key is not None:
+            headers = [(b"x-api-key", api_key.encode())]
+        scope = {
+            "type": "http",
+            "method": method,
+            "path": path,
+            "query_string": b"",
+            "headers": headers,
+            "root_path": "",
+            "server": ("testserver", 80),
+        }
+        request = Request(scope)
+
+        async def allow(_request):
+            return JSONResponse({"ok": True})
+
+        return asyncio.run(flow_api.require_api_key_middleware(request, allow))
+
+    def test_cache_reads_do_not_require_a_key(self):
+        for path in ("/api/cache/stats", "/api/cache-info"):
+            for method in ("GET", "HEAD"):
+                with self.subTest(path=path, method=method):
+                    response = self._decision(path, method)
+                    self.assertEqual(response.status_code, 200)
+
+    def test_cache_writes_reject_a_missing_key(self):
+        for method, path in (
+            ("POST", "/api/cache-flush"),
+            ("DELETE", "/api/cache/expired"),
+            ("DELETE", "/api/cache/AAPL"),
+        ):
+            with self.subTest(method=method, path=path):
+                response = self._decision(path, method)
+                self.assertEqual(response.status_code, 401)
+                self.assertIn(b"Missing X-API-Key header", response.body)
+
+    def test_cache_flush_rejects_an_invalid_key(self):
+        response = self._decision("/api/cache-flush", "POST", api_key="nope")
+        self.assertEqual(response.status_code, 403)
+
+    def test_cache_flush_accepts_a_valid_key(self):
+        response = self._decision("/api/cache-flush", "POST", api_key=TEST_API_KEY)
+        self.assertEqual(response.status_code, 200)
+
+    def test_disabled_auth_allows_anonymous_flush(self):
+        with patch.dict(os.environ, {"OOBIR_AUTH_ENABLED": "false"}):
+            response = self._decision("/api/cache-flush", "POST")
+        self.assertEqual(response.status_code, 200)
+
+    def test_installed_middleware_rejects_an_empty_flush_key(self):
+        """The app, not only the helper, refuses an anonymous cache flush."""
+        from starlette.testclient import TestClient as RawTC
+
+        client = RawTC(flow_api.app)
+        response = client.post("/api/cache-flush", headers={"X-API-Key": ""})
+        self.assertEqual(response.status_code, 401)
+
+    def test_installed_middleware_accepts_a_keyed_flush(self):
+        from starlette.testclient import TestClient as RawTC
+
+        client = RawTC(flow_api.app)
+        response = client.post("/api/cache-flush", headers={"X-API-Key": TEST_API_KEY})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("cleared", response.json())
+
+
 class TestErrorDetailSanitization(unittest.TestCase):
     """Unexpected 500 responses must not leak internal exception details."""
 

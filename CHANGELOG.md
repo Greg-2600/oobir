@@ -111,6 +111,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   open or the 24-hour cap. `DELETE /api/cache/expired` removes those
   session-stale rows. Timestamps are compared in UTC, so a container clock
   that is not Eastern Time no longer shifts the session.
+- `POST /api/cache-flush`, `DELETE /api/cache/{symbol}`, and
+  `DELETE /api/cache/expired` require `X-API-Key`. Read-only
+  `GET /api/cache/stats` and `GET /api/cache-info` stay open with the health
+  routes. The published API port does not apply the web proxy's method filter,
+  so those writes were previously anonymous.
 - yfinance throttling and transport failures return HTTP 503
   ([#85](https://github.com/Greg-2600/oobir/pull/85)), and stale cache entries
   are served when the provider is unavailable
