@@ -1065,7 +1065,7 @@ run that does not need authentication. See
 - `GET /api/option-chain/{symbol}` - Options data
 - `GET /api/news/{symbol}` - Recent news articles
 - `GET /api/screen-undervalued` - Stock screener
-- `GET /api/screener/money-flow` - Top stocks ranked by net dollar volume; query parameters `period` (`day`, `week`, `month`, `3month`, `6month`, `year`; default `day`), `direction` (`in` or `out`; default `in`), and `limit` (`1-100`, default `25`)
+- `GET /api/screener/money-flow` - Top stocks ranked by net dollar volume; query parameters `period` (`day`, `week`, `month`, `3month`, `6month`, `year`; default `day`), `direction` (`in` or `out`; default `in`), and `limit` (`1-100`, default `25`). Invalid values return HTTP 422 before any market-data call.
 - `GET /api/batch/fundamentals?symbols=AAPL,MSFT` - Bulk fundamentals for browser callers (comma-separated query, up to 500 symbols)
 - `POST /api/batch/fundamentals` - Bulk fundamentals for multiple tickers (body: JSON array, e.g. `["AAPL","MSFT"]`; up to 500 symbols per request)
 - `GET /api/batch/price-history?symbols=AAPL,MSFT` - Bulk price history for browser callers (comma-separated query, up to 500 symbols)
@@ -1127,7 +1127,7 @@ run that does not need authentication. See
 
 **Fundamentals Database Endpoints:**
 
-- `GET /api/fundamentals-db` — Search/filter stored fundamentals (`sector`, `min_market_cap`, `max_pe`, `min_dividend_yield`, `min_roe`, `max_debt_to_equity`, `sort_by`, `sort_dir`); `limit` defaults to `100`, accepts `1-500`, and out-of-range values fall back to `100`
+- `GET /api/fundamentals-db` — Search/filter stored fundamentals (`sector`, `min_market_cap`, `max_pe`, `min_dividend_yield`, `min_roe`, `max_debt_to_equity`, `sort_by`, `sort_dir`); `limit` defaults to `100` and accepts `1-500`. Non-numeric or non-finite thresholds and out-of-range limits return HTTP 422.
 - `GET /api/fundamentals-db/sectors` — Distinct sectors available in the database
 - `GET /api/fundamentals-db/{symbol}` — Stored fundamentals for one symbol
 - `GET /api/db/stats` — Data freshness and row counts for TimescaleDB: `price_history`, `fundamentals`, `technical_indicators`, plus the five `stalest_tickers`

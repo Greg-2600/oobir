@@ -5,7 +5,7 @@ import math
 import numbers
 from datetime import datetime
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import JSONResponse
 
 import api_errors
@@ -29,14 +29,14 @@ def _is_nan(value) -> bool:
 @router.get("/api/fundamentals-db")
 def list_fundamentals_db(
     sector: str | None = None,
-    min_market_cap: float | None = None,
-    max_pe: float | None = None,
-    min_dividend_yield: float | None = None,
-    min_roe: float | None = None,
-    max_debt_to_equity: float | None = None,
+    min_market_cap: float | None = Query(default=None, allow_inf_nan=False),
+    max_pe: float | None = Query(default=None, allow_inf_nan=False),
+    min_dividend_yield: float | None = Query(default=None, allow_inf_nan=False),
+    min_roe: float | None = Query(default=None, allow_inf_nan=False),
+    max_debt_to_equity: float | None = Query(default=None, allow_inf_nan=False),
     sort_by: str = "market_cap",
     sort_dir: str = "desc",
-    limit: int = 100,
+    limit: int = Query(default=100, ge=1, le=500),
 ):
     """Search and filter stocks by fundamental metrics stored in the database."""
     logger.info("Fundamental screener query: sector=%s sort=%s", sector, sort_by)
@@ -61,8 +61,6 @@ def list_fundamentals_db(
         sort_by = "market_cap"
     if sort_dir not in ("asc", "desc"):
         sort_dir = "desc"
-    if limit < 1 or limit > 500:
-        limit = 100
 
     # Build query with filters
     conditions = []

@@ -824,7 +824,7 @@ class TestFundamentalScreenerBranches(unittest.TestCase):
         mock_get_conn.return_value = conn
 
         response = self.client.get(
-            "/api/fundamentals-db?sort_by=unsupported&sort_dir=sideways&limit=0"
+            "/api/fundamentals-db?sort_by=unsupported&sort_dir=sideways&limit=1"
             "&min_roe=0.1&max_debt_to_equity=2.0"
         )
 
