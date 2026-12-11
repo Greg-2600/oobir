@@ -134,6 +134,8 @@
     const API = window.OOBIR_API_BASE || window.location.origin;
     const $ = id => document.getElementById(id);
 
+    function escapeHtml(v){return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\x22/g,'&quot;').replace(/\x27/g,'&#39;');}
+
     // Curated macro economic events with historical release schedule
     // Dates are approximate — actual releases confirmed weekly
     const MACRO_EVENTS = [
@@ -272,7 +274,7 @@
             if (!res.ok) throw new Error('Failed');
             const data = await res.json();
             if (!data || !data.earnings_dates || !data.earnings_dates.length) {
-                results.innerHTML = '<div class="ec-empty">No upcoming earnings found for ' + ticker + '</div>';
+                results.innerHTML = '<div class="ec-empty">No upcoming earnings found for ' + escapeHtml(ticker) + '</div>';
                 return;
             }
             const rows = data.earnings_dates.map(row => {
@@ -280,11 +282,11 @@
                 const isConfirmed = row['Reported EPS'] !== null && row['Reported EPS'] !== undefined;
                 const surprise = row['Surprise(%)'] !== undefined ? row['Surprise(%)'] : null;
                 return `<tr>
-                    <td class="ticker-cell" onclick="location.href='index.html?symbol=${ticker}'">${ticker}</td>
+                    <td class="ticker-cell" onclick="location.href='index.html?symbol=${escapeHtml(encodeURIComponent(ticker))}'">${escapeHtml(ticker)}</td>
                     <td>${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</td>
                     <td>${isConfirmed ? '<span class="earn-badge confirmed">Confirmed</span>' : '<span class="earn-badge expected">Expected</span>'}</td>
-                    <td>${row['EPS Estimate'] != null ? row['EPS Estimate'] : '—'}</td>
-                    <td>${row['Reported EPS'] != null ? row['Reported EPS'] : '—'}</td>
+                    <td>${row['EPS Estimate'] != null ? escapeHtml(row['EPS Estimate']) : '—'}</td>
+                    <td>${row['Reported EPS'] != null ? escapeHtml(row['Reported EPS']) : '—'}</td>
                     <td style="color:${surprise > 0 ? 'var(--green)' : surprise < 0 ? 'var(--red)' : 'var(--text-secondary)'}">${surprise != null ? (surprise > 0 ? '+' : '') + surprise.toFixed(2) + '%' : '—'}</td>
                 </tr>`;
             }).join('');
@@ -293,7 +295,7 @@
                 <tbody>${rows}</tbody>
             </table>`;
         } catch {
-            results.innerHTML = `<div class="ec-empty">Failed to load earnings for ${ticker}</div>`;
+            results.innerHTML = `<div class="ec-empty">Failed to load earnings for ${escapeHtml(ticker)}</div>`;
         }
     }
 

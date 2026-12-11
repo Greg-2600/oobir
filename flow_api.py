@@ -9,6 +9,7 @@ import json
 import logging
 import math
 import os
+import re
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -235,12 +236,17 @@ MAX_BATCH_SYMBOLS = 500
 _SYMBOL_PATTERN = api_errors.SYMBOL_PATTERN
 
 API_KEYS = runtime_env.resolve_api_keys()
+_CORRELATION_ID_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 
 
 @app.middleware("http")
 async def add_correlation_id(request: Request, call_next):
     """Add correlation ID to each request for tracing."""
-    correlation_id = request.headers.get("X-Correlation-ID", str(uuid.uuid4()))
+    incoming_id = request.headers.get("X-Correlation-ID")
+    if incoming_id and _CORRELATION_ID_PATTERN.fullmatch(incoming_id):
+        correlation_id = incoming_id
+    else:
+        correlation_id = str(uuid.uuid4())
     request.state.correlation_id = correlation_id
     response = await call_next(request)
     response.headers["X-Correlation-ID"] = correlation_id

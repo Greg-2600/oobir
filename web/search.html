@@ -227,6 +227,8 @@
             const recentWrap = document.getElementById('recent-wrap');
             const RECENT_KEY = 'oobir_recent_tickers';
 
+            function escapeHtml(v){return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\x22/g,'&quot;').replace(/\x27/g,'&#39;');}
+
             function getRecentTickers() {
                 try {
                     const parsed = JSON.parse(window.localStorage.getItem(RECENT_KEY) || '[]');
@@ -254,7 +256,8 @@
                     return;
                 }
                 recentWrap.innerHTML = recent.map(function (ticker) {
-                    return '<button type="button" class="recent-chip" data-ticker="' + ticker + '">' + ticker + '</button>';
+                    const safeTicker = escapeHtml(ticker);
+                    return '<button type="button" class="recent-chip" data-ticker="' + safeTicker + '">' + safeTicker + '</button>';
                 }).join('');
 
                 recentWrap.querySelectorAll('.recent-chip[data-ticker]').forEach(function (chip) {

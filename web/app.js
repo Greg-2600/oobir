@@ -1985,7 +1985,7 @@ async function fetchData(endpoint, containerId, renderFunction, signal) {
         if (error && error.name === 'AbortError') {
             return;
         }
-        console.error(`Error fetching ${endpoint}:`, error);
+        console.error('Error fetching %s:', endpoint, error);
         container.innerHTML = `<p class="text-danger">❌ Failed to load data</p>`;
     }
 }

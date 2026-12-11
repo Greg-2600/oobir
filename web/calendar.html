@@ -121,6 +121,8 @@
     <script>
     const API = window.OOBIR_API_BASE || window.location.origin;
 
+    function escapeHtml(v){return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\x22/g,'&quot;').replace(/\x27/g,'&#39;');}
+
     // Known macro events for 2024-2026 (FOMC meetings, CPI, NFP)
     const FOMC_EVENTS = [
         { name: 'FOMC Meeting', date: '2024-01-30', description: 'Federal Reserve policy meeting' },
@@ -265,8 +267,8 @@
                     return `<div class="event-item earnings">
                         <div class="date-badge">${dateStr}</div>
                         <div class="event-info">
-                            <div class="event-name">${e.ticker || ticker} Earnings</div>
-                            <div class="event-desc">${e.time || 'Time TBD'}</div>
+                            <div class="event-name">${escapeHtml(e.ticker || ticker)} Earnings</div>
+                            <div class="event-desc">${escapeHtml(e.time || 'Time TBD')}</div>
                         </div>
                     </div>`;
                 }).join('')
