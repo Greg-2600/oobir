@@ -180,6 +180,31 @@ class TestMetricsEndpoint(unittest.TestCase):
             "# TYPE oobir_http_request_duration_seconds summary", response.text
         )
 
+    def test_metrics_reports_when_the_guard_disabled_native_telemetry(self):
+        with patch.dict(
+            flow_api.app._telemetry,
+            {"tracing": False, "metrics": False, "logs": False},
+        ):
+            body = self.client.get("/metrics").text
+
+        self.assertIn("# TYPE oobir_fastapi_native_telemetry_enabled gauge", body)
+        self.assertIn("oobir_fastapi_native_telemetry_enabled 0", body)
+
+    def test_metrics_reports_when_native_telemetry_is_enabled(self):
+        with patch.dict(
+            flow_api.app._telemetry,
+            {"tracing": True, "metrics": True, "logs": True},
+        ):
+            body = self.client.get("/metrics").text
+
+        self.assertIn("oobir_fastapi_native_telemetry_enabled 1", body)
+
+    def test_metrics_omits_the_gauge_without_a_telemetry_mapping(self):
+        with patch.object(flow_api.app, "_telemetry", None):
+            body = self.client.get("/metrics").text
+
+        self.assertNotIn("oobir_fastapi_native_telemetry_enabled", body)
+
     def test_requests_are_recorded_under_route_templates(self):
         payload = {"symbol": "AAPL", "pe_ratio": 25.5}
         with (

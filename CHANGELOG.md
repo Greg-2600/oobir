@@ -9,6 +9,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `oobir_fastapi_native_telemetry_enabled` on `GET /metrics` reports whether
+  FastAPI's native tracing, metrics, and logs are enabled (`1`) or were
+  disabled by the `fastapi_app.py` guard (`0`), so operators can see why native
+  telemetry is unavailable. The in-process request metrics are unchanged.
 - `GET /api/version` identifies the running build
   ([#255](https://github.com/Greg-2600/oobir/pull/255)).
   `version` is the product version (`APP_VERSION`, the same value as the

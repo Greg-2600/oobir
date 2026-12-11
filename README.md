@@ -1097,7 +1097,7 @@ run that does not need authentication. See
 
 **Observability:**
 
-- `GET /metrics` - In-process request counts, error counts by status class, and latency summaries in Prometheus text format. Uses route templates for bounded labels and requires `X-API-Key` like other non-health endpoints. See [OPERATIONS.md](docs/OPERATIONS.md) for scrape configuration, dashboard panels, and starter alerts.
+- `GET /metrics` - In-process request counts, error counts by status class, latency summaries, and the FastAPI native-telemetry guard state in Prometheus text format. Uses route templates for bounded labels and requires `X-API-Key` like other non-health endpoints. See [OPERATIONS.md](docs/OPERATIONS.md) for scrape configuration, dashboard panels, and starter alerts.
 
 **Data Endpoints (16):**
 
