@@ -180,7 +180,29 @@ function createDocument() {
     return doc;
 }
 
-function boot(pathname, mobile) {
+function chain(value) {
+    if (value && typeof value.then === 'function') {
+        return value;
+    }
+    return {
+        then: function (onFulfilled, onRejected) {
+            try {
+                const next = onFulfilled ? onFulfilled(value) : value;
+                return chain(next);
+            } catch (error) {
+                if (onRejected) {
+                    return chain(onRejected(error));
+                }
+                throw error;
+            }
+        },
+        catch: function (onRejected) {
+            return this.then(null, onRejected);
+        }
+    };
+}
+
+function boot(pathname, mobile, extras) {
     const doc = createDocument();
     const mediaListeners = [];
     const media = {
@@ -208,9 +230,24 @@ function boot(pathname, mobile) {
         },
         document: doc
     };
+    if (extras) {
+        Object.keys(extras).forEach(function (key) {
+            sandbox.window[key] = extras[key];
+        });
+    }
     vm.createContext(sandbox);
     vm.runInContext(source, sandbox, { filename: 'nav.js' });
     return { doc: doc, nav: nav, media: media, mediaListeners: mediaListeners };
+}
+
+function footerText(doc) {
+    const footer = doc.body.childNodes.find(function (node) {
+        return node.tagName === 'FOOTER';
+    });
+    assert.ok(footer);
+    assert.strictEqual(footer.className, 'app-version');
+    assert.strictEqual(footer.getAttribute('data-app-version'), '');
+    return footer.querySelector('p');
 }
 
 function linksOf(nav) {
@@ -280,6 +317,64 @@ const compare = linksOf(rotation.nav).find(function (link) {
 });
 assert.strictEqual(compare.classList.contains('active'), true);
 assert.strictEqual(compare.textContent, 'Compare');
+
+const footer = footerText(mobile.doc);
+assert.strictEqual(footer.textContent, 'OOBIR');
+assert.strictEqual(mobile.doc.body.getAttribute('data-app-version-ready'), 'true');
+assert.strictEqual(mobile.doc.body.childNodes[0].className, 'app-header');
+assert.strictEqual(mobile.doc.body.childNodes[1], shellOf(mobile.nav));
+assert.strictEqual(mobile.doc.body.childNodes[2].tagName, 'FOOTER');
+
+let fileFetches = 0;
+const filePage = boot('/index.html', false, {
+    location: { pathname: '/index.html', protocol: 'file:', origin: 'null' },
+    fetch: function () {
+        fileFetches += 1;
+        throw new Error('file pages must not request /api/version');
+    }
+});
+assert.strictEqual(fileFetches, 0);
+assert.strictEqual(footerText(filePage.doc).textContent, 'OOBIR');
+
+const calls = [];
+const versioned = boot('/search.html', false, {
+    location: {
+        pathname: '/search.html',
+        protocol: 'http:',
+        origin: 'http://ui.example'
+    },
+    fetch: function (url, options) {
+        calls.push({
+            url: url,
+            accept: options.headers.Accept,
+            cache: options.cache
+        });
+        return chain({
+            ok: true,
+            json: function () {
+                return { version: '1.0.0', commit: 'abc1234' };
+            }
+        });
+    }
+});
+assert.deepStrictEqual(calls, [{
+    url: 'http://ui.example/api/version',
+    accept: 'application/json',
+    cache: 'no-store'
+}]);
+assert.strictEqual(footerText(versioned.doc).textContent, 'OOBIR 1.0.0 (abc1234)');
+
+const rejected = boot('/markets.html', false, {
+    location: {
+        pathname: '/markets.html',
+        protocol: 'http:',
+        origin: 'http://ui.example'
+    },
+    fetch: function () {
+        return chain({ ok: false });
+    }
+});
+assert.strictEqual(footerText(rejected.doc).textContent, 'OOBIR');
 """
 
 

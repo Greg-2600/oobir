@@ -88,6 +88,7 @@ described above.
 | `OOBIR_ENV` | `runtime_env.py` | Selects runtime mode. Unset or empty means `development`; `development` and `dev` are development mode. `production` and `prod` are production mode, which fails closed when required credentials are missing. |
 | `OOBIR_API_KEYS` | `flow_api.py`, web nginx | Comma separated list of accepted keys; whitespace is trimmed and empty entries ignored. The web entrypoint uses the first key for the nginx proxy. In development mode an unset or empty value falls back to the built in development key. In production mode an unset or empty value makes startup fail. Compose requires the variable and does not provide a default. |
 | `OOBIR_AUTH_ENABLED` | `flow_api.py` | Defaults to enabled. Set to `false` to disable key checks. When enabled, requests to `/api/*` require the `X-API-Key` header, except `/api/health*` and the read-only cache reads `GET /api/cache/stats` and `GET /api/cache-info`. Cache flush and cache deletes require the key. |
+| `OOBIR_GIT_SHA` | `app_version.py` | Optional git commit reported by `GET /api/version`. Unset, blank, or any value that is not one token of 1–64 letters, digits, dots, underscores, or hyphens is reported as `unknown`. Images, workflows, and manifests do not set this variable. |
 | `OOBIR_CORS_ORIGINS` | `flow_api.py` | Comma-separated list of origins allowed by CORS, for example `https://ui.example.com,https://admin.example.com`. Whitespace around entries is trimmed and empty entries are ignored. If unset or empty, the built-in local and LAN origin list is used unchanged. Setting `*` allows any origin and automatically turns off credentialed CORS requests. |
 | `OLLAMA_HOST` | `flow.py`, `flow_api.py` | Ollama base URL. Code default is `http://ollama:11434`; the `Dockerfile` and Compose set `http://oobir_ollama:11434` for the app. |
 | `OOBIR_AI_ENABLED` | `flow_api.py`, `flow.py` | AI analysis is off unless this is `1` or `true` (case insensitive). When off, the API starts without Ollama or a hosted key and AI routes return HTTP 503. |
@@ -285,6 +286,28 @@ configured database is degraded. An unconfigured database and AI being off do
 not fail the check. Dependency errors are reduced to a status and a generic
 error label, so passwords, API keys, hosts, and connection strings are never
 included in the response.
+
+## Build identity
+
+`GET /api/version` returns the product version and the git commit of the
+running process. `version` matches the FastAPI `app.version`. `commit` reads
+`OOBIR_GIT_SHA` and is `unknown` when that variable is absent, blank, or not a
+single safe token. The route requires `X-API-Key`, the same as other
+non-health `/api/*` routes.
+
+The web UI footer calls this path on the page origin. Nginx proxies `/api/`
+and injects the key, so a browser on the UI port does not send a key itself.
+A direct check against the API port sends the key:
+
+```bash
+curl -fsS -H "X-API-Key: $OOBIR_API_KEY" http://127.0.0.1:2010/api/version
+```
+
+Through the web proxy the key is injected:
+
+```bash
+curl -fsS http://127.0.0.1:2009/api/version
+```
 
 ## Request metrics
 

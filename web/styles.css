@@ -273,6 +273,20 @@ body {
     line-height: 1;
 }
 
+.app-version {
+    background: #161b22;
+    border-top: 1px solid #30363d;
+    color: #c9d1d9;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    padding: 8px 12px;
+    text-align: center;
+}
+
+.app-version-text {
+    margin: 0;
+}
+
 /* Landing Page */
 .landing-page {
     min-height: 100vh;

@@ -31,6 +31,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.routing import Match
 
 import api_errors
+import app_version
 import db
 import db_timescale
 import flow
@@ -136,7 +137,7 @@ async def lifespan(_app: FastAPI):
 app = build_fastapi(
     title="OOBIR Stock Analysis API",
     description="REST API for stock analysis and AI recommendations",
-    version="1.0.0",
+    version=app_version.APP_VERSION,
     lifespan=lifespan,
 )
 

@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 import api_errors
+import app_version
 import db
 import db_timescale
 import flow_api
@@ -61,6 +62,17 @@ def health_endpoint():
         "service": "OOBIR Stock Analysis API",
         **flow_api._ai_health_payload(),
     }
+
+
+@router.get("/api/version")
+def version_endpoint():
+    """Return the running product version and git commit.
+
+    ``version`` is the ``APP_VERSION`` constant. ``commit`` is the optional
+    ``OOBIR_GIT_SHA`` environment variable, or ``unknown`` when that variable
+    is absent, blank, or not a single safe token.
+    """
+    return app_version.version_payload()
 
 
 @router.get("/api/cache-info")

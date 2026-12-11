@@ -164,9 +164,81 @@
         );
     }
 
+    var COMMIT_TOKEN = /^[A-Za-z0-9._-]{1,64}$/;
+    var VERSION_TOKEN = /^[A-Za-z0-9._+-]{1,32}$/;
+
+    function versionRequestUrl() {
+        var loc = window.location || {};
+        // A file page has no web proxy. Leave the placeholder in place.
+        if (loc.protocol === 'file:') {
+            return '';
+        }
+        var origin = typeof loc.origin === 'string' ? loc.origin.replace(/\/+$/, '') : '';
+        return origin + '/api/version';
+    }
+
+    function renderVersion(text, payload) {
+        if (!payload || typeof payload.version !== 'string') {
+            return;
+        }
+        if (!VERSION_TOKEN.test(payload.version)) {
+            return;
+        }
+        var commit = 'unknown';
+        if (typeof payload.commit === 'string' && COMMIT_TOKEN.test(payload.commit)) {
+            commit = payload.commit;
+        }
+        text.textContent = 'OOBIR ' + payload.version + ' (' + commit + ')';
+    }
+
+    function loadVersion(text) {
+        // The page origin is the web proxy. It already forwards GET /api/
+        // and injects the API key. Keep this request on that origin.
+        if (typeof window.fetch !== 'function') {
+            return;
+        }
+        var url = versionRequestUrl();
+        if (!url) {
+            return;
+        }
+        window.fetch(url, {
+            headers: { Accept: 'application/json' },
+            cache: 'no-store'
+        }).then(function (response) {
+            if (!response || !response.ok) {
+                return null;
+            }
+            return response.json();
+        }).then(function (payload) {
+            renderVersion(text, payload);
+        }).catch(function () {
+            text.textContent = 'OOBIR';
+        });
+    }
+
+    function mountVersionFooter() {
+        var body = document.body;
+        if (!body || body.getAttribute('data-app-version-ready') === 'true') {
+            return;
+        }
+        body.setAttribute('data-app-version-ready', 'true');
+
+        var footer = document.createElement('footer');
+        footer.className = 'app-version';
+        footer.setAttribute('data-app-version', '');
+
+        var text = document.createElement('p');
+        text.className = 'app-version-text';
+        text.textContent = 'OOBIR';
+        footer.appendChild(text);
+        body.appendChild(footer);
+        loadVersion(text);
+    }
+
     function init() {
         var navs = document.querySelectorAll('[data-nav]');
         Array.prototype.forEach.call(navs, mountNav);
+        mountVersionFooter();
     }
 
     if (document.readyState === 'loading') {
