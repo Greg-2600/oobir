@@ -1359,6 +1359,59 @@ async function exportResultsToPdf() {
     }
 }
 
+// The landing page renders two sections from the same screener response, and
+// both need fundamentals for overlapping tickers. Cache the promises so a
+// page load hits /api/screen-undervalued once and fetches each ticker once.
+// Entries expire so a long-lived tab and later visits see fresh data, and
+// failed requests are dropped instead of being cached as a null result.
+const LANDING_CACHE_TTL_MS = 5 * 60 * 1000;
+
+let undervaluedStocksPromise = null;
+let undervaluedStocksCachedAt = 0;
+const landingFundamentalsCache = new Map();
+
+function fetchUndervaluedStocks() {
+    const now = Date.now();
+    if (!undervaluedStocksPromise || now - undervaluedStocksCachedAt > LANDING_CACHE_TTL_MS) {
+        undervaluedStocksCachedAt = now;
+        const promise = fetch(`${API_BASE_URL}/api/screen-undervalued`)
+            .then((response) => (response.ok ? response.json() : null))
+            .catch(() => null)
+            .then((data) => {
+                if (data === null && undervaluedStocksPromise === promise) {
+                    undervaluedStocksPromise = null;
+                    undervaluedStocksCachedAt = 0;
+                }
+                return data;
+            });
+        undervaluedStocksPromise = promise;
+    }
+    return undervaluedStocksPromise;
+}
+
+function fetchLandingFundamentals(ticker) {
+    const key = String(ticker).toUpperCase();
+    const now = Date.now();
+    const cached = landingFundamentalsCache.get(key);
+    if (cached && now - cached.cachedAt <= LANDING_CACHE_TTL_MS) {
+        return cached.promise;
+    }
+    const promise = fetch(`${API_BASE_URL}/api/fundamentals/${encodeURIComponent(key)}`)
+        .then((response) => (response.ok ? response.json() : null))
+        .catch(() => null)
+        .then((data) => {
+            if (data === null) {
+                const current = landingFundamentalsCache.get(key);
+                if (current && current.promise === promise) {
+                    landingFundamentalsCache.delete(key);
+                }
+            }
+            return data;
+        });
+    landingFundamentalsCache.set(key, { promise, cachedAt: now });
+    return promise;
+}
+
 // Load all stocks for the unified page grid
 async function loadAllStocks() {
     if (!stocksGrid) return;
@@ -1366,11 +1419,10 @@ async function loadAllStocks() {
     try {
         let aiStocks = [];
         try {
-            const undervaluedRes = await fetch(`${API_BASE_URL}/api/screen-undervalued`);
+            const data = await fetchUndervaluedStocks();
 
             const allRecommendations = [];
-            if (undervaluedRes.ok) {
-                const data = await undervaluedRes.json();
+            if (data) {
                 const tickers = Array.isArray(data) ? data :
                                data.stocks ? data.stocks :
                                data.data ? data.data : [];
@@ -1387,19 +1439,12 @@ async function loadAllStocks() {
             )).slice(0, 12);
 
             for (const ticker of uniqueRecommendations) {
-                try {
-                    const response = await fetch(`${API_BASE_URL}/api/fundamentals/${encodeURIComponent(ticker)}`);
-                    if (response.ok) {
-                        const data = await response.json();
-                        if (data.currentPrice) {
-                            aiStocks.push({
-                                ticker: ticker,
-                                ...data
-                            });
-                        }
-                    }
-                } catch (err) {
-                    console.error(`Error loading AI stock ${ticker}:`, err);
+                const data = await fetchLandingFundamentals(ticker);
+                if (data && data.currentPrice) {
+                    aiStocks.push({
+                        ticker: ticker,
+                        ...data
+                    });
                 }
             }
         } catch (err) {
@@ -3769,21 +3814,20 @@ async function loadAIBuys() {
     if (!container) return;
 
     try {
-        // Fetch undervalued stock recommendations from the route the proxy serves
-        const undervaluedResponse = await fetch(`${API_BASE_URL}/api/screen-undervalued`);
+        // Reuse the screener promise from loadAllStocks instead of fetching twice.
+        const data = await fetchUndervaluedStocks();
 
         let stocks = [];
 
         // Process undervalued stocks
-        if (undervaluedResponse.ok) {
-            const data = await undervaluedResponse.json();
+        if (data) {
             if (Array.isArray(data)) {
                 stocks.push(...data);
             } else if (data.stocks && Array.isArray(data.stocks)) {
                 stocks.push(...data.stocks);
             } else if (data.data && Array.isArray(data.data)) {
                 stocks.push(...data.data);
-            } else if (typeof data === 'object' && data !== null) {
+            } else if (typeof data === 'object') {
                 stocks.push(...Object.keys(data).slice(0, 10));
             }
         }
@@ -3819,40 +3863,34 @@ async function loadAIBuys() {
               });
           });
 
-        // Fetch prices and dividend info for each ticker
-        tickers.forEach(async (ticker) => {
-            try {
-                const priceResponse = await fetch(`${API_BASE_URL}/api/fundamentals/${encodeURIComponent(ticker)}`);
-                if (priceResponse.ok) {
-                    const priceData = await priceResponse.json();
-                    const price = priceData.currentPrice || priceData.current_price || priceData.regularMarketPrice;
-                    const priceEl = document.getElementById(`price-${ticker}`);
-                    if (priceEl && price) {
-                        priceEl.textContent = formatCurrency(price);
-                    } else if (priceEl) {
-                        priceEl.textContent = '';
-                    }
-
-                    // Check for dividend
-                    const dividendYield = priceData.dividendYield || priceData.dividend_yield;
-                    const trailingAnnualDividendRate = priceData.trailingAnnualDividendRate || priceData.trailing_annual_dividend_rate;
-                    const hasDividend = (dividendYield && dividendYield > 0) || (trailingAnnualDividendRate && trailingAnnualDividendRate > 0);
-
-                    const tickerBox = document.getElementById(`ticker-box-${ticker}`);
-                    const dividendBadge = document.getElementById(`dividend-${ticker}`);
-
-                    if (hasDividend && tickerBox) {
-                        // Apply green gradient background
-                        tickerBox.style.background = 'linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%)';
-                        tickerBox.style.borderLeft = '4px solid #047857';
-                        if (dividendBadge) dividendBadge.style.display = 'inline';
-                    }
-                }
-            } catch {
-                const priceEl = document.getElementById(`price-${ticker}`);
-                if (priceEl) priceEl.textContent = '';
+        // Fetch prices and dividend info for each ticker, reusing anything
+        // loadAllStocks already requested.
+        await Promise.all(tickers.map(async (ticker) => {
+            const priceData = await fetchLandingFundamentals(ticker);
+            const price = priceData && (priceData.currentPrice || priceData.current_price || priceData.regularMarketPrice);
+            const priceEl = document.getElementById(`price-${ticker}`);
+            if (priceEl && price) {
+                priceEl.textContent = formatCurrency(price);
+            } else if (priceEl) {
+                priceEl.textContent = '';
             }
-        });
+            if (!priceData) return;
+
+            // Check for dividend
+            const dividendYield = priceData.dividendYield || priceData.dividend_yield;
+            const trailingAnnualDividendRate = priceData.trailingAnnualDividendRate || priceData.trailing_annual_dividend_rate;
+            const hasDividend = (dividendYield && dividendYield > 0) || (trailingAnnualDividendRate && trailingAnnualDividendRate > 0);
+
+            const tickerBox = document.getElementById(`ticker-box-${ticker}`);
+            const dividendBadge = document.getElementById(`dividend-${ticker}`);
+
+            if (hasDividend && tickerBox) {
+                // Apply green gradient background
+                tickerBox.style.background = 'linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%)';
+                tickerBox.style.borderLeft = '4px solid #047857';
+                if (dividendBadge) dividendBadge.style.display = 'inline';
+            }
+        }));
     } catch (error) {
         console.error('Error loading AI buys:', error);
         container.innerHTML = '<div style="color: var(--text-secondary); font-size: 13px;">Unable to load recommendations</div>';
