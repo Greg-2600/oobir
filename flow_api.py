@@ -47,6 +47,7 @@ from routers.ai import router as ai_router
 from routers.batch_export import router as batch_export_router
 from routers.cache import router as cache_router
 from routers.database import router as database_router
+from routers.holdings import router as holdings_router
 from routers.market_data import router as market_data_router
 from routers.metrics import router as metrics_router
 from routers.ml import router as ml_router
@@ -1733,6 +1734,10 @@ app.include_router(database_router)
 # ── Batch and Export Endpoints ──────────────────────────────────────────────
 
 app.include_router(batch_export_router)
+
+# Portfolio, watchlist, and dividend lists. The browser still keeps a local
+# copy and sends it here when the page saves.
+app.include_router(holdings_router)
 
 
 if __name__ == "__main__":

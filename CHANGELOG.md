@@ -9,6 +9,17 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- Server copies of portfolio, watchlist, and dividend holdings
+  ([#262](https://github.com/Greg-2600/oobir/pull/262)).
+  `GET` and `PUT /api/holdings/{kind}` read and replace one list in
+  `holdings.json` (`OOBIR_HOLDINGS_PATH` selects another file). The three
+  pages keep a browser copy and save it when the list changes. A newer
+  server copy loads on the next visit, including in another browser.
+  Compose nginx forwards that `PUT`. Compose does not mount a volume for
+  the file, so a new container starts empty until a browser that still
+  has the list opens the page. The Kubernetes web manifest is
+  unchanged and still returns 405, so those pages keep the browser copy.
+  Saving a watchlist alert no longer stops before the list refreshes.
 - Local mypy check for `routers/` and `app_version.py`
   ([#259](https://github.com/Greg-2600/oobir/pull/259)).
   `mypy.ini` is the config, `python -m mypy` is the command, and
@@ -41,8 +52,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - JSON export and import for portfolio, watchlist, and dividend holdings
   ([#247](https://github.com/Greg-2600/oobir/pull/247)).
   Each page downloads a versioned backup and can merge it into the saved
-  list or replace that list after confirmation. The lists still live in
-  `localStorage`; server-side storage remains later work.
+  list or replace that list after confirmation.
 - CI gates for linting, static analysis, and tests
   ([#76](https://github.com/Greg-2600/oobir/pull/76)).
 - In-process Prometheus metrics at `GET /metrics`

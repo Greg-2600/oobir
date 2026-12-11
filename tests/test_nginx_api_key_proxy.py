@@ -115,6 +115,25 @@ class TestNginxTemplates(unittest.TestCase):
                 )
                 self.assertGreaterEqual(rendered.count("return 405;"), 3)
 
+    def test_compose_allows_put_only_for_holdings(self):
+        """Portfolio, watchlist, and dividend saves are the one browser write."""
+        compose = _render_with_dummy_key(_read(TEMPLATE))
+        self.assertIn("location ^~ /api/holdings/", compose)
+        self.assertIn("if ($request_method !~ ^(GET|HEAD|PUT)$)", compose)
+        self.assertIn("proxy_pass http://app:2009/api/holdings/;", compose)
+        holdings = re.search(
+            r"location \^~ /api/holdings/ \{(.*?)(?=\n    location )",
+            compose,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(holdings, "holdings location is missing")
+        self.assertIn(f"proxy_set_header X-API-Key {DUMMY_KEY};", holdings.group(1))
+        self.assertIn("limit_req zone=oobir_api burst=10 nodelay;", holdings.group(1))
+
+        kubernetes = self._templates()["kubernetes"]
+        self.assertNotIn("location ^~ /api/holdings/", kubernetes)
+        self.assertNotIn("/api/holdings/", kubernetes)
+
     def test_templates_carry_general_and_heavy_rate_limits(self):
         for name, template in self._templates().items():
             with self.subTest(source=name):
