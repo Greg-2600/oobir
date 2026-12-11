@@ -581,17 +581,17 @@ Tuesday 9:31 AM → Market opens: cache expires (old data from before open)
 #### Cache Management API
 
 ```bash
-# View cache statistics and performance metrics
+# View cache statistics. This read does not require a key.
 curl http://localhost:2010/api/cache/stats
 
-# Clear cache for specific symbol
-curl -X DELETE http://localhost:2010/api/cache/AAPL
+# Clear cache for specific symbol. Writes require X-API-Key.
+curl -X DELETE -H "X-API-Key: $API_KEY" http://localhost:2010/api/cache/AAPL
 
 # Remove all expired entries
-curl -X DELETE http://localhost:2010/api/cache/expired
+curl -X DELETE -H "X-API-Key: $API_KEY" http://localhost:2010/api/cache/expired
 
 # Flush entire cache
-curl -X POST http://localhost:2010/api/cache-flush
+curl -X POST -H "X-API-Key: $API_KEY" http://localhost:2010/api/cache-flush
 ```
 
 **Sample Statistics Response:**
@@ -1029,8 +1029,12 @@ docker compose up -d
 
 ### Authentication
 
-All `/api/*` routes except `/api/health*` and `/api/cache*`, plus `/metrics`,
-require an `X-API-Key` request header. Accepted keys come from the
+All `/api/*` routes except `/api/health*` and the read-only cache reads
+`GET /api/cache/stats` and `GET /api/cache-info`, plus `/metrics`, require an
+`X-API-Key` request header. Cache writes (`POST /api/cache-flush`,
+`DELETE /api/cache/{symbol}`, and `DELETE /api/cache/expired`) require the
+key. The published API port does not apply the web proxy's method filter, so
+those writes are reachable there. Accepted keys come from the
 comma-separated `OOBIR_API_KEYS` variable; in development mode an unset or empty
 value falls back to `dev-api-key-change-in-production`, while production mode
 refuses to start without a key. Set `OOBIR_AUTH_ENABLED=false` only for a local
