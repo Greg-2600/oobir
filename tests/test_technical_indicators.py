@@ -38,6 +38,12 @@ class TestTechnicalIndicators(unittest.TestCase):
         )
         return df
 
+    def _frame(self, closes, volumes=None) -> pd.DataFrame:
+        """Build the minimal Close/Volume frame the formatter accepts."""
+        if volumes is None:
+            volumes = [1_000_000] * len(closes)
+        return pd.DataFrame({"Close": closes, "Volume": volumes})
+
     def test_calculate_technical_indicators_contains_expected_sections(self):
         df = self._sample_price_df(60)
         text = flow._calculate_technical_indicators(df)  # pylint: disable=protected-access
@@ -49,6 +55,45 @@ class TestTechnicalIndicators(unittest.TestCase):
         self.assertIn("Bollinger Bands", text)
         self.assertIn("Current Volume", text)
         self.assertIn("5-day High", text)
+
+    def test_short_history_skips_unavailable_moving_averages(self):
+        """A 50-day SMA needs 50 rows, so 30-row histories omit both averages."""
+        text = flow._calculate_technical_indicators(self._sample_price_df(30))
+
+        self.assertNotIn("20-day SMA", text)
+        self.assertNotIn("50-day SMA", text)
+        self.assertIn("RSI (14)", text)
+        self.assertIn("MACD", text)
+        self.assertIn("Bollinger Bands", text)
+
+    def test_unavailable_readings_only_report_defined_indicators(self):
+        """Flat or missing prices and volumes never render undefined values."""
+        nan = float("nan")
+        cases = {
+            "flat close": (
+                self._frame([100.0] * 30),
+                ("- MACD: 0.0000", "Price at middle band", "Current Volume"),
+                ("RSI (14)", "bullish", "bearish", "nan"),
+            ),
+            "missing close": (
+                self._frame([nan] * 30),
+                ("Current Volume",),
+                ("RSI (14)", "MACD", "Bollinger Bands", "5-day High", "nan"),
+            ),
+            "missing volume": (
+                self._frame([100 + i * 0.5 for i in range(30)], [nan] * 30),
+                ("RSI (14)", "MACD", "Bollinger Bands", "5-day High"),
+                ("Current Volume", "20-day Avg Volume"),
+            ),
+        }
+
+        for name, (frame, present, absent) in cases.items():
+            with self.subTest(case=name):
+                text = flow._calculate_technical_indicators(frame).lower()
+                for fragment in present:
+                    self.assertIn(fragment.lower(), text)
+                for fragment in absent:
+                    self.assertNotIn(fragment.lower(), text)
 
     @patch("flow._CHAT")
     @patch("flow.ensure_ollama")
