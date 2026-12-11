@@ -8,9 +8,10 @@ import os
 import sys
 import tempfile
 import unittest
-from datetime import datetime, time, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 # Add parent directory to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -153,79 +154,66 @@ class TestMarketAwareCaching(unittest.TestCase):
         if os.path.exists(self.db_path):
             os.remove(self.db_path)
 
-    @patch("db.datetime")
-    def test_market_open_expiration(self, mock_datetime):
-        """Test cache expires when market opens."""
-        # Mock time as 2:00 PM on a weekday (market open)
-        mock_now = MagicMock()
-        mock_now.weekday.return_value = 2  # Wednesday
-        mock_now.time.return_value = time(14, 0)  # 2:00 PM
-        mock_now.date.return_value = datetime.now().date()
-        mock_datetime.now.return_value = mock_now
-        mock_datetime.combine = datetime.combine
-
-        # Store data at 8:00 AM (before market open)
-        old_time = datetime.now().replace(hour=8, minute=0).isoformat()
-
+    def _insert(self, symbol, cached_at, market_aware):
+        with db._lru_lock:
+            db._lru_cache.pop(f"test:{symbol}", None)
         with db.get_db_connection() as conn:
+            conn.execute(
+                "DELETE FROM cache WHERE endpoint = ? AND symbol = ?", ("test", symbol)
+            )
             conn.execute(
                 """INSERT INTO cache (endpoint, symbol, data, cached_at, market_aware)
                    VALUES (?, ?, ?, ?, ?)""",
-                ("test", "AAPL", '{"test": true}', old_time, 1),
+                ("test", symbol, '{"test": true}', cached_at, market_aware),
             )
 
-        # Try to retrieve - should be expired
-        cached = db.get_cached_data("test", "AAPL")
-        self.assertIsNone(cached)
+    def test_market_open_expiration(self):
+        """An entry cached before the New York open is stale once the session starts."""
+        cached_at = (
+            datetime(2026, 12, 14, 8, 0, tzinfo=ZoneInfo("America/New_York"))
+            .astimezone(UTC)
+            .isoformat()
+        )
+        now = datetime(
+            2026, 12, 14, 14, 0, tzinfo=ZoneInfo("America/New_York")
+        ).astimezone(UTC)
+        self._insert("OPEN", cached_at, 1)
+
+        with patch.object(db, "_utcnow", return_value=now):
+            self.assertIsNone(db.get_cached_data("test", "OPEN"))
 
     def test_market_closed_same_day_cache_valid(self):
-        """Test cache is valid after market close on same day."""
-        # Store data at 3:30 PM (during market hours, today)
-        recent_time = datetime.now().replace(hour=15, minute=30).isoformat()
+        """Data cached after the open is still valid after the close."""
+        cached_at = (
+            datetime(2026, 12, 14, 11, 0, tzinfo=ZoneInfo("America/New_York"))
+            .astimezone(UTC)
+            .isoformat()
+        )
+        now = datetime(
+            2026, 12, 14, 17, 0, tzinfo=ZoneInfo("America/New_York")
+        ).astimezone(UTC)
+        self._insert("CLOSED", cached_at, 1)
 
-        with db.get_db_connection() as conn:
-            conn.execute(
-                """INSERT INTO cache (endpoint, symbol, data, cached_at, market_aware)
-                   VALUES (?, ?, ?, ?, ?)""",
-                ("test", "AAPL", '{"test": true}', recent_time, 1),
-            )
-
-        # Should still be valid (cached same day, market closed)
-        cached = db.get_cached_data("test", "AAPL")
-        # If called after market hours, cache from same day should be valid
-        # If called during market hours, it will be valid
-        # This test is valid regardless of current time
-        self.assertIsNotNone(cached)
+        with patch.object(db, "_utcnow", return_value=now):
+            self.assertEqual(db.get_cached_data("test", "CLOSED"), {"test": True})
 
     def test_cache_older_than_24_hours_expires(self):
         """Test cache expires after 24 hours regardless of market state."""
-        old_time = (datetime.now() - timedelta(hours=25)).isoformat()
+        now = datetime(2026, 12, 14, 9, 0, tzinfo=UTC)
+        old_time = (now - timedelta(hours=25)).isoformat()
+        self._insert("AGED", old_time, 1)
 
-        with db.get_db_connection() as conn:
-            conn.execute(
-                """INSERT INTO cache (endpoint, symbol, data, cached_at, market_aware)
-                   VALUES (?, ?, ?, ?, ?)""",
-                ("test", "AAPL", '{"test": true}', old_time, 1),
-            )
-
-        # Should be expired
-        cached = db.get_cached_data("test", "AAPL")
-        self.assertIsNone(cached)
+        with patch.object(db, "_utcnow", return_value=now):
+            self.assertIsNone(db.get_cached_data("test", "AGED"))
 
     def test_non_market_aware_cache_not_expired(self):
-        """Test non-market-aware cache only expires after 24 hours."""
-        old_time = (datetime.now() - timedelta(hours=2)).isoformat()
+        """Non-market-aware rows ignore the session open."""
+        now = datetime(2026, 12, 14, 15, 0, tzinfo=UTC)
+        old_time = (now - timedelta(hours=2)).isoformat()
+        self._insert("PLAIN", old_time, 0)
 
-        with db.get_db_connection() as conn:
-            conn.execute(
-                """INSERT INTO cache (endpoint, symbol, data, cached_at, market_aware)
-                   VALUES (?, ?, ?, ?, ?)""",
-                ("test", "AAPL", '{"test": true}', old_time, 0),
-            )
-
-        # Should NOT be expired (only 2 hours old, market_aware=0)
-        cached = db.get_cached_data("test", "AAPL")
-        self.assertIsNotNone(cached)
+        with patch.object(db, "_utcnow", return_value=now):
+            self.assertEqual(db.get_cached_data("test", "PLAIN"), {"test": True})
 
 
 class TestCacheStats(unittest.TestCase):

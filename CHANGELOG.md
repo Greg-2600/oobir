@@ -102,6 +102,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- Market-aware cache entries expire at the 9:30 AM America/New_York session
+  open, including after the close, and stay valid overnight until the next
+  open or the 24-hour cap. `DELETE /api/cache/expired` removes those
+  session-stale rows. Timestamps are compared in UTC, so a container clock
+  that is not Eastern Time no longer shifts the session.
 - yfinance throttling and transport failures return HTTP 503
   ([#85](https://github.com/Greg-2600/oobir/pull/85)), and stale cache entries
   are served when the provider is unavailable
