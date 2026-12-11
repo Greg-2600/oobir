@@ -10,7 +10,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ### Added
 
 - Manual Selenium coverage for the shared mobile nav at a 375 by 812
-  viewport. `tests/ui/test_nav_mobile.py` serves `search.html` and
+  viewport
+  ([#249](https://github.com/Greg-2600/oobir/pull/249)).
+  `tests/ui/test_nav_mobile.py` serves `search.html` and
   `dividends.html` from `web/`, stubs `/api/`, and checks the toggle,
   Escape, keyboard reach, and a resize back to the desktop layout. The
   tests skip when no browser is installed and stay out of the default
