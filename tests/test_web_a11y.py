@@ -206,6 +206,16 @@ class TestResponsiveAndContrast(unittest.TestCase):
             ("#137333", "#ffffff"),
             ("#b91c1c", "#ffffff"),
             ("#047857", "#ffffff"),
+            ("#202124", "#ffffff"),
+            ("#5f6368", "#ffffff"),
+            ("#1f2937", "#ffffff"),
+            ("#3c4043", "#f8f9fa"),
+            ("#3c4043", "#ffffff"),
+            ("#f8fafc", "#292a2d"),
+            ("#cbd5e1", "#292a2d"),
+            ("#f8fafc", "#1e293b"),
+            ("#1a73e8", "#ffffff"),
+            ("#ffffff", "#1557b0"),
         ]
         failures = [
             f"{fg} on {bg} = {_contrast(fg, bg):.2f}"
@@ -213,6 +223,24 @@ class TestResponsiveAndContrast(unittest.TestCase):
             if _contrast(fg, bg) < 4.5
         ]
         self.assertEqual(failures, [])
+
+    def test_results_search_and_summary_stay_readable_in_dark_theme(self):
+        """Dark theme must not paint light text on the white results summary.
+
+        Compact search inputs also need an explicit fill color. The user agent
+        sets input text to fieldtext, which stays near-black on the dark pill.
+        """
+        css = (WEB_DIR / "styles.css").read_text(encoding="utf-8")
+        self.assertIn("-webkit-text-fill-color: #f8fafc", css)
+        self.assertIn("-webkit-text-fill-color: #202124", css)
+        self.assertIn('[data-theme="dark"] .stock-header h1', css)
+        self.assertIn('[data-theme="dark"] .stock-header .stock-price', css)
+        self.assertIn(".header-right", css)
+        self.assertIn(".results-header .theme-toggle", css)
+        self.assertNotIn(
+            '[data-theme="dark"] .stock-header .stock-price {\n    color: #e8eaed;',
+            css,
+        )
 
     def test_low_contrast_text_colors_are_gone(self):
         """Muted grays and bright status colors are not used as text."""
