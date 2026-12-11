@@ -102,6 +102,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- Widening the viewport closes the shared mobile nav and keeps the link list
+  available to assistive technology. The narrow menu had been marked
+  `aria-hidden` on the way back to the wide layout, which hides links that
+  CSS is showing.
 - The money-flow screener scores dollar flow as price change times volume.
   Day quotes use `regularMarketChange` as dollars (falling back to the percent
   only when that field is absent). Multi-day `in` keeps gainers and `out`

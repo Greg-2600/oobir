@@ -139,6 +139,9 @@
             mobileQuery.addEventListener('change', function (event) {
                 if (!event.matches) {
                     setExpanded(shell, toggle, nav, false);
+                    // The wide layout shows the link list. Closing the narrow
+                    // menu must not leave those links hidden from assistive tech.
+                    nav.setAttribute('aria-hidden', 'false');
                 } else {
                     nav.setAttribute(
                         'aria-hidden',
