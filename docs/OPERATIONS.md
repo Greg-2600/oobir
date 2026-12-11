@@ -317,7 +317,7 @@ when `OOBIR_AUTH_ENABLED` is not `false`, it requires the same `X-API-Key` heade
 as other non-health endpoints. The web container's Nginx config does not proxy
 it, so scrape the app port directly.
 
-Three metric families are exposed:
+Four metric families are exposed:
 
 - `oobir_http_requests_total`: request count labelled with `method`, `route`,
   and `status_class` (`2xx`, `3xx`, `4xx`, `5xx`, or `other`).
@@ -325,6 +325,12 @@ Three metric families are exposed:
   classes, with the same labels.
 - `oobir_http_request_duration_seconds`: a summary with `_count` and `_sum`
   samples per `method` and `route`; divide the sum by the count for mean latency.
+- `oobir_fastapi_native_telemetry_enabled`: a gauge that is `1` when any of
+  FastAPI's native tracing, metrics, or logs are enabled and `0` when
+  `fastapi_app.py` disabled all three because OpenTelemetry's `get_logger`
+  rejects FastAPI's positional call. The gauge is omitted on FastAPI builds
+  that do not have native telemetry. The in-process request counters above
+  still work when the guard trips.
 
 `route` is the route template (for example `/api/fundamentals/{symbol}`), and
 unmatched requests use `unmatched` instead of the raw URL, keeping label
