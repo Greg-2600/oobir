@@ -2,6 +2,7 @@
 
 import concurrent.futures
 import logging
+import os
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
@@ -13,6 +14,7 @@ import db
 import db_timescale
 import flow_api
 import llm_backends
+import ml
 
 logger = logging.getLogger(__name__)
 
@@ -193,6 +195,24 @@ def health_check_ollama():
         )
 
 
+def _ml_model_status() -> dict[str, Any]:
+    """Report whether the persisted model used by the prediction routes exists.
+
+    A missing artifact is expected on a fresh checkout and is not a health
+    failure: ``/api/predict/{symbol}`` falls back to the trend baseline. The
+    field exists so an operator can tell which path is serving predictions
+    without opening the models directory.
+    """
+    artifact = os.path.join(ml.config.MODEL_DIR, "model.joblib")
+    if not os.path.exists(artifact):
+        return {
+            "status": "missing",
+            "note": "No saved model; predictions use the trend baseline.",
+        }
+    entry = ml.registry.latest_model()
+    return {"status": "ready", "version": entry.get("version") if entry else None}
+
+
 @router.get("/health/deps")
 def health_check_deps(request: Request):
     """
@@ -244,6 +264,7 @@ def health_check_deps(request: Request):
             "status": "healthy" if all_healthy else "degraded",
             "ai_enabled": ai_enabled,
             "ai_backend": ai_backend,
+            "ml_model": _ml_model_status(),
             "dependencies": deps,
         },
     )

@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `GET /health/deps` reports a top-level `ml_model` status. It is `ready` with
+  the newest registry version when `models/model.joblib` exists, or `missing`
+  when a fresh environment has no trained artifact and predictions use the
+  trend baseline. A missing model does not fail the health check
+  (roadmap Known risks #3).
 - `oobir_fastapi_native_telemetry_enabled` on `GET /metrics` reports whether
   FastAPI's native tracing, metrics, and logs are enabled (`1`) or were
   disabled by the `fastapi_app.py` guard (`0`), so operators can see why native
