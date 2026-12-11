@@ -11,10 +11,6 @@ LEGACY_IDENTITIES = [
     "Greg Baker <gregbakerstl@gmail.com>",
     "greg <gregbakerstl@gmail.com>",
     "g <gregbakerstl@gmail.com>",
-    "Greg <greg@example.com>",
-    "greg <greg@localhost>",
-    "greg <greg@new-air.local>",
-    "greg <greg@ucs>",
     "Greg <greg@oobir.com>",
 ]
 BOT_IDENTITY = "dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>"
