@@ -9,8 +9,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
-- `GET /api/version` identifies the running build. `version` is the product
-  version (`APP_VERSION`, the same value as the FastAPI app and the newest
+- `GET /api/version` identifies the running build
+  ([#255](https://github.com/Greg-2600/oobir/pull/255)).
+  `version` is the product version (`APP_VERSION`, the same value as the
+  FastAPI app and the newest
   released changelog heading). `commit` is `OOBIR_GIT_SHA` when that variable
   is a single token of up to 64 letters, digits, dots, underscores, or
   hyphens, and `unknown` when it is absent, blank, or anything else. The
