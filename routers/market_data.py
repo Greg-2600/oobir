@@ -639,6 +639,6 @@ def get_stock_snapshot(
                 section,
                 str(exc),
             )
-            snapshot["section_errors"][section] = api_errors.client_message(exc)  # type: ignore[index]
+            snapshot["section_errors"][section] = api_errors.client_message(exc)
 
     return JSONResponse(content=snapshot)

@@ -15,6 +15,7 @@ models/
 *.joblib
 
 # Coverage and test reports
+.mypy_cache/
 .coverage
 .coverage.*
 coverage.xml
