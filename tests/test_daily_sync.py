@@ -316,6 +316,39 @@ class _StubTicker:
         return dict(self._info)
 
 
+def _download_shim(ticker_factory):
+    """Adapt a ``Ticker`` stub factory to the ``yfinance.download`` API."""
+
+    def download(tickers, **_kwargs):
+        symbols = [tickers] if isinstance(tickers, str) else list(tickers)
+        frames = {
+            symbol: ticker_factory(symbol).history(**_kwargs) for symbol in symbols
+        }
+        return pd.concat(frames, axis=1, keys=symbols)
+
+    return download
+
+
+def _run_batch_per_ticker(
+    conn, batch, last_dates, *, preload_tickers=(), initial_period="max"
+):
+    """Batch shim that keeps tests asserting the per-ticker public function."""
+    inserted = {}
+    errors = {}
+    preload_set = set(preload_tickers)
+    for ticker in batch:
+        kwargs = {"last_date": last_dates.get(ticker)}
+        if ticker in preload_set:
+            kwargs["initial_period"] = initial_period
+        try:
+            inserted[ticker] = sync.sync_prices(conn, ticker, **kwargs)
+        except Exception as exc:  # pylint: disable=broad-except
+            errors[ticker] = str(exc)
+            inserted[ticker] = 0
+            conn.rollback()
+    return inserted, errors
+
+
 def run_sync_entrypoint(database_path, argv, ticker_factory):
     """Run ``daily_sync.main`` against SQLite with stubbed yfinance."""
     with tempfile.TemporaryDirectory() as lock_dir:
@@ -333,6 +366,9 @@ def run_sync_entrypoint(database_path, argv, ticker_factory):
                 patch.dict(os.environ, env, clear=True),
                 patch.object(sync, "get_conn", return_value=conn),
                 patch.object(sync.yf, "Ticker", side_effect=ticker_factory),
+                patch.object(
+                    sync.yf, "download", side_effect=_download_shim(ticker_factory)
+                ),
                 patch.object(sync, "datetime", FixedDateTime),
                 patch.object(sync, "execute_values", side_effect=_fake_execute_values),
                 patch.object(
@@ -632,6 +668,130 @@ class TestSyncPrices(unittest.TestCase):
                 execute_values.assert_not_called()
 
 
+class TestBatchPriceSync(unittest.TestCase):
+    """Deterministic provider/DB call counts for the batched price path."""
+
+    @staticmethod
+    def _download_data(tickers, rows=1):
+        return pd.concat({ticker: price_history(rows) for ticker in tickers}, axis=1)
+
+    def test_one_download_and_one_insert_for_shared_window(self):
+        tickers = ["AAPL", "MSFT", "TSLA", "GOOG", "AMZN"]
+        last_date = datetime(2024, 1, 3, tzinfo=UTC)
+        data = self._download_data(tickers, rows=2)
+        conn, _ = mock_conn()
+
+        with (
+            patch.object(sync, "datetime", FixedDateTime),
+            patch.object(sync.yf, "download", return_value=data) as download,
+            patch.object(sync.yf, "Ticker") as ticker,
+            patch.object(sync, "execute_values") as execute_values,
+        ):
+            inserted, errors = sync.sync_prices_batch(
+                conn, tickers, {ticker: last_date for ticker in tickers}
+            )
+
+        self.assertEqual(errors, {})
+        self.assertEqual(inserted, {ticker: 2 for ticker in tickers})
+        # One provider call and one insert replace five of each.
+        download.assert_called_once()
+        ticker.assert_not_called()
+        execute_values.assert_called_once()
+        conn.commit.assert_called_once()
+        statement, rows = execute_values.call_args.args[1:3]
+        self.assertIn("ON CONFLICT", statement)
+        self.assertEqual(len(rows), len(tickers) * 2)
+
+    def test_tickers_already_current_skip_all_provider_and_db_calls(self):
+        # FixedDateTime is 2024-01-05 12:00 UTC, which is Jan 5 in New York.
+        last_date = datetime(2024, 1, 5, tzinfo=UTC)
+        conn, _ = mock_conn()
+
+        with (
+            patch.object(sync, "datetime", FixedDateTime),
+            patch.object(sync.yf, "download") as download,
+            patch.object(sync, "execute_values") as execute_values,
+        ):
+            inserted, errors = sync.sync_prices_batch(
+                conn, ["AAPL", "MSFT"], {"AAPL": last_date, "MSFT": last_date}
+            )
+
+        self.assertEqual(inserted, {"AAPL": 0, "MSFT": 0})
+        self.assertEqual(errors, {})
+        download.assert_not_called()
+        execute_values.assert_not_called()
+        conn.commit.assert_not_called()
+
+    def test_no_history_and_incremental_tickers_share_one_insert(self):
+        tickers = ["AAPL", "NEW"]
+        data = self._download_data(tickers, rows=1)
+        conn, _ = mock_conn()
+
+        with (
+            patch.object(sync, "datetime", FixedDateTime),
+            patch.object(sync.yf, "download", return_value=data) as download,
+            patch.object(sync, "execute_values") as execute_values,
+        ):
+            inserted, errors = sync.sync_prices_batch(
+                conn,
+                tickers,
+                {"AAPL": datetime(2024, 1, 3, tzinfo=UTC)},
+            )
+
+        self.assertEqual(errors, {})
+        self.assertEqual(inserted, {"AAPL": 1, "NEW": 1})
+        # One incremental window plus one full-history period.
+        self.assertEqual(download.call_count, 2)
+        self.assertEqual(execute_values.call_count, 1)
+        conn.commit.assert_called_once()
+
+    def test_download_failure_falls_back_to_per_ticker_path(self):
+        conn, _ = mock_conn()
+        last_date = datetime(2024, 1, 3, tzinfo=UTC)
+
+        with (
+            patch.object(sync, "datetime", FixedDateTime),
+            patch.object(
+                sync.yf, "download", side_effect=RuntimeError("provider down")
+            ),
+            patch.object(sync, "sync_prices", return_value=1) as prices,
+            patch.object(sync, "execute_values") as execute_values,
+        ):
+            inserted, errors = sync.sync_prices_batch(
+                conn, ["AAPL", "MSFT"], {"AAPL": last_date, "MSFT": last_date}
+            )
+
+        self.assertEqual(errors, {})
+        self.assertEqual(inserted, {"AAPL": 1, "MSFT": 1})
+        self.assertEqual(prices.call_count, 2)
+        execute_values.assert_not_called()
+
+    def test_insert_failure_falls_back_to_per_ticker_inserts(self):
+        tickers = ["AAPL", "MSFT"]
+        data = self._download_data(tickers, rows=1)
+        conn, _ = mock_conn()
+        last_date = datetime(2024, 1, 3, tzinfo=UTC)
+
+        with (
+            patch.object(sync, "datetime", FixedDateTime),
+            patch.object(sync.yf, "download", return_value=data),
+            patch.object(
+                sync,
+                "execute_values",
+                side_effect=[RuntimeError("bad batch row"), None, None],
+            ) as execute_values,
+        ):
+            inserted, errors = sync.sync_prices_batch(
+                conn, tickers, {"AAPL": last_date, "MSFT": last_date}
+            )
+
+        self.assertEqual(errors, {})
+        self.assertEqual(inserted, {"AAPL": 1, "MSFT": 1})
+        self.assertEqual(execute_values.call_count, 3)
+        self.assertEqual(conn.commit.call_count, 2)
+        conn.rollback.assert_called_once()
+
+
 class TestSyncFundamentals(unittest.TestCase):
     def test_convert_epoch(self):
         self.assertEqual(
@@ -767,6 +927,7 @@ class TestMain(unittest.TestCase):
             patch.object(sync, "get_conn", return_value=conn),
             patch("sys.argv", ["daily_sync.py", "aapl", "msft", "--prices-only"]),
             patch.object(sync, "sync_prices", return_value=2) as prices,
+            patch.object(sync, "sync_prices_batch", side_effect=_run_batch_per_ticker),
             patch.object(sync, "sync_fundamentals") as fundamentals,
             patch.object(sync, "recompute_indicators", return_value=3) as indicators,
         ):
@@ -791,6 +952,7 @@ class TestMain(unittest.TestCase):
                 return_value={"AAPL": last_date, "MSFT": None},
             ) as get_last_dates,
             patch.object(sync, "sync_prices", return_value=1) as prices,
+            patch.object(sync, "sync_prices_batch", side_effect=_run_batch_per_ticker),
             patch.object(sync, "recompute_indicators", return_value=0),
         ):
             self.assertEqual(sync.main(), 0)
@@ -837,6 +999,7 @@ class TestMain(unittest.TestCase):
             patch("sys.argv", ["daily_sync.py"]),
             patch.object(sync, "get_tracked_tickers", return_value=["AAPL", "MSFT"]),
             patch.object(sync, "sync_prices", return_value=0) as prices,
+            patch.object(sync, "sync_prices_batch", side_effect=_run_batch_per_ticker),
             patch.object(sync, "sync_fundamentals", return_value=False) as fundamentals,
             patch.object(sync, "recompute_indicators", return_value=0) as indicators,
         ):
@@ -867,6 +1030,9 @@ class TestMain(unittest.TestCase):
                 conn = MagicMock()
                 patches = {
                     "sync_prices": patch.object(sync, "sync_prices", return_value=1),
+                    "sync_prices_batch": patch.object(
+                        sync, "sync_prices_batch", side_effect=_run_batch_per_ticker
+                    ),
                     "sync_fundamentals": patch.object(
                         sync, "sync_fundamentals", return_value=True
                     ),
@@ -942,6 +1108,35 @@ class TestEntrypointWithSQLite(unittest.TestCase):
         self.assertEqual(last, ("AAPL", "2024-02-29T00:00:00+00:00", 160.0))
         self.assertEqual(fundamental, ("AAPL", "Apple Inc.", "Technology", 999))
         self.assertEqual(tickers, [("AAPL",)])
+
+    def test_batch_inserts_prices_for_many_tickers_in_one_run(self):
+        path = self._database()
+        frame = sync_price_frame(60)
+        info = {"regularMarketPrice": 123.0, "shortName": "Batch Inc."}
+
+        result = run_sync_entrypoint(
+            path,
+            ["daily_sync.py", "AAPL", "MSFT", "TSLA"],
+            lambda symbol: _StubTicker(symbol, frame, info),
+        )
+
+        self.assertEqual(result, 0)
+        self.assertEqual(
+            sync_table_counts(path),
+            {
+                "price_history": 180,
+                "fundamentals": 3,
+                "technical_indicators": 123,
+            },
+        )
+        with closing(sqlite3.connect(path)) as connection:
+            tickers = {
+                row[0]
+                for row in connection.execute(
+                    "SELECT DISTINCT ticker FROM price_history"
+                )
+            }
+        self.assertEqual(tickers, {"AAPL", "MSFT", "TSLA"})
 
     def test_partial_failure_keeps_good_ticker_and_returns_failure(self):
         path = self._database()
@@ -1060,6 +1255,7 @@ class TestResourceLimits(unittest.TestCase):
             patch("sys.argv", ["daily_sync.py", "--prices-only"]),
             patch.object(sync, "get_tracked_tickers", return_value=["A", "B", "C"]),
             patch.object(sync, "sync_prices", return_value=0) as prices,
+            patch.object(sync, "sync_prices_batch", side_effect=_run_batch_per_ticker),
             patch.object(sync, "recompute_indicators", return_value=0),
         ):
             self.assertEqual(sync.main(), 0)
@@ -1103,6 +1299,7 @@ class TestResourceLimits(unittest.TestCase):
             patch("sys.argv", ["daily_sync.py", "--prices-only"]),
             patch.object(sync, "get_tracked_tickers", return_value=["AAPL"]),
             patch.object(sync, "sync_prices", return_value=0),
+            patch.object(sync, "sync_prices_batch", side_effect=_run_batch_per_ticker),
             patch.object(sync, "recompute_indicators", return_value=0),
         ):
             self.assertEqual(sync.main(), 0)
@@ -1148,6 +1345,9 @@ class TestSp500Preload(unittest.TestCase):
                     return_value=(members, source),
                 ) as fetch,
                 patch.object(sync, "sync_prices", return_value=0) as prices,
+                patch.object(
+                    sync, "sync_prices_batch", side_effect=_run_batch_per_ticker
+                ),
                 patch.object(sync, "sync_fundamentals", return_value=False),
                 patch.object(sync, "recompute_indicators", return_value=0),
                 redirect_stdout(io.StringIO()) as output,
@@ -1332,6 +1532,7 @@ class TestUncoveredSyncBranches(unittest.TestCase):
             patch.object(sync, "get_conn", return_value=conn),
             patch("sys.argv", ["daily_sync.py", "AAPL", "--prices-only"]),
             patch.object(sync, "sync_prices", return_value=1) as prices,
+            patch.object(sync, "sync_prices_batch", side_effect=_run_batch_per_ticker),
             patch.object(sync, "recompute_indicators", return_value=0),
         ):
             self.assertEqual(sync.main(), 0)
@@ -1363,6 +1564,7 @@ class TestUncoveredSyncBranches(unittest.TestCase):
                 patch("sys.argv", ["daily_sync.py", "AAPL", "--prices-only"]),
                 patch("psycopg2.connect", return_value=conn),
                 patch("yfinance.Ticker") as ticker,
+                patch("yfinance.download", return_value=pd.DataFrame()),
                 self.assertRaises(SystemExit) as ctx,
             ):
                 ticker.return_value.history.return_value = pd.DataFrame()
