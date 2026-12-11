@@ -94,11 +94,25 @@ function makeElement(id) {
     };
 }
 
-function loadPage(screenPayload) {
+function loadPage(screenPayload, options) {
+    options = options || {};
+    let now = options.now || 0;
     const elements = new Map();
     const listeners = {};
     const store = {};
     const fetches = [];
+    const screenFailures = {
+        remaining: options.screenFailures || 0,
+        network: !!options.screenNetworkFailure
+    };
+    const fundamentalsFailures = {};
+    Object.keys(options.fundamentalsFailures || {}).forEach(function (ticker) {
+        const failure = options.fundamentalsFailures[ticker];
+        fundamentalsFailures[ticker] = {
+            remaining: failure.count,
+            network: !!failure.network
+        };
+    });
 
     const sandbox = {
         console: console,
@@ -113,6 +127,17 @@ function loadPage(screenPayload) {
             url = String(url);
             fetches.push(url);
             if (url.indexOf('/api/screen-undervalued') !== -1) {
+                if (screenFailures.remaining > 0) {
+                    screenFailures.remaining -= 1;
+                    if (screenFailures.network) {
+                        return Promise.reject(new Error('screen request failed'));
+                    }
+                    return Promise.resolve({
+                        ok: false,
+                        status: 500,
+                        json: async function () { return null; }
+                    });
+                }
                 return Promise.resolve({
                     ok: true,
                     status: 200,
@@ -121,6 +146,18 @@ function loadPage(screenPayload) {
             }
             if (url.indexOf('/api/fundamentals/') !== -1) {
                 const ticker = decodeURIComponent(url.split('/').pop());
+                const failure = fundamentalsFailures[ticker];
+                if (failure && failure.remaining > 0) {
+                    failure.remaining -= 1;
+                    if (failure.network) {
+                        return Promise.reject(new Error('fundamentals request failed'));
+                    }
+                    return Promise.resolve({
+                        ok: false,
+                        status: 500,
+                        json: async function () { return null; }
+                    });
+                }
                 return Promise.resolve({
                     ok: true,
                     status: 200,
@@ -208,6 +245,15 @@ function loadPage(screenPayload) {
     sandbox.requestAnimationFrame = function (callback) { return setTimeout(callback, 0); };
     sandbox.alert = function () {};
 
+    const RealDate = Date;
+    sandbox.Date = function FakeDate(value) {
+        if (!(this instanceof FakeDate)) return new RealDate(now).toString();
+        return arguments.length ? new RealDate(value) : new RealDate(now);
+    };
+    sandbox.Date.now = function () { return now; };
+    sandbox.Date.parse = RealDate.parse;
+    sandbox.Date.UTC = RealDate.UTC;
+
     vm.createContext(sandbox);
     vm.runInContext(source, sandbox, { filename: 'app.js' });
 
@@ -215,6 +261,8 @@ function loadPage(screenPayload) {
         sandbox: sandbox,
         listeners: listeners,
         fetches: fetches,
+        now: function () { return now; },
+        advance: function (ms) { now += ms; },
         count: function (part) {
             return fetches.filter(function (url) {
                 return url.indexOf(part) !== -1;
@@ -267,6 +315,50 @@ async function main() {
         'an empty screen still uses the single shared screener request');
     assert.strictEqual(empty.fetches.length, 1,
         'an empty screen must not request fundamentals or charts');
+
+    // A failed request must not be cached as null. The next landing visit
+    // retries the screener and the ticker fundamentals.
+    const retry = loadPage(['AAA'], {
+        screenFailures: 1,
+        fundamentalsFailures: { AAA: { count: 1, network: true } }
+    });
+    retry.triggerLoad();
+    await waitForLoad();
+    assert.strictEqual(retry.count('/api/screen-undervalued'), 1,
+        'the first landing load still shares one failed screener request');
+    assert.strictEqual(retry.count('/api/fundamentals/AAA'), 0,
+        'a failed screener must not trigger fundamentals requests');
+
+    retry.sandbox.showLandingPage();
+    await waitForLoad();
+    assert.strictEqual(retry.count('/api/screen-undervalued'), 2,
+        'a failed screener must be retried on the next landing load');
+    assert.strictEqual(retry.count('/api/fundamentals/AAA'), 1,
+        'the screener retry should fetch fundamentals once');
+
+    retry.sandbox.showLandingPage();
+    await waitForLoad();
+    assert.strictEqual(retry.count('/api/screen-undervalued'), 2,
+        'a successful screener stays cached for the rest of its lifetime');
+    assert.strictEqual(retry.count('/api/fundamentals/AAA'), 2,
+        'a failed fundamentals response must be retried on the next landing load');
+
+    // Cached data expires so a long-lived tab refreshes on the next visit.
+    const expiring = loadPage(['AAA']);
+    expiring.triggerLoad();
+    await waitForLoad();
+    assert.strictEqual(expiring.count('/api/screen-undervalued'), 1,
+        'the first landing load caches the screener response');
+    assert.strictEqual(expiring.count('/api/fundamentals/AAA'), 1,
+        'the first landing load caches each ticker response');
+
+    expiring.advance(5 * 60 * 1000 + 1);
+    expiring.sandbox.showLandingPage();
+    await waitForLoad();
+    assert.strictEqual(expiring.count('/api/screen-undervalued'), 2,
+        'expired screener data must be refetched');
+    assert.strictEqual(expiring.count('/api/fundamentals/AAA'), 2,
+        'expired fundamentals data must be refetched');
 }
 
 main().then(function () {
@@ -290,6 +382,7 @@ class TestWebRequestContracts(unittest.TestCase):
         )
         self.assertIn("let undervaluedStocksPromise = null;", source)
         self.assertIn("const landingFundamentalsCache = new Map();", source)
+        self.assertIn("const LANDING_CACHE_TTL_MS = 5 * 60 * 1000;", source)
         self.assertIn("function fetchUndervaluedStocks()", source)
         self.assertIn("function fetchLandingFundamentals(ticker)", source)
 

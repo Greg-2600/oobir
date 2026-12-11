@@ -1362,29 +1362,54 @@ async function exportResultsToPdf() {
 // The landing page renders two sections from the same screener response, and
 // both need fundamentals for overlapping tickers. Cache the promises so a
 // page load hits /api/screen-undervalued once and fetches each ticker once.
+// Entries expire so a long-lived tab and later visits see fresh data, and
+// failed requests are dropped instead of being cached as a null result.
+const LANDING_CACHE_TTL_MS = 5 * 60 * 1000;
+
 let undervaluedStocksPromise = null;
+let undervaluedStocksCachedAt = 0;
 const landingFundamentalsCache = new Map();
 
 function fetchUndervaluedStocks() {
-    if (!undervaluedStocksPromise) {
-        undervaluedStocksPromise = fetch(`${API_BASE_URL}/api/screen-undervalued`)
+    const now = Date.now();
+    if (!undervaluedStocksPromise || now - undervaluedStocksCachedAt > LANDING_CACHE_TTL_MS) {
+        undervaluedStocksCachedAt = now;
+        const promise = fetch(`${API_BASE_URL}/api/screen-undervalued`)
             .then((response) => (response.ok ? response.json() : null))
-            .catch(() => null);
+            .catch(() => null)
+            .then((data) => {
+                if (data === null && undervaluedStocksPromise === promise) {
+                    undervaluedStocksPromise = null;
+                    undervaluedStocksCachedAt = 0;
+                }
+                return data;
+            });
+        undervaluedStocksPromise = promise;
     }
     return undervaluedStocksPromise;
 }
 
 function fetchLandingFundamentals(ticker) {
     const key = String(ticker).toUpperCase();
-    if (!landingFundamentalsCache.has(key)) {
-        landingFundamentalsCache.set(
-            key,
-            fetch(`${API_BASE_URL}/api/fundamentals/${encodeURIComponent(key)}`)
-                .then((response) => (response.ok ? response.json() : null))
-                .catch(() => null)
-        );
+    const now = Date.now();
+    const cached = landingFundamentalsCache.get(key);
+    if (cached && now - cached.cachedAt <= LANDING_CACHE_TTL_MS) {
+        return cached.promise;
     }
-    return landingFundamentalsCache.get(key);
+    const promise = fetch(`${API_BASE_URL}/api/fundamentals/${encodeURIComponent(key)}`)
+        .then((response) => (response.ok ? response.json() : null))
+        .catch(() => null)
+        .then((data) => {
+            if (data === null) {
+                const current = landingFundamentalsCache.get(key);
+                if (current && current.promise === promise) {
+                    landingFundamentalsCache.delete(key);
+                }
+            }
+            return data;
+        });
+    landingFundamentalsCache.set(key, { promise, cachedAt: now });
+    return promise;
 }
 
 // Load all stocks for the unified page grid
