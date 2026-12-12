@@ -293,6 +293,11 @@ not fail the check. Dependency errors are reduced to a status and a generic
 error label, so passwords, API keys, hosts, and connection strings are never
 included in the response.
 
+Each check also updates three gauges on `GET /metrics`: `oobir_dependency_up`,
+`oobir_dependency_last_check_latency_seconds`, and
+`oobir_dependency_last_success_timestamp_seconds`. See
+[Request metrics](#request-metrics).
+
 ## Build identity
 
 `GET /api/version` returns the product version and the git commit of the
@@ -323,7 +328,10 @@ when `OOBIR_AUTH_ENABLED` is not `false`, it requires the same `X-API-Key` heade
 as other non-health endpoints. The web container's Nginx config does not proxy
 it, so scrape the app port directly.
 
-Four metric families are exposed:
+The endpoint exposes the request families below, the FastAPI native-telemetry
+gauge, and three dependency-health gauges. Dependency gauges are updated when
+`GET /health/deps` runs and keep that sample until the next check. They are in
+memory per process and reset on restart.
 
 - `oobir_http_requests_total`: request count labelled with `method`, `route`,
   and `status_class` (`2xx`, `3xx`, `4xx`, `5xx`, or `other`).
@@ -337,6 +345,19 @@ Four metric families are exposed:
   rejects FastAPI's positional call. The gauge is omitted on FastAPI builds
   that do not have native telemetry. The in-process request counters above
   still work when the guard trips.
+- `oobir_dependency_up`: gauge labelled with `dependency` (`cache`, `ml_model`,
+  `ollama`, `timescale`, `yfinance`). `1` is up and `0` is down.
+- `oobir_dependency_last_check_latency_seconds`: latency of that last check, in
+  seconds, with the same `dependency` label.
+- `oobir_dependency_last_success_timestamp_seconds`: unix timestamp of the last
+  check that was up, with the same label. It stays at the previous success, or
+  `0` when that dependency has not been up since the process started.
+
+A dependency is up for `healthy` or `disabled` Ollama, an `ok` cache, `ok` or
+`unconfigured` TimescaleDB, `healthy` yfinance, and a `ready` ML model. A
+missing model is `0` on the gauge and does not by itself fail `/health/deps`,
+because predictions use the trend baseline. Disabled Ollama and an unconfigured
+database are up.
 
 `route` is the route template (for example `/api/fundamentals/{symbol}`), and
 unmatched requests use `unmatched` instead of the raw URL, keeping label
@@ -345,7 +366,7 @@ they are not aggregated across replicas.
 
 ## Dashboards and alerts
 
-The three metric families above support a small Prometheus and Grafana setup
+The HTTP request families above support a small Prometheus and Grafana setup
 without a sidecar. Scrape the application port directly (Nginx does not proxy
 `/metrics`) and pass the API key from your secret store in the scrape header;
 never commit a real key to the scrape configuration:
@@ -401,13 +422,15 @@ groups:
           summary: OOBIR mean request latency is above 2 seconds
 ```
 
-Dependency state is not exported as a metric, so pair these alerts with a
-synthetic check that calls the unauthenticated `GET /health/deps` endpoint, for
-example `curl -fsS http://app:2009/health/deps` from a scheduled probe. It
-returns HTTP 503 when Ollama, the cache, or a configured database is degraded.
-When investigating an alert, use the `X-Correlation-ID` response header: the
-app logs the same value with each `request_started` event so a client report
-can be matched to a server-side log line.
+`GET /health/deps` is unauthenticated and refreshes the dependency gauges above.
+A scheduled probe such as `curl -fsS http://app:2009/health/deps` keeps those
+samples current and returns HTTP 503 when Ollama, the cache, or a configured
+database is degraded. Alert on `oobir_dependency_up == 0` for a dependency that
+should be up, or on `time() - oobir_dependency_last_success_timestamp_seconds > 300`
+when a check has not succeeded for five minutes. When investigating an alert,
+use the `X-Correlation-ID` response header: the app logs the same value with
+each `request_started` event so a client report can be matched to a server-side
+log line.
 
 ## Cache and data paths
 

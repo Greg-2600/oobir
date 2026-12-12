@@ -4,7 +4,7 @@ from fastapi import APIRouter
 from fastapi.responses import PlainTextResponse
 
 import flow_api
-from request_metrics import PROMETHEUS_CONTENT_TYPE
+import request_metrics
 
 router = APIRouter()
 
@@ -33,6 +33,10 @@ def _native_telemetry_metric() -> str:
 
 @router.get("/metrics")
 def metrics_endpoint() -> PlainTextResponse:
-    """Expose in-process request metrics in Prometheus text format."""
-    body = flow_api.REQUEST_METRICS.render() + _native_telemetry_metric()
-    return PlainTextResponse(body, media_type=PROMETHEUS_CONTENT_TYPE)
+    """Expose in-process request and dependency health metrics."""
+    body = (
+        flow_api.REQUEST_METRICS.render()
+        + request_metrics.DEPENDENCY_HEALTH.render()
+        + _native_telemetry_metric()
+    )
+    return PlainTextResponse(body, media_type=request_metrics.PROMETHEUS_CONTENT_TYPE)

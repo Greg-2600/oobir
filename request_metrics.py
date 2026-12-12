@@ -1,7 +1,8 @@
-"""In-process HTTP request metrics rendered in Prometheus text format."""
+"""In-process HTTP and dependency health metrics in Prometheus text format."""
 
 import math
 import threading
+import time
 from collections import defaultdict
 
 PROMETHEUS_CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
@@ -125,3 +126,112 @@ class RequestMetrics:
 
 
 REQUEST_METRICS = RequestMetrics()
+
+# Statuses that count as up for ``oobir_dependency_up``. They follow the
+# /health/deps payload: disabled Ollama and an unconfigured database are up
+# because those checks are not failing. A missing ML model is down on the
+# gauge; /health/deps still returns 200 and predictions use the trend baseline.
+DEPENDENCY_UP_STATUSES: dict[str, frozenset[str]] = {
+    "ollama": frozenset({"healthy", "disabled"}),
+    "cache": frozenset({"ok"}),
+    "timescale": frozenset({"ok", "unconfigured"}),
+    "yfinance": frozenset({"healthy"}),
+    "ml_model": frozenset({"ready"}),
+}
+
+DEPENDENCY_UP = "oobir_dependency_up"
+DEPENDENCY_LAST_CHECK_LATENCY_SECONDS = "oobir_dependency_last_check_latency_seconds"
+DEPENDENCY_LAST_SUCCESS_TIMESTAMP_SECONDS = (
+    "oobir_dependency_last_success_timestamp_seconds"
+)
+
+
+class DependencyHealthMetrics:
+    """Last health-check result for each dependency, as Prometheus gauges."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._up: dict[str, int] = {}
+        self._latency: dict[str, float] = {}
+        self._last_success: dict[str, float] = {}
+
+    def record(self, dependency: str, status: str, latency_seconds: float) -> None:
+        """Record one completed dependency check.
+
+        Unknown dependency names are ignored so label cardinality stays bounded.
+        A down result keeps the previous success timestamp, or ``0`` when the
+        dependency has not been up since this process started.
+        """
+        allowed = DEPENDENCY_UP_STATUSES.get(dependency)
+        if allowed is None:
+            return
+        if not math.isfinite(latency_seconds) or latency_seconds < 0:
+            latency_seconds = 0.0
+        observed_at = time.time()
+        if not math.isfinite(observed_at) or observed_at < 0:
+            observed_at = 0.0
+        up = 1 if status in allowed else 0
+        with self._lock:
+            self._up[dependency] = up
+            self._latency[dependency] = latency_seconds
+            if up:
+                self._last_success[dependency] = observed_at
+            else:
+                self._last_success.setdefault(dependency, 0.0)
+
+    def _snapshot(
+        self,
+    ) -> tuple[dict[str, int], dict[str, float], dict[str, float]]:
+        with self._lock:
+            return dict(self._up), dict(self._latency), dict(self._last_success)
+
+    def render(self) -> str:
+        """Render dependency gauges in Prometheus text format."""
+        up, latency, last_success = self._snapshot()
+        names = sorted(up)
+        lines = [
+            (
+                f"# HELP {DEPENDENCY_UP} Whether the dependency's last health "
+                "check was up (1) or down (0)."
+            ),
+            f"# TYPE {DEPENDENCY_UP} gauge",
+        ]
+        for name in names:
+            label = escape_label(name)
+            lines.append(f'{DEPENDENCY_UP}{{dependency="{label}"}} {up[name]}')
+
+        lines.extend(
+            [
+                (
+                    f"# HELP {DEPENDENCY_LAST_CHECK_LATENCY_SECONDS} Latency of the "
+                    "last health check for a dependency, in seconds."
+                ),
+                f"# TYPE {DEPENDENCY_LAST_CHECK_LATENCY_SECONDS} gauge",
+            ]
+        )
+        for name in names:
+            label = escape_label(name)
+            lines.append(
+                f'{DEPENDENCY_LAST_CHECK_LATENCY_SECONDS}{{dependency="{label}"}} '
+                f"{latency[name]:.6f}"
+            )
+
+        lines.extend(
+            [
+                (
+                    f"# HELP {DEPENDENCY_LAST_SUCCESS_TIMESTAMP_SECONDS} Unix "
+                    "timestamp of the last successful health check for a dependency."
+                ),
+                f"# TYPE {DEPENDENCY_LAST_SUCCESS_TIMESTAMP_SECONDS} gauge",
+            ]
+        )
+        for name in names:
+            label = escape_label(name)
+            lines.append(
+                f"{DEPENDENCY_LAST_SUCCESS_TIMESTAMP_SECONDS}"
+                f'{{dependency="{label}"}} {last_success[name]:.3f}'
+            )
+        return "\n".join(lines) + "\n"
+
+
+DEPENDENCY_HEALTH = DependencyHealthMetrics()
