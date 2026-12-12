@@ -524,6 +524,17 @@
             return (v === undefined || v === null || isNaN(v)) ? Infinity : 1 - Math.abs(v);
         };
 
+        const clusterDistance = (a, b) => {
+            let best = Infinity;
+            for (const i of a.members) {
+                for (const j of b.members) {
+                    const d = dist(i, j);
+                    if (d < best) best = d;
+                }
+            }
+            return best;
+        };
+
         let clusters = tickerList.map((_, i) => ({ leaf: i, height: 0, left: null, right: null, members: [i] }));
         let active = [...Array(n).keys()];
 
@@ -531,7 +542,7 @@
             let minDist = Infinity, bestI = 0, bestJ = 1;
             for (let a = 0; a < active.length; a++) {
                 for (let b = a + 1; b < active.length; b++) {
-                    const d = dist(active[a], active[b]);
+                    const d = clusterDistance(clusters[active[a]], clusters[active[b]]);
                     if (d < minDist) { minDist = d; bestI = a; bestJ = b; }
                 }
             }
@@ -574,11 +585,23 @@
         if (n <= 1) return null;
 
         const dist = (i, j) => {
-            const row = matrix[i];
+            const row = matrix[order[i]];
             if (!row) return Infinity;
-            const v = row[j];
+            const v = row[order[j]];
             return (v === undefined || v === null || isNaN(v)) ? Infinity : 1 - Math.abs(v);
         };
+
+        const clusterDistance = (a, b) => {
+            let best = Infinity;
+            for (const i of a.members) {
+                for (const j of b.members) {
+                    const d = dist(i, j);
+                    if (d < best) best = d;
+                }
+            }
+            return best;
+        };
+
         let clusters = order.map((origIdx, leaf) => ({ leaf: origIdx, height: 0, left: null, right: null, members: [leaf] }));
         let active = [...Array(n).keys()];
 
@@ -586,7 +609,7 @@
             let minDist = Infinity, bestI = 0, bestJ = 1;
             for (let a = 0; a < active.length; a++) {
                 for (let b = a + 1; b < active.length; b++) {
-                    const d = dist(active[a], active[b]);
+                    const d = clusterDistance(clusters[active[a]], clusters[active[b]]);
                     if (d < minDist) { minDist = d; bestI = a; bestJ = b; }
                 }
             }
