@@ -101,6 +101,7 @@ def test_ml_price_history_reraises_market_data_error_without_stale():
         patch("db_timescale.get_conn", side_effect=RuntimeError("db down")),
         patch("yfinance.Ticker", side_effect=YFRateLimitError()),
         patch("db.get_stale_cached_data", return_value=None),
+        patch("flow_api.market_data_fallback.fetch_price_history", return_value=None),
         pytest.raises(flow_api.flow.MarketDataError),
     ):
         flow_api.get_ml_price_history_payload("AAPL")

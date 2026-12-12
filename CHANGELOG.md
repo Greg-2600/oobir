@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- The Stooq price-history fallback also feeds the ML price-history path. When
+  Yahoo Finance raises a throttling or transport error, the TimescaleDB query
+  is empty, and no stale ML cache entry exists, the API caches Stooq rows under
+  `ml-price-history` so predictions and backtests can keep running
+  (roadmap Known risks #1).
 - `GET /health/deps` reports a top-level `ml_model` status. It is `ready` with
   the newest registry version when `models/model.joblib` exists, or `missing`
   when a fresh environment has no trained artifact and predictions use the

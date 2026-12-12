@@ -437,6 +437,12 @@ Stooq's free daily CSV endpoint as a secondary provider before returning 503.
 The fallback is best effort, applies only to plain US tickers, and logs a
 warning when it is used or fails.
 
+The ML price-history path uses the same fallback. When Yahoo Finance raises a
+throttling or transport error, the TimescaleDB query is empty, and no stale
+`ml-price-history` entry exists, the API caches Stooq rows under that key so
+predictions, backtests, and the model lab can continue. Unsupported symbols
+still return the market-data error.
+
 ## Daily sync container
 
 The `daily-sync` service uses the same image as `app`, runs
