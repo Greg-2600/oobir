@@ -309,7 +309,9 @@ non-health `/api/*` routes.
 
 The web UI footer calls this path on the page origin. Nginx proxies `/api/`
 and injects the key, so a browser on the UI port does not send a key itself.
-A direct check against the API port sends the key:
+`tests/test_web_version_footer.py` executes the footer in Node with a stubbed
+`fetch`, so the request and its fallbacks run in the default suite without a
+browser. A direct check against the API port sends the key:
 
 ```bash
 curl -fsS -H "X-API-Key: $OOBIR_API_KEY" http://127.0.0.1:2010/api/version

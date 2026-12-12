@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- Offline Node coverage for the shared version footer in `web/nav.js`.
+  `tests/test_web_version_footer.py` executes the script with a stubbed
+  `fetch` and checks the page-origin URL, `no-store` cache policy, safe
+  version and commit rendering, and the non-2xx, bad-JSON, network-failure,
+  and `file:` fallbacks (roadmap Known risks #7).
 - `GET /metrics` exports the last `GET /health/deps` result for each dependency.
   `oobir_dependency_up` is `1` or `0`, `oobir_dependency_last_check_latency_seconds`
   is that check's latency in seconds, and
