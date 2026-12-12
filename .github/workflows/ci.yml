@@ -104,7 +104,7 @@ jobs:
         run: python -m pip install "yamllint==1.38.0"
 
       - name: Run yamllint
-        run: yamllint .github docker-compose.yml
+        run: yamllint .github docker-compose.yml deploy/aws/docker-compose.yml
 
       - name: Run actionlint
         uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816  # v2.3.0
@@ -124,6 +124,7 @@ jobs:
         with:
           globs: |
             README.md
+            DEPLOY.md
             docs/**/*.md
 
   sql-lint:
@@ -144,6 +145,66 @@ jobs:
 
       - name: Run SQLFluff
         run: sqlfluff lint db/init
+
+  deploy-lint:
+    name: Deploy config
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Install ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes shellcheck
+
+      - name: ShellCheck deploy scripts
+        run: >-
+          shellcheck -x
+          deploy/scripts/*.sh
+          deploy/aws/scripts/*.sh
+          deploy/azure/scripts/*.sh
+          deploy/aws/nginx/*.envsh
+
+      - name: Parse deploy scripts
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          for script in deploy/scripts/*.sh deploy/aws/scripts/*.sh deploy/azure/scripts/*.sh; do
+            bash -n "${script}"
+          done
+
+      - name: Validate the AWS Compose file
+        run: |
+          set -euo pipefail
+          if ! docker compose version >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install --yes docker-compose-v2
+          fi
+          digest="$(python3 -c 'print("ab" * 32)')"
+          OOBIR_IMAGE="ghcr.io/greg-2600/oobir@sha256:${digest}" \
+            POSTGRES_PASSWORD=ci-only \
+            OOBIR_API_KEYS=ci-only \
+            OOBIR_DOMAIN=oobir.example \
+            docker compose -f deploy/aws/docker-compose.yml config \
+            > /tmp/oobir-compose.rendered.yml
+          grep -q 'timescale/timescaledb:latest-pg16' /tmp/oobir-compose.rendered.yml
+          if grep -q '5432:5432' /tmp/oobir-compose.rendered.yml; then
+            echo "Compose published Postgres" >&2
+            exit 1
+          fi
+
+      - name: Parse the generated Azure run command
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          digest="$(python3 -c 'print("ab" * 32)')"
+          IMAGE_REF="ghcr.io/greg-2600/oobir@sha256:${digest}" \
+            bash deploy/azure/scripts/render-overlay.sh "${work}"
+          bash deploy/azure/scripts/build-run-command.sh "${work}" > "${work}/run.sh"
+          bash -n "${work}/run.sh"
+          rm -rf "${work}"
 
   test:
     name: Tests and coverage
