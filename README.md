@@ -1108,7 +1108,7 @@ run that does not need authentication. See
 
 **Observability:**
 
-- `GET /metrics` - In-process request counts, error counts by status class, latency summaries, and the FastAPI native-telemetry guard state in Prometheus text format. Uses route templates for bounded labels and requires `X-API-Key` like other non-health endpoints. See [OPERATIONS.md](docs/OPERATIONS.md) for scrape configuration, dashboard panels, and starter alerts.
+- `GET /metrics` - In-process request counts, error counts by status class, latency summaries, the FastAPI native-telemetry guard state, and per-dependency health in Prometheus text format. Dependency gauges, updated by `GET /health/deps`, are `oobir_dependency_up` (1 up, 0 down), `oobir_dependency_last_check_latency_seconds`, and `oobir_dependency_last_success_timestamp_seconds`. Uses route templates for bounded labels and requires `X-API-Key` like other non-health endpoints. See [OPERATIONS.md](docs/OPERATIONS.md) for scrape configuration, dashboard panels, and starter alerts.
 
 **Data Endpoints (16):**
 

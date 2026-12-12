@@ -9,6 +9,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `GET /metrics` exports the last `GET /health/deps` result for each dependency.
+  `oobir_dependency_up` is `1` or `0`, `oobir_dependency_last_check_latency_seconds`
+  is that check's latency in seconds, and
+  `oobir_dependency_last_success_timestamp_seconds` is the unix time of the last
+  up check. A missing ML model is `0` on the gauge and still does not fail
+  `/health/deps`.
 - The Stooq price-history fallback also feeds the ML price-history path. When
   Yahoo Finance raises a throttling or transport error, the TimescaleDB query
   is empty, and no stale ML cache entry exists, the API caches Stooq rows under

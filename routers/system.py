@@ -3,6 +3,7 @@
 import concurrent.futures
 import logging
 import os
+import time
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
@@ -15,6 +16,7 @@ import db_timescale
 import flow_api
 import llm_backends
 import ml
+import request_metrics
 
 logger = logging.getLogger(__name__)
 
@@ -195,6 +197,16 @@ def health_check_ollama():
         )
 
 
+def _record_dependency_check(name: str, status: object, started: float) -> None:
+    """Remember one dependency check for the Prometheus metrics endpoint."""
+    text = status if isinstance(status, str) else ""
+    request_metrics.DEPENDENCY_HEALTH.record(
+        name,
+        text,
+        time.perf_counter() - started,
+    )
+
+
 def _ml_model_status() -> dict[str, Any]:
     """Report whether the persisted model used by the prediction routes exists.
 
@@ -223,10 +235,14 @@ def health_check_deps(request: Request):
     - TimescaleDB (PostgreSQL), only when configured
     - Ollama (LLM service)
     - SQLite cache
+
+    Each check is recorded for ``GET /metrics`` as an up/down gauge, the check
+    latency in seconds, and the unix time of the last success.
     """
     deps: dict[str, Any] = {}
     all_healthy = True
 
+    started = time.perf_counter()
     ai_enabled = llm_backends.ai_enabled()
     ai_backend = flow_api._ai_backend_label()
     if not ai_enabled:
@@ -237,18 +253,24 @@ def health_check_deps(request: Request):
         ollama_required = ai_backend == "ollama"
         if ollama_required and ollama_status != "healthy":
             all_healthy = False
+    _record_dependency_check("ollama", ollama_status, started)
     deps["ollama"] = {"status": ollama_status, "host": flow_api.OLLAMA_HOST}
 
+    started = time.perf_counter()
     cache_health = db.check_cache_health()
+    _record_dependency_check("cache", cache_health.get("status"), started)
     deps["cache"] = cache_health
     if cache_health["status"] != "ok":
         all_healthy = False
 
+    started = time.perf_counter()
     timescale_health = db_timescale.check_health()
+    _record_dependency_check("timescale", timescale_health.get("status"), started)
     deps["timescale"] = timescale_health
     if timescale_health["status"] == "degraded":
         all_healthy = False
 
+    started = time.perf_counter()
     if _probe_yfinance():
         deps["yfinance"] = {"status": "healthy"}
     else:
@@ -256,6 +278,11 @@ def health_check_deps(request: Request):
             "status": "degraded",
             "note": "May still work but Yahoo Finance is slow/unavailable",
         }
+    _record_dependency_check("yfinance", deps["yfinance"].get("status"), started)
+
+    started = time.perf_counter()
+    ml_model = _ml_model_status()
+    _record_dependency_check("ml_model", ml_model.get("status"), started)
 
     status_code = 200 if all_healthy else 503
     return JSONResponse(
@@ -264,7 +291,7 @@ def health_check_deps(request: Request):
             "status": "healthy" if all_healthy else "degraded",
             "ai_enabled": ai_enabled,
             "ai_backend": ai_backend,
-            "ml_model": _ml_model_status(),
+            "ml_model": ml_model,
             "dependencies": deps,
         },
     )
