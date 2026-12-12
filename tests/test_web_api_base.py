@@ -1,11 +1,152 @@
 """Contract tests for the shared web API base resolver."""
 
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = REPO_ROOT / "web"
+CONFIG_JS = WEB_DIR / "config.js"
+
+NODE_TEST = r"""
+'use strict';
+
+const fs = require('fs');
+const vm = require('vm');
+const assert = require('assert');
+
+const source = fs.readFileSync(process.argv[2], 'utf8');
+
+function boot(options) {
+    const opts = options || {};
+    const location = Object.assign({
+        search: '',
+        protocol: 'http:',
+        origin: 'http://page.example'
+    }, opts.location || {});
+    const meta = opts.meta;
+    const document = {
+        querySelector: function (selector) {
+            assert.strictEqual(selector, 'meta[name="oobir-api-base"]');
+            if (meta === null || meta === undefined) {
+                return null;
+            }
+            return {
+                getAttribute: function (name) {
+                    assert.strictEqual(name, 'content');
+                    return meta;
+                }
+            };
+        }
+    };
+    const window = { location: location };
+    if (Object.prototype.hasOwnProperty.call(opts, 'override')) {
+        window.OOBIR_API_BASE = opts.override;
+    }
+    if (opts.config) {
+        window.CONFIG = opts.config;
+    }
+    const sandbox = { window: window, document: document };
+    if (opts.urlSearchParams !== false) {
+        sandbox.URLSearchParams = URLSearchParams;
+    }
+    vm.createContext(sandbox);
+    vm.runInContext(source, sandbox, { filename: 'config.js' });
+    return window;
+}
+
+// An explicit window override wins, is trimmed, and loses trailing slashes.
+const explicit = boot({
+    override: '  https://api.example/v1///  ',
+    location: { search: '?api_base=http://query.example' },
+    meta: 'http://meta.example',
+    config: { EXISTING: 'keep' }
+});
+assert.strictEqual(explicit.OOBIR_API_BASE, 'https://api.example/v1');
+assert.strictEqual(explicit.CONFIG.API_BASE_URL, 'https://api.example/v1');
+assert.strictEqual(explicit.CONFIG.EXISTING, 'keep');
+
+// An invalid override falls through to the query parameter.
+assert.strictEqual(boot({ override: 'javascript:alert(1)' }).OOBIR_API_BASE,
+    'http://page.example');
+assert.strictEqual(boot({
+    override: 'api.example',
+    meta: 'https://meta.example'
+}).OOBIR_API_BASE, 'https://meta.example');
+
+// The query parameter is decoded and wins over the meta tag and origin.
+const fromQuery = boot({
+    location: { search: '?api_base=https%3A%2F%2Fquery.example%2Fapi%2F' },
+    meta: 'http://meta.example'
+});
+assert.strictEqual(fromQuery.OOBIR_API_BASE, 'https://query.example/api');
+
+// Relative or non-HTTP query values are ignored.
+for (const value of ['api.example', 'ftp://files.example', 'javascript:alert(1)']) {
+    const invalid = boot({
+        location: { search: '?api_base=' + encodeURIComponent(value) },
+        meta: 'https://meta.example/'
+    });
+    assert.strictEqual(invalid.OOBIR_API_BASE, 'https://meta.example');
+}
+
+// The meta tag is used when it is the only valid override.
+assert.strictEqual(boot({ meta: ' https://meta.example/v2/ ' }).OOBIR_API_BASE,
+    'https://meta.example/v2');
+assert.strictEqual(boot({ meta: 'meta.example' }).OOBIR_API_BASE,
+    'http://page.example');
+
+// Without a valid override, the page origin is used.
+assert.strictEqual(boot({}).OOBIR_API_BASE, 'http://page.example');
+assert.strictEqual(boot({
+    location: { search: '?api_base=' },
+    meta: ''
+}).OOBIR_API_BASE, 'http://page.example');
+
+// A file page has no proxy, so the resolve base stays empty.
+assert.strictEqual(boot({
+    location: { protocol: 'file:', origin: 'null' }
+}).OOBIR_API_BASE, '');
+
+// Older browsers without URLSearchParams still use the meta tag or origin.
+assert.strictEqual(boot({
+    urlSearchParams: false,
+    location: { search: '?api_base=https://query.example' },
+    meta: 'https://meta.example'
+}).OOBIR_API_BASE, 'https://meta.example');
+assert.strictEqual(boot({
+    urlSearchParams: false,
+    location: { search: '?api_base=https://query.example' }
+}).OOBIR_API_BASE, 'http://page.example');
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "node is required for config.js tests")
+class TestApiBaseResolverBehaviour(unittest.TestCase):
+    """Run config.js so its precedence and URL validation are exercised."""
+
+    def test_config_js_resolution_in_node(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            script = Path(tmp_dir) / "config_node_test.js"
+            script.write_text(NODE_TEST, encoding="utf-8")
+            result = subprocess.run(
+                [shutil.which("node"), str(script), str(CONFIG_JS)],
+                cwd=REPO_ROOT,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+        self.assertEqual(
+            result.returncode,
+            0,
+            "node config.js tests failed:\n"
+            + (result.stdout or "")
+            + (result.stderr or ""),
+        )
 
 
 class TestWebApiBasePorts(unittest.TestCase):
