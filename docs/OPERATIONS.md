@@ -30,7 +30,8 @@ The browser UI does not use a fixed API port. `web/config.js` resolves one
 shared base URL and sets both `window.OOBIR_API_BASE` and
 `window.CONFIG.API_BASE_URL`. Resolution order:
 
-1. `window.OOBIR_API_BASE` if it is set before `config.js` loads.
+1. `window.OOBIR_API_BASE` if it is set before `config.js` loads, with the
+   same absolute `http://` or `https://` validation as the other overrides.
 2. The `api_base` query parameter, for example
    `?api_base=http://192.168.1.50:8180`. Only absolute `http://` or `https://`
    URLs are accepted.

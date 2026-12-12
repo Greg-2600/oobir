@@ -159,6 +159,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- The shared web API base resolver ignores a `window.OOBIR_API_BASE` value
+  that is not an absolute `http://` or `https://` URL, matching the README and
+  the query and meta overrides. `tests/test_web_api_base.py` runs
+  `web/config.js` in Node under the default pytest command, so the precedence
+  and validation paths are covered in CI without a browser
+  (roadmap Known risks #5).
 - Widening the viewport closes the shared mobile nav and keeps the link list
   available to assistive technology. The narrow menu had been marked
   `aria-hidden` on the way back to the wide layout, which hides links that
