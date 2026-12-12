@@ -11,6 +11,7 @@ $12 a month. Confirm the bundle id and price with `aws lightsail get-bundles`
 before you create it. An EC2 `t3.small` or `t3a.small` is a fallback and is
 not what the workflow drives. The published image is linux/amd64 only and the
 GHCR package is public, so the host does not need a pull secret.
+For the ordered Azure to AWS move, see [docs/AWS_CUTOVER.md](docs/AWS_CUTOVER.md).
 
 Measured memory on the current stack is about 430 MiB (app about 300 MiB,
 TimescaleDB peak about 230 MiB, nginx and daily-sync small). A backtest can
