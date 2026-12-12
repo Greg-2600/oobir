@@ -329,13 +329,17 @@ All settings are environment-overridable via the `OOOBIR_ML_*` prefix (see
 `tests/test_ml_registry.py` covers the persisted registry: save registration,
 replacement of a retrained artifact, newest-first listing, version lookup,
 corrupt-index recovery, and the `python -m ml registry` CLI.
+`tests/test_web_predictions.py` executes `web/predictions.js` in Node with a
+small DOM, a fake canvas, and a stubbed `fetch`, covering option loading,
+feature chips, presets, ticker selection, explore requests, result rendering,
+the chart and tooltip, and the failure fallbacks offline.
 `tests/test_ml_predictions_docs.py` keeps this guide and the README's ML section
 aligned with the untrained-model baseline fallback.
 
 Run them with:
 
 ```bash
-pytest tests/test_ml.py tests/test_ml_registry.py -v
+pytest tests/test_ml.py tests/test_ml_registry.py tests/test_web_predictions.py -v
 ```
 
 ---

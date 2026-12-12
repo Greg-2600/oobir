@@ -9,6 +9,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- Offline Node coverage for the AI Predictions page in `web/predictions.js`.
+  `tests/test_web_predictions.py` executes the real script with a small DOM,
+  a fake canvas, and a stubbed `fetch`. It covers option loading, feature
+  chips, knob presets and reset, ticker resolution, explore requests, the
+  prediction and backtest panels, class balance, chart and tooltip rendering,
+  and the HTTP, non-JSON, network, and missing-data fallbacks
+  (roadmap Known risks #5).
 - Offline Node coverage for the shared version footer in `web/nav.js`.
   `tests/test_web_version_footer.py` executes the script with a stubbed
   `fetch` and checks the page-origin URL, `no-store` cache policy, safe
