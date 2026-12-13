@@ -859,7 +859,9 @@
                 }
             } else if (position === 1 && shouldExit) {
                 cash += shares * price - commissionCost;
-                const pnl = cash - equity;
+                // Measure the trade from its entry, not from the previous bar's
+                // equity, and charge the commission on both sides.
+                const pnl = (price - entryPrice) * shares - 2 * commissionCost;
                 const pnlPct = (price - entryPrice) / entryPrice * 100;
                 trades.push({ seq: 2, exitDate: dates[i], exitPrice: price, pnl, pnlPct, shares, action: 'SELL', type: 'exit' });
                 equity = cash;
