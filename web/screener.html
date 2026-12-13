@@ -297,10 +297,13 @@
         // ── Formatting helpers ──
         function fmtCurrency(v) {
             if (v == null) return '—';
-            if (Math.abs(v) >= 1e12) return '$' + (v / 1e12).toFixed(2) + 'T';
-            if (Math.abs(v) >= 1e9)  return '$' + (v / 1e9).toFixed(2) + 'B';
-            if (Math.abs(v) >= 1e6)  return '$' + (v / 1e6).toFixed(1) + 'M';
-            return '$' + Number(v).toLocaleString();
+            const n = Number(v);
+            const abs = Math.abs(n);
+            const sign = n < 0 ? '-' : '';
+            if (abs >= 1e12) return sign + '$' + (abs / 1e12).toFixed(2) + 'T';
+            if (abs >= 1e9)  return sign + '$' + (abs / 1e9).toFixed(2) + 'B';
+            if (abs >= 1e6)  return sign + '$' + (abs / 1e6).toFixed(1) + 'M';
+            return sign + '$' + abs.toLocaleString();
         }
         function fmtNum(v, dec) {
             if (v == null) return '—';
@@ -387,8 +390,8 @@
 
             const columns = [
                 { key: 'ticker',            label: 'Ticker',       fmt: null },
-                { key: 'short_name',        label: 'Company',      fmt: null },
-                { key: 'sector',            label: 'Sector',       fmt: null },
+                { key: 'short_name',        label: 'Company',      fmt: null, sortable: false },
+                { key: 'sector',            label: 'Sector',       fmt: null, sortable: false },
                 { key: 'current_price',     label: 'Price',        fmt: fmtPrice,   cls: 'num' },
                 { key: 'market_cap',        label: 'Mkt Cap',      fmt: fmtCurrency, cls: 'num' },
                 { key: 'trailing_pe',       label: 'P/E',          fmt: v => fmtNum(v, 1), cls: 'num' },
@@ -399,14 +402,15 @@
                 { key: 'profit_margins',    label: 'Margin',       fmt: fmtPct,     cls: 'num' },
                 { key: 'revenue_growth',    label: 'Rev Growth',   fmt: fmtPct,     cls: 'num' },
                 { key: 'debt_to_equity',    label: 'D/E',          fmt: v => fmtNum(v, 1), cls: 'num' },
-                { key: 'recommendation_key',label: 'Rating',       fmt: recBadge },
+                { key: 'recommendation_key',label: 'Rating',       fmt: recBadge, sortable: false },
             ];
 
             let html = '<div class="stock-table-wrap"><table class="stock-table"><thead><tr>';
             columns.forEach(c => {
-                const isSorted = c.key === currentSort;
+                const sortable = c.sortable !== false;
+                const isSorted = sortable && c.key === currentSort;
                 const arrow = isSorted ? (currentDir === 'asc' ? '▲' : '▼') : '⇅';
-                html += `<th class="${isSorted ? 'sorted' : ''} ${c.cls || ''}" data-col="${c.key}">
+                html += `<th class="${isSorted ? 'sorted' : ''} ${c.cls || ''}"${sortable ? ` data-col="${c.key}"` : ''}>
                     ${c.label} <span class="sort-arrow">${arrow}</span></th>`;
             });
             html += '</tr></thead><tbody>';
