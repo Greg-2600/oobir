@@ -182,4 +182,4 @@ jobs:
         env:
           IMAGE_REF: ${{ steps.image.outputs.ref }}
           DRY_RUN: ${{ steps.mode.outputs.dry_run }}
-        run: bash deploy/azure/scripts/deploy.sh
+        run: bash deploy/azure-compose/scripts/deploy.sh

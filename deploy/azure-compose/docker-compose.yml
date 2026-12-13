@@ -1,0 +1,205 @@
+# Azure production stack for the 2 GiB host. k3s is not used here.
+# Secrets stay in /opt/oobir/.env. The deploy writes /opt/oobir/image.env.
+# Memory limits are ceilings; the measured working set is much smaller.
+name: oobir
+
+services:
+  caddy:
+    image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    container_name: oobir-caddy
+    restart: unless-stopped
+    init: true
+    environment:
+      OOBIR_DOMAIN: ${OOBIR_DOMAIN:-oobir.westcountytech.com}
+      NETWEATHER_DOMAIN: ${NETWEATHER_DOMAIN:-netweather.westcountytech.com}
+      NETWEATHER_UPSTREAM: ${NETWEATHER_UPSTREAM:-10.240.1.5:2600}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+    mem_limit: 64m
+    logging: &json_logs
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  web-assets:
+    image: ${OOBIR_IMAGE:?OOBIR_IMAGE must be set}
+    pull_policy: missing
+    user: "0:0"
+    restart: "no"
+    command:
+      - sh
+      - -c
+      - find /web-out -mindepth 1 -maxdepth 1 -exec rm -rf {} + && cp -a /home/app/oobir/web/. /web-out/
+    volumes:
+      - web_root:/web-out
+    mem_limit: 64m
+    logging: *json_logs
+
+  web:
+    image: nginx:alpine@sha256:15306c4d74667b1bc983f3683fd35331b2eceb1325c860df6905b568b3a0ebbb
+    container_name: oobir-web
+    restart: unless-stopped
+    init: true
+    depends_on:
+      web-assets:
+        condition: service_completed_successfully
+      app:
+        condition: service_started
+    environment:
+      OOBIR_API_KEYS: ${OOBIR_API_KEYS:?OOBIR_API_KEYS must be set}
+      NGINX_ENVSUBST_FILTER: "^OOBIR_API_KEY$$"
+    ports:
+      - "127.0.0.1:2009:80"
+    volumes:
+      - web_root:/usr/share/nginx/html:ro
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./nginx/00-ratelimit.conf:/etc/nginx/conf.d/00-ratelimit.conf:ro
+      - ./nginx/05-derive-proxy-key.envsh:/docker-entrypoint.d/05-derive-proxy-key.envsh:ro
+    mem_limit: 64m
+    logging: *json_logs
+
+  app:
+    image: ${OOBIR_IMAGE:?OOBIR_IMAGE must be set}
+    pull_policy: missing
+    container_name: oobir-app
+    restart: unless-stopped
+    init: true
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      OOBIR_ENV: production
+      OOBIR_AUTH_ENABLED: "true"
+      OOBIR_AI_ENABLED: "false"
+      OOBIR_CORS_ORIGINS: https://oobir.westcountytech.com
+      OOBIR_API_KEYS: ${OOBIR_API_KEYS:?OOBIR_API_KEYS must be set}
+      OOBIR_LLM_API_KEY: ${OOBIR_LLM_API_KEY:-}
+      PGHOST: oobir-postgres
+      PGPORT: "5432"
+      PGDATABASE: oobir
+      PGUSER: oobir
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+    networks:
+      default:
+        aliases:
+          - oobir-app
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:2009/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    mem_limit: 768m
+    logging: *json_logs
+
+  daily-sync:
+    image: ${OOBIR_IMAGE:?OOBIR_IMAGE must be set}
+    pull_policy: missing
+    container_name: oobir-daily-sync
+    restart: unless-stopped
+    init: true
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      TZ: America/New_York
+      SYNC_HOUR: "18"
+      SYNC_MINUTE: "0"
+      SYNC_ON_STARTUP: "0"
+      PGHOST: oobir-postgres
+      PGPORT: "5432"
+      PGDATABASE: oobir
+      PGUSER: oobir
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+    command: ["python", "scripts/daily_sync_scheduler.py"]
+    mem_limit: 512m
+    logging: *json_logs
+
+  postgres:
+    # Pin the exact digest that ran live. Do not float latest-pg16: a new
+    # timescaledb minor could change the on-disk format under this volume.
+    image: ${POSTGRES_IMAGE:?POSTGRES_IMAGE must be set to timescale/timescaledb@sha256:...}
+    container_name: oobir-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: oobir
+      POSTGRES_USER: oobir
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+    networks:
+      default:
+        aliases:
+          - oobir-postgres
+    # No host port. Clients use the Compose alias oobir-postgres:5432.
+    volumes:
+      - ${PGDATA_HOST_DIR:-/opt/oobir/pgdata}:/var/lib/postgresql/data
+      - ../../db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U oobir -d oobir"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: 768m
+    logging: *json_logs
+
+  prometheus:
+    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+    container_name: oobir-prometheus
+    restart: unless-stopped
+    init: true
+    environment:
+      NETWEATHER_UPSTREAM: ${NETWEATHER_UPSTREAM:-10.240.1.5:2600}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        sed "s|__NETWEATHER_UPSTREAM__|$${NETWEATHER_UPSTREAM}|g" \
+          /etc/prometheus/prometheus.yml.template > /tmp/prometheus.yml
+        exec /bin/prometheus \
+          --config.file=/tmp/prometheus.yml \
+          --storage.tsdb.path=/prometheus \
+          --storage.tsdb.retention.time=3d \
+          --storage.tsdb.retention.size=1GB \
+          --web.listen-address=0.0.0.0:9090
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml.template:ro
+      - ./monitoring/rules.yml:/etc/prometheus/rules.yml:ro
+      - prometheus_data:/prometheus
+      - /opt/oobir/secrets/netweather-token:/etc/prometheus/secrets/netweather-token:ro
+    depends_on:
+      - blackbox
+    mem_limit: 256m
+    logging: *json_logs
+
+  blackbox:
+    image: prom/blackbox-exporter:v0.30.0@sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e
+    container_name: oobir-blackbox
+    restart: unless-stopped
+    init: true
+    command:
+      - --config.file=/etc/blackbox_exporter/config.yml
+    volumes:
+      - ./monitoring/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+    mem_limit: 32m
+    logging: *json_logs
+
+volumes:
+  caddy_data:
+  caddy_config:
+  web_root:
+  prometheus_data:

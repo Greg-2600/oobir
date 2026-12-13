@@ -1,0 +1,13 @@
+{
+    admin off
+    email greg@westcountytech.com
+}
+
+{$OOBIR_DOMAIN:oobir.westcountytech.com} {
+    encode gzip
+    reverse_proxy web:80
+}
+
+{$NETWEATHER_DOMAIN:netweather.westcountytech.com} {
+    reverse_proxy {$NETWEATHER_UPSTREAM:10.240.1.5:2600}
+}

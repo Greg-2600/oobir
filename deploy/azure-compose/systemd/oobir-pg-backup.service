@@ -1,0 +1,11 @@
+[Unit]
+Description=OOBIR Postgres backup (Azure Compose)
+Documentation=file:/opt/oobir/deploy/azure-compose/README.md
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+Nice=10
+IOSchedulingClass=idle
+ExecStart=/opt/oobir/scripts/pg-backup.sh
