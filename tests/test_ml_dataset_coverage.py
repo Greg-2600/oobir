@@ -32,6 +32,23 @@ class TestPayloadToFrameEdgeCases(unittest.TestCase):
         result = dataset.payload_to_frame(({"Close": 1.0}, {"Close": 2.0}))
         self.assertEqual(list(result["Close"]), [1.0, 2.0])
 
+    def test_malformed_record_containers_return_none(self):
+        # Cache or API payloads can carry scalars or strings where a table is
+        # expected. The normalizer should reject them, not raise from pandas.
+        payloads = (
+            {"data": "not a table"},
+            {"data": 5},
+            {"rows": 5},
+            {"data": {"Close": 1.0}},
+        )
+        for payload in payloads:
+            with self.subTest(payload=payload):
+                self.assertIsNone(dataset.payload_to_frame(payload))
+
+    def test_labelled_frame_for_malformed_payload_is_empty(self):
+        result = dataset.labelled_frame_for_payload({"data": "not a table"})
+        self.assertTrue(result.empty)
+
 
 class TestTickerFilenamesEdgeCases(unittest.TestCase):
     def test_missing_ticker_lists_are_skipped(self):
@@ -67,3 +84,17 @@ class TestTickerFilenamesEdgeCases(unittest.TestCase):
             ),
         ):
             self.assertEqual(dataset.ticker_filenames(), ["AAA", "BBB", "CCC", "DDD"])
+
+    def test_empty_historical_filename_is_ignored(self):
+        with (
+            patch.object(dataset.os.path, "exists", return_value=False),
+            patch.object(
+                dataset,
+                "historical_files",
+                return_value=[
+                    "/tmp/_price_history_all.json",
+                    "/tmp/ZZZ_price_history_all.json",
+                ],
+            ),
+        ):
+            self.assertEqual(dataset.ticker_filenames(), ["ZZZ"])

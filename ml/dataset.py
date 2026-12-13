@@ -43,7 +43,12 @@ def payload_to_frame(payload) -> pd.DataFrame | None:
     if not records:
         return None
 
-    df = pd.DataFrame(records)
+    try:
+        df = pd.DataFrame(records)
+    except (TypeError, ValueError):
+        # Malformed cache or API payloads can carry scalars or plain strings
+        # where a table is expected; treat them as unusable input.
+        return None
     if "Close" not in df.columns:
         return None
 
