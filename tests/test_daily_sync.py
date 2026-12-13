@@ -1821,6 +1821,21 @@ class TestUncoveredSyncBranches(unittest.TestCase):
             self.assertEqual(sync.main(), 0)
         prices.assert_called_once()
 
+    def test_script_adds_repo_root_when_launched_outside_checkout(self):
+        import runpy
+
+        script = os.path.join(
+            os.path.dirname(os.path.dirname(__file__)),
+            "scripts",
+            "daily_sync.py",
+        )
+        repo_root = os.path.dirname(os.path.dirname(script))
+        search_path = [entry for entry in sys.path if entry != repo_root]
+
+        with patch.object(sys, "path", search_path):
+            runpy.run_path(script, run_name="daily_sync_path_probe")
+            self.assertEqual(sys.path[0], repo_root)
+
     def test_script_entrypoint_exits_with_main_status(self):
         import runpy
 
