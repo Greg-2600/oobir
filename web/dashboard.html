@@ -646,7 +646,9 @@
             const rows = validCloseRows(d).slice(-5);
             if (rows.length > 1) {
                 const rets = rows.map((r,i) => i>0 ? Math.abs(Math.log(r.Close/rows[i-1].Close)) : 0);
-                const avg = rets.slice(1).reduce((a,b)=>a+b,0)/rets.length;
+                // rets[0] is a placeholder for the first row, which has no
+                // previous close; average only the real returns.
+                const avg = rets.slice(1).reduce((a,b)=>a+b,0)/(rets.length - 1);
                 const vix = Math.round(avg * 100 * 16);
                 if (Number.isFinite(vix)) $('fg-vix').textContent = vix;
             }
