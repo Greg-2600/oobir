@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- Offline Node coverage for the since-last-view badge and revisit markers in
+  `web/app.js`. `tests/test_web_since_last_view.py` uses a fixed clock and
+  in-memory storage to cover the snapshot schema, relative-time labels, badge
+  markup, storage fallbacks, and the revisit toggle without a browser
+  (roadmap Known risks #5).
 - Offline Node coverage for the AI Predictions page in `web/predictions.js`.
   `tests/test_web_predictions.py` executes the real script with a small DOM,
   a fake canvas, and a stubbed `fetch`. It covers option loading, feature
