@@ -128,6 +128,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- The README deployment section links the AWS default path (`DEPLOY.md` and
+  `docs/AWS_CUTOVER.md`), the Azure Compose production stack for the 2 GiB VM,
+  and the k3s manifests that remain rollback material.
+  `tests/test_deployment_docs.py` keeps those links and labels honest.
 - The README Tests badge and testing paragraph report the current offline
   suite: 1,623 passing tests (1,633 collected, 10 skipped) and 98.11% coverage.
   The figures are a snapshot, not a live lock.

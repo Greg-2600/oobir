@@ -32,7 +32,9 @@
 - [Quick Start](#-quick-start-2-minutes)
 - [Bootstrapping Historical Data](#bootstrapping-historical-data)
 - [Operations Guide](docs/OPERATIONS.md)
-- [Azure k3s Deployment](docs/AZURE_K3S.md)
+- [Deployment Guide](DEPLOY.md)
+- [Azure Compose Deployment](deploy/azure-compose/README.md)
+- [Azure k3s Rollback](docs/AZURE_K3S.md)
 - [API Versioning and Deprecation Policy](docs/API_VERSIONING.md)
 - [Changelog](CHANGELOG.md)
 - [Key Features](#-key-features)
@@ -1357,16 +1359,27 @@ One-click presets (**Baseline**, **Trend**, **Long-horizon**) are included. Iden
 
 See the [Operations Guide](docs/OPERATIONS.md) for ports, environment variables, health checks, metrics dashboards and alerts, cache and data paths, and the `daily-sync` container.
 
-### Kubernetes (Azure k3s)
+### Deployment paths
 
-Unapplied manifests for the existing Azure k3s cluster live under `deploy/k8s/`
-and are documented in [docs/AZURE_K3S.md](docs/AZURE_K3S.md). They pin every pod
-to the amd64 `netweather` node, use `ClusterIP` Services, omit Ollama, and expect
-the existing Traefik `letsencrypt` resolver for `oobir.westcountytech.com`. DNS,
-image publishing, and `kubectl apply` remain separate operator-approved steps;
-this change does not make the stack live.
+AWS is the default production target. [DEPLOY.md](DEPLOY.md) covers the
+Lightsail host, the GitHub OIDC deploy workflow, and the host layout, and
+[docs/AWS_CUTOVER.md](docs/AWS_CUTOVER.md) is the ordered Azure-to-AWS runbook.
+The host scripts live under `deploy/aws/`.
 
-Images for the Azure k3s host are published to `ghcr.io/greg-2600/oobir` for
+Azure production runs the Docker Compose stack in
+[deploy/azure-compose/README.md](deploy/azure-compose/README.md) on the 2 GiB
+`netweather` VM. That README records the memory budget and the first-time
+cutover from k3s. Select it with `DEPLOY_TARGET=azure` or `target=azure` on the
+deploy workflow.
+
+`deploy/k8s/` is rollback material, not the current production path. The
+manifests pin every pod to the amd64 `netweather` node, use `ClusterIP`
+Services, omit Ollama, and expect the existing Traefik `letsencrypt` resolver
+for `oobir.westcountytech.com`. [docs/AZURE_K3S.md](docs/AZURE_K3S.md)
+describes them. DNS, image publishing, and `kubectl apply` remain separate
+operator-approved steps; this repository does not apply them.
+
+Images for both hosts are published to `ghcr.io/greg-2600/oobir` for
 `linux/amd64` only. Publishing is handled by the
 `.github/workflows/publish-image.yml` workflow and waits for operator approval of
 that workflow; feature-branch pushes do not publish. Once approved, the workflow
@@ -1803,6 +1816,10 @@ pytest tests/ --cov=. --cov-report=term-missing  # Check coverage
 5. Maintain consistent formatting and code style
 
 ## Deployment
+
+AWS is the default target, and Azure production runs the Compose stack under
+`deploy/azure-compose/`. See [DEPLOY.md](DEPLOY.md) for the full AWS and Azure
+paths before using the remote script below.
 
 ### Quick Deploy
 

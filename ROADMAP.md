@@ -156,7 +156,10 @@ browser accessibility/nav coverage. #255 added `GET /api/version`. #257
 canonicalised author names in `.mailmap`. #259 added the local mypy scope. #263
 reported ML model readiness from `/health/deps`. #267 exported dependency
 health gauges. #269 through #281 executed shared web scripts and page inline
-scripts in Node.
+scripts in Node. #284, #286, #288, and #289 executed the dashboard,
+economic-calendar, correlations, and compare-sectors page scripts, and #290
+executed the screener page script. This pass linked the current AWS, Azure
+Compose, and k3s rollback deployment paths from the README.
 
 ## Now
 
@@ -213,34 +216,26 @@ The three gaps found on 10 December are closed:
    images, `scope` on table headers, an accessible name on buttons, and `lang`
    on `<html>`. The README quality section lists the same rules.
 
-The immediate queue is empty. The items under [Next](#next) are unstarted.
+The immediate queue is empty. The deployment-link item from the last Next list
+landed with this change; the remaining Next items are the unstarted pages.
 
 ## Next
 
-1. **(S)** Execute the `web/dashboard.html` inline script in Node. The page is
-   the Market Briefing view and is 912 lines, but the offline suite only
-   statically checks its section ids and markup. Add a VM-based test with a
-   small DOM, a fixed clock, and a stubbed `fetch` for the number and percent
-   formatters, the valid-close filter, the per-section request fallbacks, and
-   the movers, ML-signal, earnings, macro, sector-heatmap, and fear/greed
-   renderers.
-2. **(S)** Execute the `web/economic-calendar.html` inline script in Node with a
-   fixed clock. Cover the date parser, the future-event filter, the impact
-   filter, the macro-event renderer, and the empty/error states. This is the
-   only calendar page besides `web/calendar.html` with no execution test.
-3. **(S)** Execute the `web/correlations.html` inline script in Node. Cover
-   `pearsonCorrelation`, `normalizePrices`, the sparkline path builder, the ticker
-   filter, and the fetch and empty-data fallbacks. It complements
-   `tests/test_web_correlation_matrix.py`, which covers the separate correlation
-   matrix page.
-4. **(S)** Execute the `web/compare-sectors.html` inline script in Node. Cover
-   the sector picker, the selected-sector cap, the theme preference and toggle,
-   the comparison fetch, and the renderer and error states.
-5. **(S)** Update the README deployment section. Link
-   `deploy/azure-compose/README.md`, describe AWS as the default and Azure
-   Compose as the 2 GiB production path, and mark `deploy/k8s/` as rollback
-   material. This is documentation only; no manifest, workflow, or cloud
-   resource changes.
+1. **(S)** Execute the `web/calendar.html` inline script in Node with a fixed
+   clock. Cover the month grid, event rendering, the selected-day filter, and
+   the fetch and empty/error states.
+2. **(S)** Execute the `web/news-timeline.html` inline script in Node. Cover the
+   sentiment and date filters, the timeline renderer, and the fetch and
+   empty/error states.
+3. **(S)** Execute the `web/money-flow.html` inline script in Node. Cover the
+   period and direction controls, the ranking and formatting helpers, and the
+   fetch and empty/error states.
+4. **(S)** Execute the `web/search.html` inline script in Node. Cover the search
+   submit, the quick links, the result renderer, and the fetch and empty/error
+   states.
+5. **(S)** Execute the `web/sector-rotation.html` inline script in Node. Cover
+   the sector and timeframe controls, the rotation chart builder, and the fetch
+   and empty/error states.
 
 ## Later
 
@@ -248,12 +243,7 @@ The immediate queue is empty. The items under [Next](#next) are unstarted.
    export and import path landed in #247, and pull request
    [#262](https://github.com/Greg-2600/oobir/pull/262) is the in-flight
    implementation. Do not duplicate it until that pull request merges or closes.
-2. **(M)** Extend the offline Node execution tests to the remaining pages with
-   inline logic after the Next items: `web/calendar.html`,
-   `web/news-timeline.html`, `web/money-flow.html`, `web/screener.html`,
-   `web/search.html`, and `web/sector-rotation.html`. `web/index.html` has no
-   inline script; it uses `web/app.js`, which already has helper tests.
-3. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. The
+2. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. The
    current run measures 98.11% with the same flags, so a drop of more than 17
    points still passes. This is a maintainer decision and a CI workflow change;
    automated roadmap pull requests should leave the workflow untouched.
