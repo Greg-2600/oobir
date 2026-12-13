@@ -159,7 +159,8 @@ health gauges. #269 through #281 executed shared web scripts and page inline
 scripts in Node. #284, #286, #288, and #289 executed the dashboard,
 economic-calendar, correlations, and compare-sectors page scripts, and #290
 executed the screener page script. This pass linked the current AWS, Azure
-Compose, and k3s rollback deployment paths from the README.
+Compose, and k3s rollback deployment paths from the README, then executed the
+calendar page script in Node.
 
 ## Now
 
@@ -217,25 +218,23 @@ The three gaps found on 10 December are closed:
    on `<html>`. The README quality section lists the same rules.
 
 The immediate queue is empty. The deployment-link item from the last Next list
-landed with this change; the remaining Next items are the unstarted pages.
+landed in #291, and this pass executed the calendar page script. The remaining
+Next items are the unstarted pages. `web/sector-rotation.html` already runs
+through `tests/test_web_sectors.py`, which covers `web/sectors.js`.
 
 ## Next
 
-1. **(S)** Execute the `web/calendar.html` inline script in Node with a fixed
-   clock. Cover the month grid, event rendering, the selected-day filter, and
-   the fetch and empty/error states.
-2. **(S)** Execute the `web/news-timeline.html` inline script in Node. Cover the
-   sentiment and date filters, the timeline renderer, and the fetch and
-   empty/error states.
-3. **(S)** Execute the `web/money-flow.html` inline script in Node. Cover the
+1. **(S)** Execute the `web/news-timeline.html` inline script in Node. Cover the
+   sentiment scoring and labels, the news-date parser, article normalisation,
+   the article and sentiment-chart renderers, and the fetch and empty/error
+   states.
+2. **(S)** Execute the `web/money-flow.html` inline script in Node. Cover the
    period and direction controls, the ranking and formatting helpers, and the
    fetch and empty/error states.
-4. **(S)** Execute the `web/search.html` inline script in Node. Cover the search
-   submit, the quick links, the result renderer, and the fetch and empty/error
-   states.
-5. **(S)** Execute the `web/sector-rotation.html` inline script in Node. Cover
-   the sector and timeframe controls, the rotation chart builder, and the fetch
-   and empty/error states.
+3. **(S)** Execute the `web/search.html` inline script in Node. Cover the recent
+   ticker persistence, the search submit and quick links, the keyboard shortcut,
+   and the theme toggle. The page redirects to the dashboard rather than
+   rendering results itself.
 
 ## Later
 
