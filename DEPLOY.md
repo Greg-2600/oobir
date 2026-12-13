@@ -189,6 +189,9 @@ so the 2 GB box does not run Ollama. daily-sync still runs at 18:00
 Select `target=azure`, or set `DEPLOY_TARGET=azure` for automatic deploys.
 The job uses environment `azure-production` and `azure/login` with OIDC.
 There is no client secret and no `AZURE_KUBECONFIG` secret.
+The 2 GiB host uses the Docker Compose stack in
+[deploy/azure-compose/README.md](deploy/azure-compose/README.md); the k3s
+scripts stay for rollback.
 
 Create an app registration and a federated credential:
 

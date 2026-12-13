@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily OOBIR Postgres backup at 03:30 UTC
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 UTC
+AccuracySec=1min
+Persistent=true
+Unit=oobir-pg-backup.service
+
+[Install]
+WantedBy=timers.target
