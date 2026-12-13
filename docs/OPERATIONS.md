@@ -113,7 +113,7 @@ log (keyed by the request's `X-Correlation-ID`) rather than the response, so
 provider errors, paths and query fragments are not exposed to clients.
 Deliberate client-facing messages on 4xx and selected 5xx responses are kept.
 
-`flow.py` also derives `OLLAMA_URL` and `OOBIR_LLM_BASE_URL` from the selected
+`flow.py` also derives `OLLAMA_URL` and `OLLAMA_BASE_URL` from the selected
 Ollama host so the Ollama client sees a consistent setting.
 
 AI analysis is opt-in. With `OOBIR_AI_ENABLED` unset, `0`, or `false`, the API
