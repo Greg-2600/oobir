@@ -13,7 +13,7 @@ djlint>=1.54.5
 
 # Web UI testing
 selenium>=4.54.0
-webdriver-manager>=4.0.0
+webdriver-manager>=4.1.2
 
 # Type checking
 
