@@ -1,6 +1,6 @@
 # OOBIR roadmap (December 2026)
 
-This is the roadmap for `main` at `5521c09` (13 December 2026). It replaces the
+This is the roadmap for `main` at `9c8f286` (13 December 2026). It replaces the
 10 December snapshot, which replaced the November plan in pull request
 [#75](https://github.com/Greg-2600/oobir/pull/75). That pull request was closed
 on 4 December 2026 without merging. There was no `ROADMAP.md` on `main` before
@@ -164,7 +164,7 @@ economic-calendar, correlations, compare-sectors, and screener page scripts.
 #291 linked the current AWS, Azure Compose, and k3s rollback deployment paths
 from the README. #292 through #295 executed the calendar, news-timeline,
 money-flow, and search page scripts, so every page named in the previous Next
-list now runs in Node.
+list now runs in Node. The commodities page script runs in Node as well.
 
 ## Now
 
@@ -221,23 +221,20 @@ The three gaps found on 10 December are closed:
    images, `scope` on table headers, an accessible name on buttons, and `lang`
    on `<html>`. The README quality section lists the same rules.
 
-The immediate queue is empty. The deployment-link item from the last Next list
-landed in #291, and the calendar, news-timeline, money-flow, and search page
-scripts now execute in Node. `tests/test_web_sectors.py` executes `web/sectors.js`
-for `web/sectors.html`; it does not cover the separate inline script on
-`web/sector-rotation.html`, which remains one of the Next items below.
+The deployment-link item from the last Next list landed in #291, and the
+calendar, news-timeline, money-flow, and search page scripts now execute in
+Node. The commodities page script executes in Node too. `tests/test_web_sectors.py`
+executes `web/sectors.js` for `web/sectors.html`; it does not cover the separate
+inline script on `web/sector-rotation.html`, which remains one of the Next items
+below.
 
 ## Next
 
-1. **(S)** Execute the `web/commodities.html` inline script in Node. Cover the
-   SMA, EMA, and Bollinger helpers, candle markup and numeric coercion, the
-   category label and trend badge, batch price-history success, failure, and
-   empty-data paths, card click navigation, and the theme toggle.
-2. **(S)** Execute the `web/crypto.html`, `web/markets.html`, and
+1. **(S)** Execute the `web/crypto.html`, `web/markets.html`, and
    `web/metals.html` inline scripts the same way. They repeat the commodities
    chart helpers with page-specific ticker metadata and loaders, so one test
    module can run all three real scripts against the same deterministic DOM.
-3. **(S)** Execute the `web/sector-rotation.html` inline script in Node. It is
+2. **(S)** Execute the `web/sector-rotation.html` inline script in Node. It is
    separate from `web/sectors.js`: cover the signal cards, heatmap and tooltip,
    sortable table, canvas chart, and theme toggle.
 
@@ -251,7 +248,7 @@ for `web/sectors.html`; it does not cover the separate inline script on
    in Node once #262 lands. That branch edits all three pages, so a test that
    parses their current inline scripts would conflict with it.
 3. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. The
-   current run measures 98.09% with the same flags, so a drop of more than 17
+   current run measures 98.08% with the same flags, so a drop of more than 17
    points still passes. This is a maintainer decision and a CI workflow change;
    automated roadmap pull requests should leave the workflow untouched.
 
@@ -260,7 +257,7 @@ Applying `deploy/k8s/` is no longer the production step. The Azure VM now uses
 
 ## Quality and DevOps
 
-Measured on 13 December 2026 from this tree, using a virtualenv installed from
+Measured on 14 December 2026 from this tree, using a virtualenv installed from
 `requirements.txt` and `dev-requirements.txt` on CPython 3.13.5. CI runs this
 suite on 3.13. The command matches the test job, including the coverage floor:
 
@@ -270,13 +267,13 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,647 |
+| Passed | 1,649 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 20,500 |
-| Missed | 392 |
-| Coverage | 98.09% |
+| Statements | 20,521 |
+| Missed | 393 |
+| Coverage | 98.08% |
 | Floor in `ci.yml` | 81% |
 
 The 10 skips are the whole of `tests/test_postgres_integration.py`. The skip
@@ -355,19 +352,20 @@ Open pull requests are listed under [Current state](#current-state).
   `web/economic-calendar.html`, `web/calendar.html`, `web/correlations.html`,
   `web/compare-sectors.html`, `web/screener.html`, `web/news-timeline.html`,
   `web/money-flow.html`, `web/search.html`, `web/optimizer.html`,
-  `web/options.html`, `web/volatility.html`, `web/sectors.js`, and
-  `web/predictions.js`. The commodity pages, the separate
-  `web/sector-rotation.html` inline script, and the three holdings pages that
-  #262 edits still have static-only or request-focused coverage; they are the
-  items under [Next](#next) and [Later](#later).
+  `web/options.html`, `web/volatility.html`, `web/commodities.html`,
+  `web/sectors.js`, and `web/predictions.js`. The crypto, markets, and metals
+  pages and the separate `web/sector-rotation.html` inline script, plus the
+  three holdings pages that #262 edits, still have static-only or
+  request-focused coverage; they are the items under [Next](#next) and
+  [Later](#later).
 - When the telemetry guard in `fastapi_app.py` trips, FastAPI's native tracing,
   metrics, and logs are turned off for that process. `GET /metrics` still
   reports the in-process counters and exports
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,647 passing tests
-  (1,657 collected, 10 skipped) and 98.09% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,649 passing tests
+  (1,659 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg
