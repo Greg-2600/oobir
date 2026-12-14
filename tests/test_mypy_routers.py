@@ -1,5 +1,6 @@
-"""Offline mypy check for the HTTP routers and the version helper."""
+"""Offline mypy check for the configured local type-checking slice."""
 
+import configparser
 import subprocess
 import sys
 import tempfile
@@ -9,16 +10,36 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 
+EXPECTED_FILES = {
+    "routers",
+    "app_version.py",
+    "fastapi_app.py",
+    "api_errors.py",
+    "lazy_import.py",
+    "rate_limit.py",
+    "runtime_env.py",
+    "job_lock.py",
+    "sp500_universe.py",
+    "market_data_fallback.py",
+    "llm_backends.py",
+    "db_timescale.py",
+}
 
-def test_mypy_config_limits_the_first_slice_to_routers():
-    """The documented command stays on routers/ and app_version.py."""
-    config = (ROOT / "mypy.ini").read_text(encoding="utf-8")
-    assert "files = routers, app_version.py" in config
-    assert "ignore_missing_imports = True" in config
-    assert "follow_imports = silent" in config
+
+def test_mypy_config_covers_the_documented_slice():
+    """The widened slice lists the routers, version helper, and helper modules."""
+    parser = configparser.ConfigParser()
+    parser.read(ROOT / "mypy.ini", encoding="utf-8")
+    config = parser["mypy"]
+    configured = {item.strip() for item in config["files"].split(",") if item.strip()}
+    assert configured == EXPECTED_FILES
+    assert "db.py" not in configured
+    assert "flow_api.py" not in configured
+    assert config["ignore_missing_imports"] == "True"
+    assert config["follow_imports"] == "silent"
 
 
-def test_mypy_routers_and_app_version_are_clean():
+def test_mypy_configured_scope_is_clean():
     """Run mypy on the configured scope with no network and no shared cache."""
     pytest.importorskip("mypy", reason="mypy is not installed")
     with tempfile.TemporaryDirectory(prefix="oobir-mypy-") as cache_dir:
@@ -32,8 +53,6 @@ def test_mypy_routers_and_app_version_are_clean():
                 "--no-incremental",
                 "--cache-dir",
                 cache_dir,
-                "routers",
-                "app_version.py",
             ],
             cwd=ROOT,
             capture_output=True,

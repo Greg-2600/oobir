@@ -1,6 +1,6 @@
 # OOBIR roadmap (December 2026)
 
-This is the roadmap for `main` at `e8ab08a` (14 December 2026). It replaces the
+This is the roadmap for `main` at `cda410e` (14 December 2026). It replaces the
 10 December snapshot, which replaced the November plan in pull request
 [#75](https://github.com/Greg-2600/oobir/pull/75). That pull request was closed
 on 4 December 2026 without merging. There was no `ROADMAP.md` on `main` before
@@ -247,17 +247,19 @@ snapshot and ranking maths, empty and malformed fallbacks, saved compare sets,
 compare-table formatting, and click handlers. It also pins the radar
 `gainer`/`loser` class check to the snapshot's `changePct`.
 
+The local mypy slice in `mypy.ini` now covers `fastapi_app.py`,
+`api_errors.py`, `lazy_import.py`, `rate_limit.py`, `runtime_env.py`,
+`job_lock.py`, `sp500_universe.py`, `market_data_fallback.py`,
+`llm_backends.py`, and `db_timescale.py` in addition to `routers/` and
+`app_version.py`. `db.py` and `flow_api.py` stay outside the slice because
+each still has a few errors. `tests/test_mypy_routers.py` checks the
+configured scope offline.
+
 ## Next
 
-1. **(S)** Widen the local mypy slice in `mypy.ini` to include
-   `fastapi_app.py`, `api_errors.py`, `lazy_import.py`, `rate_limit.py`,
-   `runtime_env.py`, `job_lock.py`, `sp500_universe.py`,
-   `market_data_fallback.py`, `llm_backends.py`, and `db_timescale.py`. Each
-   already passes `python -m mypy <file>`; leave `db.py` and `flow_api.py` for
-   later because each still has a few errors.
-
-The remaining browser-script gaps for the three holdings pages that pull
-request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
+No roadmap item is queued. The remaining browser-script gaps for the three
+holdings pages that pull request
+[#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
 [Later](#later) until that branch merges or closes, and the coverage-floor
 change there is a maintainer decision.
 
@@ -317,10 +319,10 @@ provider calls.
 actionlint, markdownlint, SQLFluff, and pytest. markdownlint's glob is
 `README.md` and `docs/**/*.md`, so this root file is outside that job.
 `dev-requirements.txt` includes mypy and Black. `tests/test_mypy_routers.py`
-runs mypy over `routers/` and `app_version.py` offline, but no workflow runs
-mypy or Black as its own step. The README's quality section lists only the gates
-CI runs: Ruff, npm, ShellCheck, yamllint, markdownlint, SQLFluff, Bandit, and
-pytest.
+runs mypy over the configured slice (`routers/`, `app_version.py`, and the ten
+runtime and data helpers) offline, but no workflow runs mypy or Black as its own
+step. The README's quality section lists only the gates CI runs: Ruff, npm,
+ShellCheck, yamllint, markdownlint, SQLFluff, Bandit, and pytest.
 
 `security.yml` runs on push, pull request, a Monday cron, and
 `workflow_dispatch`. Selenium smoke is manual. It runs two tests in
