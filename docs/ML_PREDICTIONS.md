@@ -332,7 +332,11 @@ corrupt-index recovery, and the `python -m ml registry` CLI.
 `tests/test_web_predictions.py` executes `web/predictions.js` in Node with a
 small DOM, a fake canvas, and a stubbed `fetch`, covering option loading,
 feature chips, presets, ticker selection, explore requests, result rendering,
-the chart and tooltip, and the failure fallbacks offline.
+the chart and tooltip, and the failure fallbacks offline. It also runs the
+`web/predictions.html` inline theme-toggle script with deterministic storage
+and a media-query stub, covering the stored theme, the
+`prefers-color-scheme` fallback, click toggling, and the missing toggle
+element guard.
 `tests/test_ml_predictions_docs.py` keeps this guide and the README's ML section
 aligned with the untrained-model baseline fallback.
 

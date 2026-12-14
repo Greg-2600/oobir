@@ -245,6 +245,10 @@ compare panel, market radar, sparkline, and exploration rail, covering the
 snapshot and ranking maths, empty and malformed fallbacks, saved compare sets,
 compare-table formatting, and click handlers. It also pins the radar
 `gainer`/`loser` class check to the snapshot's `changePct`.
+`tests/test_web_predictions.py` executes both `web/predictions.js` and the
+`web/predictions.html` inline theme-toggle script, covering the stored theme,
+the `prefers-color-scheme` fallback, click toggling, and the missing toggle
+guard.
 
 The local mypy slice in `mypy.ini` now covers `db.py`, `fastapi_app.py`,
 `api_errors.py`, `lazy_import.py`, `rate_limit.py`, `runtime_env.py`,
@@ -258,13 +262,7 @@ still has a few errors. The widening landed in #311 and this pass added
 
 ## Next
 
-1. **(S)** Execute the `web/predictions.html` inline theme-toggle script in
-   Node. Add it to `tests/test_web_predictions.py` with a deterministic DOM and
-   storage: cover the stored `oobir_theme`, the `prefers-color-scheme`
-   fallback, click toggling, and the missing toggle element guard. Do not edit
-   the three holdings pages while [#262](https://github.com/Greg-2600/oobir/pull/262)
-   is open.
-2. **(S)** Execute the `web/app.js` landing-page stock grid and chart helpers
+1. **(S)** Execute the `web/app.js` landing-page stock grid and chart helpers
    in Node. Cover `renderStocksGrid` empty and populated cards, price and
    dividend formatting, model-field fallbacks, click selection, and
    `drawMiniStockChart` for empty, short, and flat price series. Existing
@@ -305,11 +303,11 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,658 |
+| Passed | 1,660 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 20,632 |
+| Statements | 20,645 |
 | Missed | 397 |
 | Coverage | 98.08% |
 | Floor in `ci.yml` | 81% |
@@ -383,7 +381,8 @@ Open pull requests are listed under [Current state](#current-state).
   `tests/test_nav_mobile.py` executes the same menu open, Escape, and resize
   behavior in Node. `tests/test_web_api_base.py` executes `web/config.js`,
   `tests/test_web_version_footer.py` runs the shared `web/nav.js` version
-  footer, `tests/test_web_predictions.py` executes `web/predictions.js`,
+  footer, `tests/test_web_predictions.py` executes `web/predictions.js` and
+  the `web/predictions.html` inline theme-toggle script,
   `tests/test_web_request_queue.py` executes `web/request-queue.js`,
   `tests/test_holdings_transfer.py` executes `web/holdings-transfer.js`,
   `tests/test_web_since_last_view.py` executes the `web/app.js` since-last-view
@@ -397,17 +396,18 @@ Open pull requests are listed under [Current state](#current-state).
   `web/money-flow.html`, `web/search.html`, `web/optimizer.html`,
   `web/options.html`, `web/volatility.html`, `web/stocks.html`,
   `web/commodities.html`, `web/crypto.html`, `web/markets.html`,
-  `web/metals.html`, `web/sector-rotation.html`, `web/sectors.js`, and
-  `web/predictions.js`. The three holdings pages that #262 edits still have
-  static-only or request-focused coverage; they are under [Later](#later).
+  `web/metals.html`, `web/predictions.html`, `web/sector-rotation.html`,
+  `web/sectors.js`, and `web/predictions.js`. The three holdings pages that
+  #262 edits still have static-only or request-focused coverage; they are
+  under [Later](#later).
 - When the telemetry guard in `fastapi_app.py` trips, FastAPI's native tracing,
   metrics, and logs are turned off for that process. `GET /metrics` still
   reports the in-process counters and exports
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,658 passing tests
-  (1,668 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,660 passing tests
+  (1,670 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg

@@ -1,10 +1,11 @@
-"""Execute the AI Predictions page script instead of only reading it.
+"""Execute the AI Predictions page scripts instead of only reading them.
 
 ``web/predictions.js`` drives the model lab on ``index.html`` and the
 ``predictions.html`` page: it loads the model options, builds the feature
 chips, runs the explore endpoint, and renders the prediction, feature
-importances, backtest, class balance, and chart. These tests execute the real
-script in Node with a small DOM, a fake canvas, and a stubbed ``fetch`` so the
+importances, backtest, class balance, and chart. The separate inline script on
+``predictions.html`` owns the theme toggle. These tests execute the real
+scripts in Node with a small DOM, a fake canvas, and a stubbed ``fetch`` so the
 behaviour stays offline and deterministic.
 """
 
@@ -16,6 +17,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PREDICTIONS_JS = REPO_ROOT / "web" / "predictions.js"
+PAGE = REPO_ROOT / "web" / "predictions.html"
 
 NODE_TEST = r"""
 'use strict';
@@ -729,6 +731,132 @@ main().catch(function (error) {
 """
 
 
+NODE_THEME_TEST = r"""
+'use strict';
+
+const fs = require('fs');
+const vm = require('vm');
+const assert = require('assert');
+
+const html = fs.readFileSync(process.argv[2], 'utf8');
+const match = html.match(/<script>\s*([\s\S]*?)\s*<\/script>/);
+assert(match, 'predictions.html should contain an inline theme script');
+const source = match[1];
+assert.match(source, /THEME_KEY = 'oobir_theme'/);
+assert.match(source, /function getPreferredTheme/);
+
+function boot(options) {
+    options = options || {};
+    const attributes = {};
+    const storage = new Map(Object.entries(options.storage || {}));
+    const queries = [];
+    const listeners = {};
+    const toggle = options.hasToggle === false ? null : {
+        textContent: '',
+        addEventListener: function (name, handler) {
+            if (!listeners[name]) { listeners[name] = []; }
+            listeners[name].push(handler);
+        }
+    };
+    const document = {
+        documentElement: {
+            setAttribute: function (name, value) {
+                attributes[name] = String(value);
+            },
+            getAttribute: function (name) {
+                return Object.prototype.hasOwnProperty.call(attributes, name)
+                    ? attributes[name]
+                    : null;
+            }
+        },
+        getElementById: function (id) {
+            return id === 'theme-toggle' ? toggle : null;
+        }
+    };
+    const window = {
+        matchMedia: function (query) {
+            queries.push(query);
+            return { matches: Boolean(options.prefersDark) };
+        }
+    };
+    const sandbox = {
+        window: window,
+        document: document,
+        localStorage: {
+            getItem: function (key) {
+                return storage.has(key) ? storage.get(key) : null;
+            },
+            setItem: function (key, value) {
+                storage.set(key, String(value));
+            }
+        }
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(source, sandbox, { filename: 'predictions.html' });
+    return {
+        attributes: attributes,
+        storage: storage,
+        toggle: toggle,
+        listeners: listeners,
+        queries: queries
+    };
+}
+
+// A stored theme wins over the OS preference and updates the button label.
+const storedDark = boot({
+    storage: { oobir_theme: 'dark' },
+    prefersDark: false
+});
+assert.strictEqual(storedDark.attributes['data-theme'], 'dark');
+assert.strictEqual(storedDark.toggle.textContent, '☀️');
+assert.strictEqual(storedDark.storage.get('oobir_theme'), 'dark');
+assert.strictEqual(storedDark.queries.length, 0);
+
+const storedLight = boot({
+    storage: { oobir_theme: 'light' },
+    prefersDark: true
+});
+assert.strictEqual(storedLight.attributes['data-theme'], 'light');
+assert.strictEqual(storedLight.toggle.textContent, '🌙');
+assert.strictEqual(storedLight.storage.get('oobir_theme'), 'light');
+assert.strictEqual(storedLight.queries.length, 0);
+
+// Without a stored preference, matchMedia decides and the result is persisted.
+const prefersDark = boot({ prefersDark: true });
+assert.deepStrictEqual(prefersDark.queries, ['(prefers-color-scheme: dark)']);
+assert.strictEqual(prefersDark.attributes['data-theme'], 'dark');
+assert.strictEqual(prefersDark.toggle.textContent, '☀️');
+assert.strictEqual(prefersDark.storage.get('oobir_theme'), 'dark');
+
+const prefersLight = boot({ prefersDark: false });
+assert.deepStrictEqual(prefersLight.queries, ['(prefers-color-scheme: dark)']);
+assert.strictEqual(prefersLight.attributes['data-theme'], 'light');
+assert.strictEqual(prefersLight.toggle.textContent, '🌙');
+assert.strictEqual(prefersLight.storage.get('oobir_theme'), 'light');
+
+// Clicking toggles the theme, label, and stored value both ways.
+const toggled = boot({ prefersDark: false });
+assert.strictEqual(toggled.listeners.click.length, 1);
+toggled.listeners.click[0]();
+assert.strictEqual(toggled.attributes['data-theme'], 'dark');
+assert.strictEqual(toggled.toggle.textContent, '☀️');
+assert.strictEqual(toggled.storage.get('oobir_theme'), 'dark');
+toggled.listeners.click[0]();
+assert.strictEqual(toggled.attributes['data-theme'], 'light');
+assert.strictEqual(toggled.toggle.textContent, '🌙');
+assert.strictEqual(toggled.storage.get('oobir_theme'), 'light');
+
+// A page without the toggle still applies and stores the theme without error.
+const missingToggle = boot({ hasToggle: false, prefersDark: true });
+assert.strictEqual(missingToggle.toggle, null);
+assert.strictEqual(missingToggle.listeners.click, undefined);
+assert.strictEqual(missingToggle.attributes['data-theme'], 'dark');
+assert.strictEqual(missingToggle.storage.get('oobir_theme'), 'dark');
+
+process.stdout.write('predictions inline theme tests passed\n');
+"""
+
+
 @unittest.skipUnless(shutil.which("node"), "node is required for predictions.js tests")
 class TestPredictionsBehaviour(unittest.TestCase):
     """Run predictions.js so its requests, state, and renderers execute offline."""
@@ -754,16 +882,51 @@ class TestPredictionsBehaviour(unittest.TestCase):
         )
 
 
+@unittest.skipUnless(
+    shutil.which("node"), "node is required for predictions inline script tests"
+)
+class TestPredictionsThemeToggleBehaviour(unittest.TestCase):
+    """Run the predictions.html inline theme toggle in Node offline."""
+
+    def test_inline_theme_toggle_in_node(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            script = Path(tmp_dir) / "predictions_theme_node_test.js"
+            script.write_text(NODE_THEME_TEST, encoding="utf-8")
+            result = subprocess.run(
+                [shutil.which("node"), str(script), str(PAGE)],
+                cwd=REPO_ROOT,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+        self.assertEqual(
+            result.returncode,
+            0,
+            "node predictions.html theme toggle tests failed:\n"
+            + (result.stdout or "")
+            + (result.stderr or ""),
+        )
+
+
 class TestPredictionsPageContract(unittest.TestCase):
     """The page must load the shared API base before the predictions script."""
 
     def test_page_loads_config_before_predictions(self):
-        html = (REPO_ROOT / "web" / "predictions.html").read_text(encoding="utf-8")
+        html = PAGE.read_text(encoding="utf-8")
         config = '<script src="config.js"></script>'
         predictions = '<script src="predictions.js'
         self.assertIn(config, html)
         self.assertIn(predictions, html)
         self.assertLess(html.index(config), html.index(predictions))
+
+    def test_page_keeps_theme_toggle_inline_script(self):
+        html = PAGE.read_text(encoding="utf-8")
+        self.assertRegex(
+            html,
+            r"<script>\s*[\s\S]*?THEME_KEY = 'oobir_theme'[\s\S]*?</script>",
+            "the page should keep its inline theme-toggle script",
+        )
 
 
 if __name__ == "__main__":
