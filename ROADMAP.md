@@ -1,6 +1,6 @@
 # OOBIR roadmap (December 2026)
 
-This is the roadmap for `main` at `428fd10` (13 December 2026). It replaces the
+This is the roadmap for `main` at `5521c09` (13 December 2026). It replaces the
 10 December snapshot, which replaced the November plan in pull request
 [#75](https://github.com/Greg-2600/oobir/pull/75). That pull request was closed
 on 4 December 2026 without merging. There was no `ROADMAP.md` on `main` before
@@ -91,12 +91,15 @@ builds `linux/amd64` and pushes `ghcr.io/greg-2600/oobir` on `v*` tags and on
 publishing waits for operator approval. Tag `v1.0.0` exists. `CHANGELOG.md`
 follows Keep a Changelog and records the changes since that tag.
 
-Open pull requests at the time of writing:
+Roadmap-relevant pull requests open at the time of writing:
 
 | PR | What it contains | How it compares with `main` |
 | --- | --- | --- |
 | [#262](https://github.com/Greg-2600/oobir/pull/262) | Save portfolio, watchlist, and dividend holdings on the server | Adds `holdings_store.py`, `routers/holdings.py`, `web/holdings-sync.js`, tests, and README/operations updates. Leave it to that branch. |
 | [#73](https://github.com/Greg-2600/oobir/pull/73) | Keep Selenium UI smoke manual only and restrict workflow permissions | Touches `ui-selenium.yml` and two SQLite WAL files. It is unrelated to the roadmap items below. |
+
+Routine Dependabot dependency updates are also open. They are not roadmap work
+and no item below depends on them.
 
 ## Done since November
 
@@ -156,11 +159,12 @@ browser accessibility/nav coverage. #255 added `GET /api/version`. #257
 canonicalised author names in `.mailmap`. #259 added the local mypy scope. #263
 reported ML model readiness from `/health/deps`. #267 exported dependency
 health gauges. #269 through #281 executed shared web scripts and page inline
-scripts in Node. #284, #286, #288, and #289 executed the dashboard,
-economic-calendar, correlations, and compare-sectors page scripts, and #290
-executed the screener page script. This pass linked the current AWS, Azure
-Compose, and k3s rollback deployment paths from the README. Later passes
-executed the calendar, news-timeline, and money-flow page scripts in Node.
+scripts in Node. #284, #286, #288, #289, and #290 executed the dashboard,
+economic-calendar, correlations, compare-sectors, and screener page scripts.
+#291 linked the current AWS, Azure Compose, and k3s rollback deployment paths
+from the README. #292 through #295 executed the calendar, news-timeline,
+money-flow, and search page scripts, so every page named in the previous Next
+list now runs in Node.
 
 ## Now
 
@@ -218,17 +222,24 @@ The three gaps found on 10 December are closed:
    on `<html>`. The README quality section lists the same rules.
 
 The immediate queue is empty. The deployment-link item from the last Next list
-landed in #291, and the calendar, news-timeline, and money-flow page scripts now
-execute in Node. The remaining Next item is the unstarted search page.
-`web/sector-rotation.html` already runs through `tests/test_web_sectors.py`,
-which covers `web/sectors.js`.
+landed in #291, and the calendar, news-timeline, money-flow, and search page
+scripts now execute in Node. `tests/test_web_sectors.py` executes `web/sectors.js`
+for `web/sectors.html`; it does not cover the separate inline script on
+`web/sector-rotation.html`, which remains one of the Next items below.
 
 ## Next
 
-1. **(S)** Execute the `web/search.html` inline script in Node. Cover the recent
-   ticker persistence, the search submit and quick links, the keyboard shortcut,
-   and the theme toggle. The page redirects to the dashboard rather than
-   rendering results itself.
+1. **(S)** Execute the `web/commodities.html` inline script in Node. Cover the
+   SMA, EMA, and Bollinger helpers, candle markup and numeric coercion, the
+   category label and trend badge, batch price-history success, failure, and
+   empty-data paths, card click navigation, and the theme toggle.
+2. **(S)** Execute the `web/crypto.html`, `web/markets.html`, and
+   `web/metals.html` inline scripts the same way. They repeat the commodities
+   chart helpers with page-specific ticker metadata and loaders, so one test
+   module can run all three real scripts against the same deterministic DOM.
+3. **(S)** Execute the `web/sector-rotation.html` inline script in Node. It is
+   separate from `web/sectors.js`: cover the signal cards, heatmap and tooltip,
+   sortable table, canvas chart, and theme toggle.
 
 ## Later
 
@@ -236,8 +247,11 @@ which covers `web/sectors.js`.
    export and import path landed in #247, and pull request
    [#262](https://github.com/Greg-2600/oobir/pull/262) is the in-flight
    implementation. Do not duplicate it until that pull request merges or closes.
-2. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. The
-   current run measures 98.11% with the same flags, so a drop of more than 17
+2. **(S)** Execute the portfolio, watchlist, and dividends inline page scripts
+   in Node once #262 lands. That branch edits all three pages, so a test that
+   parses their current inline scripts would conflict with it.
+3. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. The
+   current run measures 98.09% with the same flags, so a drop of more than 17
    points still passes. This is a maintainer decision and a CI workflow change;
    automated roadmap pull requests should leave the workflow untouched.
 
@@ -256,21 +270,21 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,623 |
+| Passed | 1,647 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 20,258 |
-| Missed | 382 |
-| Coverage | 98.11% |
+| Statements | 20,500 |
+| Missed | 392 |
+| Coverage | 98.09% |
 | Floor in `ci.yml` | 81% |
 
 The 10 skips are the whole of `tests/test_postgres_integration.py`. The skip
 reason is that PostgreSQL server binaries are not installed
 (`OOBIR_TEST_PG_BINDIR` was unset). Every application module is at 100% except
-`ml/backtest.py` (81 statements, 1 missed) and `scripts/daily_sync.py` (491
-statements, 1 missed), which are at 99%. `flow_api.py` (921 statements),
-`flow.py` (1,135 statements), `db_timescale.py` (139 statements),
+`ml/backtest.py` (81 statements, 1 missed), which is at 99%. `flow_api.py`
+(921 statements), `flow.py` (1,135 statements), `db_timescale.py` (139
+statements), `scripts/daily_sync.py` (491 statements),
 `routers/market_data.py`, `routers/ml.py`, `routers/screener.py`,
 `llm_backends.py`, `market_data_fallback.py`, `ml/config.py`, `ml/explore.py`,
 and `ml/labels.py` are at 100%.
@@ -336,18 +350,24 @@ Open pull requests are listed under [Current state](#current-state).
   `web/nav.js` version footer. `tests/test_web_predictions.py` executes
   `web/predictions.js`. `tests/test_web_since_last_view.py` executes the
   `web/app.js` since-last-view and revisit-marker helpers. Browser code now
-  executes in Node for `web/backtest.html`, `web/correlation-matrix.html`,
-  `web/optimizer.html`, `web/options.html`, `web/volatility.html`,
-  `web/sectors.js`, and `web/predictions.js`. The pages listed under
-  [Next](#next) and [Later](#later) still have static-only coverage.
+  executes in Node for the shared scripts and the data pages, including
+  `web/backtest.html`, `web/correlation-matrix.html`, `web/dashboard.html`,
+  `web/economic-calendar.html`, `web/calendar.html`, `web/correlations.html`,
+  `web/compare-sectors.html`, `web/screener.html`, `web/news-timeline.html`,
+  `web/money-flow.html`, `web/search.html`, `web/optimizer.html`,
+  `web/options.html`, `web/volatility.html`, `web/sectors.js`, and
+  `web/predictions.js`. The commodity pages, the separate
+  `web/sector-rotation.html` inline script, and the three holdings pages that
+  #262 edits still have static-only or request-focused coverage; they are the
+  items under [Next](#next) and [Later](#later).
 - When the telemetry guard in `fastapi_app.py` trips, FastAPI's native tracing,
   metrics, and logs are turned off for that process. `GET /metrics` still
   reports the in-process counters and exports
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,623 passing tests
-  (1,633 collected, 10 skipped) and 98.11% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,647 passing tests
+  (1,657 collected, 10 skipped) and 98.09% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg
