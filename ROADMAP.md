@@ -1,6 +1,6 @@
 # OOBIR roadmap (December 2026)
 
-This is the roadmap for `main` at `f133d31` (14 December 2026). It replaces the
+This is the roadmap for `main` at `fb8574c` (14 December 2026). It replaces the
 10 December snapshot, which replaced the November plan in pull request
 [#75](https://github.com/Greg-2600/oobir/pull/75). That pull request was closed
 on 4 December 2026 without merging. There was no `ROADMAP.md` on `main` before
@@ -164,9 +164,10 @@ economic-calendar, correlations, compare-sectors, and screener page scripts.
 #291 linked the current AWS, Azure Compose, and k3s rollback deployment paths
 from the README. #292 through #295 executed the calendar, news-timeline,
 money-flow, and search page scripts, so every page named in the previous Next
-list now runs in Node. The commodities page script runs in Node as well, and
-the crypto, markets, and metals page scripts now share one deterministic Node
-test module.
+list now runs in Node. The commodities page script runs in Node as well. The
+crypto, markets, and metals page scripts share one deterministic Node test
+module, and the separate `web/sector-rotation.html` inline script executes in
+Node under `tests/test_web_sector_rotation.py`.
 
 ## Now
 
@@ -227,14 +228,18 @@ The deployment-link item from the last Next list landed in #291, and the
 calendar, news-timeline, money-flow, and search page scripts now execute in
 Node. The commodities, crypto, markets, and metals page scripts execute in Node
 too. `tests/test_web_sectors.py` executes `web/sectors.js` for
-`web/sectors.html`; it does not cover the separate inline script on
-`web/sector-rotation.html`, which is the remaining Next item below.
+`web/sectors.html`, and `tests/test_web_sector_rotation.py` executes the
+separate inline script on `web/sector-rotation.html`, covering the signal
+cards, heatmap and tooltip, sortable table, canvas chart, refresh loader, and
+theme toggle.
 
 ## Next
 
-1. **(S)** Execute the `web/sector-rotation.html` inline script in Node. It is
-   separate from `web/sectors.js`: cover the signal cards, heatmap and tooltip,
-   sortable table, canvas chart, and theme toggle.
+No roadmap item is queued. The remaining browser-script gaps are the three
+holdings pages that pull request
+[#262](https://github.com/Greg-2600/oobir/pull/262) edits; they wait under
+[Later](#later) until that branch merges or closes, and the coverage-floor
+change there is a maintainer decision.
 
 ## Later
 
@@ -265,12 +270,12 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,651 |
+| Passed | 1,652 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 20,550 |
-| Missed | 394 |
+| Statements | 20,568 |
+| Missed | 395 |
 | Coverage | 98.08% |
 | Floor in `ci.yml` | 81% |
 
@@ -351,19 +356,18 @@ Open pull requests are listed under [Current state](#current-state).
   `web/compare-sectors.html`, `web/screener.html`, `web/news-timeline.html`,
   `web/money-flow.html`, `web/search.html`, `web/optimizer.html`,
   `web/options.html`, `web/volatility.html`, `web/commodities.html`,
-  `web/crypto.html`, `web/markets.html`, `web/metals.html`, `web/sectors.js`,
-  and `web/predictions.js`. The separate `web/sector-rotation.html` inline
-  script, plus the three holdings pages that #262 edits, still have static-only
-  or request-focused coverage; they are the items under [Next](#next) and
-  [Later](#later).
+  `web/crypto.html`, `web/markets.html`, `web/metals.html`,
+  `web/sector-rotation.html`, `web/sectors.js`, and `web/predictions.js`. The
+  three holdings pages that #262 edits still have static-only or
+  request-focused coverage; they are under [Later](#later).
 - When the telemetry guard in `fastapi_app.py` trips, FastAPI's native tracing,
   metrics, and logs are turned off for that process. `GET /metrics` still
   reports the in-process counters and exports
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,651 passing tests
-  (1,661 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,652 passing tests
+  (1,662 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg
