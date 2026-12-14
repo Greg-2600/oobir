@@ -1,6 +1,6 @@
 # OOBIR roadmap (December 2026)
 
-This is the roadmap for `main` at `fb8574c` (14 December 2026). It replaces the
+This is the roadmap for `main` at `51358ca` (14 December 2026). It replaces the
 10 December snapshot, which replaced the November plan in pull request
 [#75](https://github.com/Greg-2600/oobir/pull/75). That pull request was closed
 on 4 December 2026 without merging. There was no `ROADMAP.md` on `main` before
@@ -97,13 +97,14 @@ Roadmap-relevant pull requests open at the time of writing:
 | --- | --- | --- |
 | [#262](https://github.com/Greg-2600/oobir/pull/262) | Save portfolio, watchlist, and dividend holdings on the server | Adds `holdings_store.py`, `routers/holdings.py`, `web/holdings-sync.js`, tests, and README/operations updates. Leave it to that branch. |
 | [#73](https://github.com/Greg-2600/oobir/pull/73) | Keep Selenium UI smoke manual only and restrict workflow permissions | Touches `ui-selenium.yml` and two SQLite WAL files. It is unrelated to the roadmap items below. |
+| [#307](https://github.com/Greg-2600/oobir/pull/307) | Fit the Azure Compose stack on the 1 GiB free tier host | Changes `deploy/azure-compose/` memory limits and host tuning. Leave deployment config to that branch. |
 
 Routine Dependabot dependency updates are also open. They are not roadmap work
 and no item below depends on them.
 
 ## Done since November
 
-From 1 November through 13 December 2026, `main` gained the CI gate the
+From 1 November through 14 December 2026, `main` gained the CI gate the
 November plan was waiting on, then the security, data, router, test, and deploy
 work below. Pull request numbers are the ones in the merge commits on `main`.
 
@@ -164,10 +165,10 @@ economic-calendar, correlations, compare-sectors, and screener page scripts.
 #291 linked the current AWS, Azure Compose, and k3s rollback deployment paths
 from the README. #292 through #295 executed the calendar, news-timeline,
 money-flow, and search page scripts, so every page named in the previous Next
-list now runs in Node. The commodities page script runs in Node as well. The
-crypto, markets, and metals page scripts share one deterministic Node test
-module, and the separate `web/sector-rotation.html` inline script executes in
-Node under `tests/test_web_sector_rotation.py`.
+list now runs in Node. #302 executed the commodities page script in Node;
+#305 executed the crypto, markets, and metals scripts through one deterministic
+Node test module; and #306 executed the separate `web/sector-rotation.html`
+inline script in Node under `tests/test_web_sector_rotation.py`.
 
 ## Now
 
@@ -235,9 +236,26 @@ theme toggle.
 
 ## Next
 
-No roadmap item is queued. The remaining browser-script gaps are the three
-holdings pages that pull request
-[#262](https://github.com/Greg-2600/oobir/pull/262) edits; they wait under
+1. **(S)** Execute the `web/app.js` compare panel, market radar, sparkline,
+   and exploration rail in Node. These helpers are still checked only by the
+   source-string assertions in `tests/test_ui_static_files.py`. Cover the
+   snapshot and ranking maths, empty and malformed fallbacks, saved compare
+   sets, compare-table formatting, and click handlers, and fix the market-radar
+   `gainer`/`loser` class check to use the snapshot's `changePct`.
+2. **(S)** Correct the README's Selenium testing statements. It still says
+   `ui-selenium.yml` runs on push and pull requests and calls the Selenium
+   tests a CI gate, but the workflow is `workflow_dispatch` only. Document the
+   offline Node mobile-nav test in `tests/test_nav_mobile.py` separately from
+   the manual Selenium `tests/ui/test_nav_mobile.py`.
+3. **(S)** Widen the local mypy slice in `mypy.ini` to include
+   `fastapi_app.py`, `api_errors.py`, `lazy_import.py`, `rate_limit.py`,
+   `runtime_env.py`, `job_lock.py`, `sp500_universe.py`,
+   `market_data_fallback.py`, `llm_backends.py`, and `db_timescale.py`. Each
+   already passes `python -m mypy <file>`; leave `db.py` and `flow_api.py` for
+   later because each still has a few errors.
+
+The remaining browser-script gaps for the three holdings pages that pull
+request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
 [Later](#later) until that branch merges or closes, and the coverage-floor
 change there is a maintainer decision.
 
@@ -340,26 +358,29 @@ Open pull requests are listed under [Current state](#current-state).
   describes the `netweather` node as amd64 with 4 GB. The README says a full
   daily sync and an ML train or backtest should not run at the same time on a
   small host.
-- CI browser coverage is still the two manual Selenium tests in
+- Browser coverage in CI is still the two manual Selenium tests in
   `tests/ui/test_ui.py` (the since-last-view badge and the revisit-marker
   toggle). `web/app.js` is 3,958 lines. The shared mobile nav from #136 has a
   separate manual Selenium test, `tests/ui/test_nav_mobile.py`, which drives a
-  375 by 812 viewport. That test is not part of `ui-selenium.yml`.
-  `tests/test_web_api_base.py` executes `web/config.js` in Node under the
-  default pytest command. `tests/test_web_version_footer.py` runs the shared
-  `web/nav.js` version footer. `tests/test_web_predictions.py` executes
-  `web/predictions.js`. `tests/test_web_since_last_view.py` executes the
-  `web/app.js` since-last-view and revisit-marker helpers. Browser code now
-  executes in Node for the shared scripts and the data pages, including
-  `web/backtest.html`, `web/correlation-matrix.html`, `web/dashboard.html`,
+  375 by 812 viewport and is not part of `ui-selenium.yml`; the default suite's
+  `tests/test_nav_mobile.py` executes the same menu open, Escape, and resize
+  behavior in Node. `tests/test_web_api_base.py` executes `web/config.js`,
+  `tests/test_web_version_footer.py` runs the shared `web/nav.js` version
+  footer, `tests/test_web_predictions.py` executes `web/predictions.js`,
+  `tests/test_web_request_queue.py` executes `web/request-queue.js`,
+  `tests/test_holdings_transfer.py` executes `web/holdings-transfer.js`, and
+  `tests/test_web_since_last_view.py` executes the `web/app.js` since-last-view
+  and revisit-marker helpers. Browser code now executes in Node for the shared
+  scripts and the data pages, including `web/backtest.html`,
+  `web/correlation-matrix.html`, `web/dashboard.html`,
   `web/economic-calendar.html`, `web/calendar.html`, `web/correlations.html`,
   `web/compare-sectors.html`, `web/screener.html`, `web/news-timeline.html`,
   `web/money-flow.html`, `web/search.html`, `web/optimizer.html`,
-  `web/options.html`, `web/volatility.html`, `web/commodities.html`,
-  `web/crypto.html`, `web/markets.html`, `web/metals.html`,
-  `web/sector-rotation.html`, `web/sectors.js`, and `web/predictions.js`. The
-  three holdings pages that #262 edits still have static-only or
-  request-focused coverage; they are under [Later](#later).
+  `web/options.html`, `web/volatility.html`, `web/stocks.html`,
+  `web/commodities.html`, `web/crypto.html`, `web/markets.html`,
+  `web/metals.html`, `web/sector-rotation.html`, `web/sectors.js`, and
+  `web/predictions.js`. The three holdings pages that #262 edits still have
+  static-only or request-focused coverage; they are under [Later](#later).
 - When the telemetry guard in `fastapi_app.py` trips, FastAPI's native tracing,
   metrics, and logs are turned off for that process. `GET /metrics` still
   reports the in-process counters and exports
