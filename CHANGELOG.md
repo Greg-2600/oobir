@@ -9,14 +9,15 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
-- Offline Node coverage for the dashboard and market-data page scripts.
-  `tests/test_web_dashboard.py`,
+- Offline Node coverage for the dashboard, market-data, and sector page
+  scripts. `tests/test_web_dashboard.py`,
   `tests/test_web_economic_calendar.py`, `tests/test_web_calendar.py`,
   `tests/test_web_correlations.py`, `tests/test_web_compare_sectors.py`,
   `tests/test_web_screener.py`, `tests/test_web_news_timeline.py`,
-  `tests/test_web_money_flow.py`, and `tests/test_web_search.py` execute the
-  real inline scripts with deterministic DOMs and stubs, so no browser or
-  network is required.
+  `tests/test_web_money_flow.py`, `tests/test_web_search.py`,
+  `tests/test_web_commodities.py`, `tests/test_web_crypto_markets_metals.py`,
+  and `tests/test_web_sector_rotation.py` execute the real inline scripts with
+  deterministic DOMs and stubs, so no browser or network is required.
 - Offline Node coverage for the since-last-view badge and revisit markers in
   `web/app.js`. `tests/test_web_since_last_view.py` uses a fixed clock and
   in-memory storage to cover the snapshot schema, relative-time labels, badge
