@@ -23,17 +23,18 @@ EXPECTED_FILES = {
     "market_data_fallback.py",
     "llm_backends.py",
     "db_timescale.py",
+    "db.py",
 }
 
 
 def test_mypy_config_covers_the_documented_slice():
-    """The widened slice lists the routers, version helper, and helper modules."""
+    """The widened slice lists the routers, version helper, cache, and helpers."""
     parser = configparser.ConfigParser()
     parser.read(ROOT / "mypy.ini", encoding="utf-8")
     config = parser["mypy"]
     configured = {item.strip() for item in config["files"].split(",") if item.strip()}
     assert configured == EXPECTED_FILES
-    assert "db.py" not in configured
+    assert "db.py" in configured
     assert "flow_api.py" not in configured
     assert config["ignore_missing_imports"] == "True"
     assert config["follow_imports"] == "silent"
