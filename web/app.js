@@ -911,7 +911,7 @@ function renderMarketRadar(stocks) {
             </div>
             <div class="market-radar-list">
                 ${group.items.length ? group.items.map((item, index) => `
-                    <button type="button" class="market-radar-item${item.change > 0 ? ' gainer' : item.change < 0 ? ' loser' : ' highlight'}" data-ticker="${escapeHtml(item.ticker)}">
+                    <button type="button" class="market-radar-item${item.changePct > 0 ? ' gainer' : item.changePct < 0 ? ' loser' : ' highlight'}" data-ticker="${escapeHtml(item.ticker)}">
                         <div class="market-radar-item-main">
                             <div>
                                 <div class="market-radar-item-ticker">${escapeHtml(item.ticker)}</div>

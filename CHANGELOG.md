@@ -18,6 +18,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `tests/test_web_commodities.py`, `tests/test_web_crypto_markets_metals.py`,
   and `tests/test_web_sector_rotation.py` execute the real inline scripts with
   deterministic DOMs and stubs, so no browser or network is required.
+- Offline Node coverage for the results-page compare panel, market radar,
+  sparkline, and exploration rail in `web/app.js`.
+  `tests/test_web_app_compare_radar.py` covers the snapshot and ranking maths,
+  empty and malformed fallbacks, saved compare sets, compare-table formatting,
+  and click handlers. The radar gainer/loser class now follows the snapshot's
+  `changePct` instead of a missing `change` field.
 - Offline Node coverage for the since-last-view badge and revisit markers in
   `web/app.js`. `tests/test_web_since_last_view.py` uses a fixed clock and
   in-memory storage to cover the snapshot schema, relative-time labels, badge

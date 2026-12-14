@@ -1,6 +1,6 @@
 # OOBIR roadmap (December 2026)
 
-This is the roadmap for `main` at `51358ca` (14 December 2026). It replaces the
+This is the roadmap for `main` at `e44274c` (14 December 2026). It replaces the
 10 December snapshot, which replaced the November plan in pull request
 [#75](https://github.com/Greg-2600/oobir/pull/75). That pull request was closed
 on 4 December 2026 without merging. There was no `ROADMAP.md` on `main` before
@@ -168,7 +168,10 @@ money-flow, and search page scripts, so every page named in the previous Next
 list now runs in Node. #302 executed the commodities page script in Node;
 #305 executed the crypto, markets, and metals scripts through one deterministic
 Node test module; and #306 executed the separate `web/sector-rotation.html`
-inline script in Node under `tests/test_web_sector_rotation.py`.
+inline script in Node under `tests/test_web_sector_rotation.py`. The
+`web/app.js` compare panel, market radar, sparkline, and exploration rail now
+execute in Node under `tests/test_web_app_compare_radar.py`, which also pins
+the radar gainer/loser classes to the snapshot `changePct`.
 
 ## Now
 
@@ -232,22 +235,20 @@ too. `tests/test_web_sectors.py` executes `web/sectors.js` for
 `web/sectors.html`, and `tests/test_web_sector_rotation.py` executes the
 separate inline script on `web/sector-rotation.html`, covering the signal
 cards, heatmap and tooltip, sortable table, canvas chart, refresh loader, and
-theme toggle.
+theme toggle. `tests/test_web_app_compare_radar.py` executes the `web/app.js`
+compare panel, market radar, sparkline, and exploration rail, covering the
+snapshot and ranking maths, empty and malformed fallbacks, saved compare sets,
+compare-table formatting, and click handlers. It also pins the radar
+`gainer`/`loser` class check to the snapshot's `changePct`.
 
 ## Next
 
-1. **(S)** Execute the `web/app.js` compare panel, market radar, sparkline,
-   and exploration rail in Node. These helpers are still checked only by the
-   source-string assertions in `tests/test_ui_static_files.py`. Cover the
-   snapshot and ranking maths, empty and malformed fallbacks, saved compare
-   sets, compare-table formatting, and click handlers, and fix the market-radar
-   `gainer`/`loser` class check to use the snapshot's `changePct`.
-2. **(S)** Correct the README's Selenium testing statements. It still says
+1. **(S)** Correct the README's Selenium testing statements. It still says
    `ui-selenium.yml` runs on push and pull requests and calls the Selenium
    tests a CI gate, but the workflow is `workflow_dispatch` only. Document the
    offline Node mobile-nav test in `tests/test_nav_mobile.py` separately from
    the manual Selenium `tests/ui/test_nav_mobile.py`.
-3. **(S)** Widen the local mypy slice in `mypy.ini` to include
+2. **(S)** Widen the local mypy slice in `mypy.ini` to include
    `fastapi_app.py`, `api_errors.py`, `lazy_import.py`, `rate_limit.py`,
    `runtime_env.py`, `job_lock.py`, `sp500_universe.py`,
    `market_data_fallback.py`, `llm_backends.py`, and `db_timescale.py`. Each
@@ -288,12 +289,12 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,652 |
+| Passed | 1,654 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 20,568 |
-| Missed | 395 |
+| Statements | 20,592 |
+| Missed | 396 |
 | Coverage | 98.08% |
 | Floor in `ci.yml` | 81% |
 
@@ -368,9 +369,11 @@ Open pull requests are listed under [Current state](#current-state).
   `tests/test_web_version_footer.py` runs the shared `web/nav.js` version
   footer, `tests/test_web_predictions.py` executes `web/predictions.js`,
   `tests/test_web_request_queue.py` executes `web/request-queue.js`,
-  `tests/test_holdings_transfer.py` executes `web/holdings-transfer.js`, and
+  `tests/test_holdings_transfer.py` executes `web/holdings-transfer.js`,
   `tests/test_web_since_last_view.py` executes the `web/app.js` since-last-view
-  and revisit-marker helpers. Browser code now executes in Node for the shared
+  and revisit-marker helpers, and `tests/test_web_app_compare_radar.py`
+  executes the `web/app.js` compare, radar, sparkline, and exploration-rail
+  helpers. Browser code now executes in Node for the shared
   scripts and the data pages, including `web/backtest.html`,
   `web/correlation-matrix.html`, `web/dashboard.html`,
   `web/economic-calendar.html`, `web/calendar.html`, `web/correlations.html`,
@@ -387,8 +390,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,652 passing tests
-  (1,662 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,654 passing tests
+  (1,664 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg
