@@ -1,4 +1,6 @@
-# Azure production stack for the 2 GiB host. k3s is not used here.
+# Azure production stack. Sized for the 1 GiB Standard_B2ats_v2 host with the
+# 2 GiB swapfile from scripts/host-tune.sh. It also fits larger hosts.
+# k3s is not used here.
 # Secrets stay in /opt/oobir/.env. The deploy writes /opt/oobir/image.env.
 # Memory limits are ceilings; the measured working set is much smaller.
 name: oobir
@@ -63,7 +65,7 @@ services:
       - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ./nginx/00-ratelimit.conf:/etc/nginx/conf.d/00-ratelimit.conf:ro
       - ./nginx/05-derive-proxy-key.envsh:/docker-entrypoint.d/05-derive-proxy-key.envsh:ro
-    mem_limit: 64m
+    mem_limit: 32m
     logging: *json_logs
 
   app:
@@ -100,7 +102,7 @@ services:
       timeout: 5s
       retries: 12
       start_period: 40s
-    mem_limit: 768m
+    mem_limit: 512m
     logging: *json_logs
 
   daily-sync:
@@ -126,7 +128,7 @@ services:
       PGUSER: oobir
       PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
     command: ["python", "scripts/daily_sync_scheduler.py"]
-    mem_limit: 512m
+    mem_limit: 256m
     logging: *json_logs
 
   postgres:
@@ -147,12 +149,29 @@ services:
     volumes:
       - ${PGDATA_HOST_DIR:-/opt/oobir/pgdata}:/var/lib/postgresql/data
       - ../../db/init:/docker-entrypoint-initdb.d:ro
+    # Small host settings, passed as flags so the data directory stays as is.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - effective_cache_size=256MB
+      - -c
+      - work_mem=2MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - max_connections=40
+      - -c
+      - max_parallel_workers=2
+      - -c
+      - timescaledb.max_background_workers=4
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U oobir -d oobir"]
       interval: 5s
       timeout: 5s
       retries: 20
-    mem_limit: 768m
+    mem_limit: 384m
     logging: *json_logs
 
   prometheus:
@@ -162,6 +181,7 @@ services:
     init: true
     environment:
       NETWEATHER_UPSTREAM: ${NETWEATHER_UPSTREAM:-10.240.1.5:2600}
+      GOMEMLIMIT: 112MiB
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -171,8 +191,8 @@ services:
         exec /bin/prometheus \
           --config.file=/tmp/prometheus.yml \
           --storage.tsdb.path=/prometheus \
-          --storage.tsdb.retention.time=3d \
-          --storage.tsdb.retention.size=1GB \
+          --storage.tsdb.retention.time=2d \
+          --storage.tsdb.retention.size=512MB \
           --web.listen-address=0.0.0.0:9090
     ports:
       - "127.0.0.1:9090:9090"
@@ -183,7 +203,7 @@ services:
       - /opt/oobir/secrets/netweather-token:/etc/prometheus/secrets/netweather-token:ro
     depends_on:
       - blackbox
-    mem_limit: 256m
+    mem_limit: 160m
     logging: *json_logs
 
   blackbox:

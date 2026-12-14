@@ -61,11 +61,11 @@ class TestComposeFile(unittest.TestCase):
         limits = {
             "caddy": "64m",
             "web-assets": "64m",
-            "web": "64m",
-            "app": "768m",
-            "daily-sync": "512m",
-            "postgres": "768m",
-            "prometheus": "256m",
+            "web": "32m",
+            "app": "512m",
+            "daily-sync": "256m",
+            "postgres": "384m",
+            "prometheus": "160m",
             "blackbox": "32m",
         }
         for name, limit in limits.items():
@@ -139,12 +139,25 @@ class TestComposeFile(unittest.TestCase):
         self.assertEqual(self.services["web"]["ports"], ["127.0.0.1:2009:80"])
         self.assertEqual(self.services["prometheus"]["ports"], ["127.0.0.1:9090:9090"])
         command = " ".join(self.services["prometheus"]["command"])
-        self.assertIn("--storage.tsdb.retention.time=3d", command)
-        self.assertIn("--storage.tsdb.retention.size=1GB", command)
+        self.assertIn("--storage.tsdb.retention.time=2d", command)
+        self.assertIn("--storage.tsdb.retention.size=512MB", command)
+        self.assertEqual(
+            self.services["prometheus"]["environment"]["GOMEMLIMIT"], "112MiB"
+        )
         self.assertIn(
             "/opt/oobir/secrets/netweather-token",
             str(self.services["prometheus"]["volumes"]),
         )
+
+    def test_postgres_small_host_flags(self):
+        command = self.services["postgres"]["command"]
+        self.assertEqual(command[0], "postgres")
+        for flag in (
+            "shared_buffers=64MB",
+            "work_mem=2MB",
+            "max_connections=40",
+        ):
+            self.assertIn(flag, command)
 
 
 class TestCaddyFile(unittest.TestCase):
