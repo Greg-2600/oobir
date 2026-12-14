@@ -160,7 +160,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   and the k3s manifests that remain rollback material.
   `tests/test_deployment_docs.py` keeps those links and labels honest.
 - The README Tests badge and testing paragraph report the current offline
-  suite: 1,647 passing tests (1,657 collected, 10 skipped) and 98.09% coverage.
+  suite: 1,658 passing tests (1,668 collected, 10 skipped) and 98.08% coverage.
   The figures are a snapshot, not a live lock.
 - AI analysis is opt-in and selects Ollama or an OpenAI-compatible backend
   through environment variables

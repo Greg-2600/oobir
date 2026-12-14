@@ -1,6 +1,6 @@
 # OOBIR roadmap (December 2026)
 
-This is the roadmap for `main` at `cda410e` (14 December 2026). It replaces the
+This is the roadmap for `main` at `255e360` (14 December 2026). It replaces the
 10 December snapshot, which replaced the November plan in pull request
 [#75](https://github.com/Greg-2600/oobir/pull/75). That pull request was closed
 on 4 December 2026 without merging. There was no `ROADMAP.md` on `main` before
@@ -82,10 +82,10 @@ in-flight work on the holdings store.
 
 Deployment now has three paths. `DEPLOY.md` documents AWS (the default) and
 Azure. `deploy/aws/` is the Lightsail path. `deploy/azure-compose/` is the
-production Compose stack for the 2 GiB Azure VM, merged in #282, and its README
-records the memory budget and first-time k3s cutover. `deploy/k8s/` remains as
-rollback material and is not the current production path. `docs/AZURE_K3S.md`
-still describes the unapplied manifests. `.github/workflows/publish-image.yml`
+production Compose stack for the 1 GiB free tier Azure VM, merged in #282 and
+tuned down in #307, and its README records the memory budget and first-time k3s
+cutover. `deploy/k8s/` remains as rollback material and is not the current
+production path. `docs/AZURE_K3S.md` still describes the unapplied manifests. `.github/workflows/publish-image.yml`
 builds `linux/amd64` and pushes `ghcr.io/greg-2600/oobir` on `v*` tags and on
 `workflow_dispatch`. The workflow file has no `environment` key. The README says
 publishing waits for operator approval. Tag `v1.0.0` exists. `CHANGELOG.md`
@@ -97,7 +97,6 @@ Roadmap-relevant pull requests open at the time of writing:
 | --- | --- | --- |
 | [#262](https://github.com/Greg-2600/oobir/pull/262) | Save portfolio, watchlist, and dividend holdings on the server | Adds `holdings_store.py`, `routers/holdings.py`, `web/holdings-sync.js`, tests, and README/operations updates. Leave it to that branch. |
 | [#73](https://github.com/Greg-2600/oobir/pull/73) | Keep Selenium UI smoke manual only and restrict workflow permissions | Touches `ui-selenium.yml` and two SQLite WAL files. It is unrelated to the roadmap items below. |
-| [#307](https://github.com/Greg-2600/oobir/pull/307) | Fit the Azure Compose stack on the 1 GiB free tier host | Changes `deploy/azure-compose/` memory limits and host tuning. Leave deployment config to that branch. |
 
 Routine Dependabot dependency updates are also open. They are not roadmap work
 and no item below depends on them.
@@ -142,7 +141,8 @@ to 1Gi and pinned the app image digest. #129 added the amd64 GHCR publish
 workflow. #136 replaced per-page nav blocks with `web/nav.js` and mobile layout
 rules in `web/styles.css`. #231 batched daily-sync price downloads and inserts,
 then #256 added the AWS and Azure deploy workflows, #273 added the AWS cutover
-runbook, and #282 added the Azure Compose production stack.
+runbook, #282 added the Azure Compose production stack, and #307 fit that stack
+on the 1 GiB free tier host.
 
 **Tests and documentation.** Coverage-focused pull requests continued
 through #144 on 4 December. After that snapshot, #208 through #232 pushed the
@@ -168,16 +168,15 @@ money-flow, and search page scripts, so every page named in the previous Next
 list now runs in Node. #302 executed the commodities page script in Node;
 #305 executed the crypto, markets, and metals scripts through one deterministic
 Node test module; and #306 executed the separate `web/sector-rotation.html`
-inline script in Node under `tests/test_web_sector_rotation.py`. The
-`web/app.js` compare panel, market radar, sparkline, and exploration rail now
-execute in Node under `tests/test_web_app_compare_radar.py`, which also pins
-the radar gainer/loser classes to the snapshot `changePct`.
-`README.md` and `tests/ui/README.md` now describe `ui-selenium.yml` as a
-manual `workflow_dispatch` smoke workflow rather than a push or pull-request
-CI gate, and document the offline Node mobile-nav test in
-`tests/test_nav_mobile.py` separately from the manual Selenium test in
-`tests/ui/test_nav_mobile.py`. `tests/test_selenium_docs.py` pins that wording
-to the workflow trigger.
+inline script in Node under `tests/test_web_sector_rotation.py`. #309 executed
+the `web/app.js` compare panel, market radar, sparkline, and exploration rail
+in Node under `tests/test_web_app_compare_radar.py`, which also pins the radar
+gainer/loser classes to the snapshot `changePct`. #310 updated `README.md` and
+`tests/ui/README.md` to describe `ui-selenium.yml` as a manual
+`workflow_dispatch` smoke workflow rather than a push or pull-request CI gate,
+and to document the offline Node mobile-nav test in `tests/test_nav_mobile.py`
+separately from the manual Selenium test in `tests/ui/test_nav_mobile.py`.
+`tests/test_selenium_docs.py` pins that wording to the workflow trigger.
 
 ## Now
 
@@ -253,13 +252,31 @@ The local mypy slice in `mypy.ini` now covers `fastapi_app.py`,
 `llm_backends.py`, and `db_timescale.py` in addition to `routers/` and
 `app_version.py`. `db.py` and `flow_api.py` stay outside the slice because
 each still has a few errors. `tests/test_mypy_routers.py` checks the
-configured scope offline.
+configured scope offline. The widening landed in #311.
 
 ## Next
 
-No roadmap item is queued. The remaining browser-script gaps for the three
-holdings pages that pull request
-[#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
+1. **(S)** Widen the local mypy slice in `mypy.ini` to include `db.py`. Remove
+   the three unused `# type: ignore[arg-type]` comments in `clear_cache`
+   (`db.py` lines 300, 305, and 307), add `db.py` to `mypy.ini` and
+   `tests/test_mypy_routers.py`, and update the README, CHANGELOG, and this
+   file. Leave `flow_api.py` outside the slice until its remaining ignore is
+   resolved.
+2. **(S)** Execute the `web/predictions.html` inline theme-toggle script in
+   Node. Add it to `tests/test_web_predictions.py` with a deterministic DOM and
+   storage: cover the stored `oobir_theme`, the `prefers-color-scheme`
+   fallback, click toggling, and the missing toggle element guard. Do not edit
+   the three holdings pages while [#262](https://github.com/Greg-2600/oobir/pull/262)
+   is open.
+3. **(S)** Execute the `web/app.js` landing-page stock grid and chart helpers
+   in Node. Cover `renderStocksGrid` empty and populated cards, price and
+   dividend formatting, model-field fallbacks, click selection, and
+   `drawMiniStockChart` for empty, short, and flat price series. Existing
+   `web/app.js` tests cover the compare, radar, sparkline, indicator, request,
+   and revisit helpers.
+
+The remaining browser-script gaps for the three holdings pages that pull
+request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
 [Later](#later) until that branch merges or closes, and the coverage-floor
 change there is a maintainer decision.
 
@@ -296,7 +313,7 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 20,625 |
+| Statements | 20,632 |
 | Missed | 397 |
 | Coverage | 98.08% |
 | Floor in `ci.yml` | 81% |
