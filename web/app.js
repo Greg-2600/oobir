@@ -1476,7 +1476,7 @@ async function renderStocksGrid(stocks) {
         const currentPrice = stock.currentPrice || stock.regularMarketPrice || 0;
         const previousClose = stock.regularMarketPreviousClose || stock.previousClose || 0;
         const priceChange = currentPrice - previousClose;
-        const priceChangePercent = previousClose ? (priceChange / previousClose * 100).toFixed(2) : 0;
+        const priceChangePercent = previousClose ? (priceChange / previousClose * 100) : 0;
         const isPositive = priceChange >= 0;
         const pe = stock.trailingPE || stock.forwardPE || null;
         const marketCap = stock.marketCap;
@@ -1521,7 +1521,7 @@ async function renderStocksGrid(stocks) {
 
                 <div class="stock-card-body" style="flex-grow: 1; display: flex; flex-direction: column;">
                     <div class="stock-change ${isPositive ? 'positive' : 'negative'}">
-                        ${isPositive ? '↑' : '↓'} ${Math.abs(priceChangePercent)}%
+                        ${isPositive ? '↑' : '↓'} ${Math.abs(priceChangePercent).toFixed(2)}%
                     </div>
                     ${companyHtml}
                     ${marketCapHtml}
