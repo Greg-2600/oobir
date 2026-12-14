@@ -149,11 +149,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- The local mypy slice now covers `db.py` in addition to the routers, the
+  version helper, and the other helpers. The three unused
+  `# type: ignore[arg-type]` comments in `clear_cache` are gone, so
+  `tests/test_mypy_routers.py` checks `db.py` offline too. `flow_api.py` stays
+  outside the slice.
 - The local mypy slice now covers `fastapi_app.py`, `api_errors.py`,
   `lazy_import.py`, `rate_limit.py`, `runtime_env.py`, `job_lock.py`,
   `sp500_universe.py`, `market_data_fallback.py`, `llm_backends.py`, and
   `db_timescale.py` in addition to `routers/` and `app_version.py`.
-  `db.py` and `flow_api.py` stay outside the slice. `tests/test_mypy_routers.py`
+  `flow_api.py` stays outside the slice. `tests/test_mypy_routers.py`
   runs the configured scope offline.
 - The README deployment section links the AWS default path (`DEPLOY.md` and
   `docs/AWS_CUTOVER.md`), the Azure Compose production stack for the 2 GiB VM,

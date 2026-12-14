@@ -246,29 +246,25 @@ snapshot and ranking maths, empty and malformed fallbacks, saved compare sets,
 compare-table formatting, and click handlers. It also pins the radar
 `gainer`/`loser` class check to the snapshot's `changePct`.
 
-The local mypy slice in `mypy.ini` now covers `fastapi_app.py`,
+The local mypy slice in `mypy.ini` now covers `db.py`, `fastapi_app.py`,
 `api_errors.py`, `lazy_import.py`, `rate_limit.py`, `runtime_env.py`,
 `job_lock.py`, `sp500_universe.py`, `market_data_fallback.py`,
 `llm_backends.py`, and `db_timescale.py` in addition to `routers/` and
-`app_version.py`. `db.py` and `flow_api.py` stay outside the slice because
-each still has a few errors. `tests/test_mypy_routers.py` checks the
-configured scope offline. The widening landed in #311.
+`app_version.py`. The three unused `# type: ignore[arg-type]` comments in
+`clear_cache` were removed, and `tests/test_mypy_routers.py` checks the
+configured scope offline. `flow_api.py` stays outside the slice because it
+still has a few errors. The widening landed in #311 and this pass added
+`db.py`.
 
 ## Next
 
-1. **(S)** Widen the local mypy slice in `mypy.ini` to include `db.py`. Remove
-   the three unused `# type: ignore[arg-type]` comments in `clear_cache`
-   (`db.py` lines 300, 305, and 307), add `db.py` to `mypy.ini` and
-   `tests/test_mypy_routers.py`, and update the README, CHANGELOG, and this
-   file. Leave `flow_api.py` outside the slice until its remaining ignore is
-   resolved.
-2. **(S)** Execute the `web/predictions.html` inline theme-toggle script in
+1. **(S)** Execute the `web/predictions.html` inline theme-toggle script in
    Node. Add it to `tests/test_web_predictions.py` with a deterministic DOM and
    storage: cover the stored `oobir_theme`, the `prefers-color-scheme`
    fallback, click toggling, and the missing toggle element guard. Do not edit
    the three holdings pages while [#262](https://github.com/Greg-2600/oobir/pull/262)
    is open.
-3. **(S)** Execute the `web/app.js` landing-page stock grid and chart helpers
+2. **(S)** Execute the `web/app.js` landing-page stock grid and chart helpers
    in Node. Cover `renderStocksGrid` empty and populated cards, price and
    dividend formatting, model-field fallbacks, click selection, and
    `drawMiniStockChart` for empty, short, and flat price series. Existing
@@ -336,10 +332,10 @@ provider calls.
 actionlint, markdownlint, SQLFluff, and pytest. markdownlint's glob is
 `README.md` and `docs/**/*.md`, so this root file is outside that job.
 `dev-requirements.txt` includes mypy and Black. `tests/test_mypy_routers.py`
-runs mypy over the configured slice (`routers/`, `app_version.py`, and the ten
-runtime and data helpers) offline, but no workflow runs mypy or Black as its own
-step. The README's quality section lists only the gates CI runs: Ruff, npm,
-ShellCheck, yamllint, markdownlint, SQLFluff, Bandit, and pytest.
+runs mypy over the configured slice (`routers/`, `app_version.py`, `db.py`, and
+the ten runtime and data helpers) offline, but no workflow runs mypy or Black
+as its own step. The README's quality section lists only the gates CI runs:
+Ruff, npm, ShellCheck, yamllint, markdownlint, SQLFluff, Bandit, and pytest.
 
 `security.yml` runs on push, pull request, a Monday cron, and
 `workflow_dispatch`. Selenium smoke is manual. It runs two tests in

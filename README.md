@@ -760,7 +760,7 @@ ruff check .
 ruff format --check .
 
 # Type check (configured in mypy.ini). Local only; not a workflow job.
-# Scope is routers/, app_version.py, and ten runtime and data helpers.
+# Scope is routers/, app_version.py, db.py, and ten runtime and data helpers.
 # Third-party imports without stubs use ignore_missing_imports.
 # Requires dev-requirements.txt.
 python -m mypy
@@ -791,12 +791,12 @@ pytest --ignore=tests/ui --cov=. --cov-fail-under=81
 `python -m mypy` reads `mypy.ini`. That file checks `routers/` and
 `app_version.py`, plus `fastapi_app.py`, `api_errors.py`, `lazy_import.py`,
 `rate_limit.py`, `runtime_env.py`, `job_lock.py`, `sp500_universe.py`,
-`market_data_fallback.py`, `llm_backends.py`, and `db_timescale.py`. It
-includes bodies of functions that have no annotations, and sets
-`ignore_missing_imports` for third-party libraries. `db.py` and `flow_api.py`
-stay outside the slice because each still has a few errors. It is a local
-command: no workflow runs mypy as its own step. `tests/test_mypy_routers.py`
-runs the configured scope when mypy is installed and skips when it is not.
+`market_data_fallback.py`, `llm_backends.py`, `db_timescale.py`, and `db.py`.
+It includes bodies of functions that have no annotations, and sets
+`ignore_missing_imports` for third-party libraries. `flow_api.py` stays
+outside the slice because it still has a few errors. It is a local command: no
+workflow runs mypy as its own step. `tests/test_mypy_routers.py` runs the
+configured scope when mypy is installed and skips when it is not.
 
 CI also runs Hadolint on the `Dockerfile`, Actionlint on the workflows, and
 CodeQL/Gitleaks security scans. Selenium tests under `tests/ui/` need a
