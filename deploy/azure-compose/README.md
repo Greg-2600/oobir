@@ -1,7 +1,7 @@
 # Azure Docker Compose production path
 
 This directory is the production stack for the Azure VM `netweather`
-(Standard_B1ms, 2 GiB, Ubuntu 24.04). It replaces the k3s namespace `oobir`
+(Standard_B2ats_v2, 1 GiB, Ubuntu 24.04). It replaces the k3s namespace `oobir`
 and the k3s-hosted Prometheus on that one host. k3s is removed from the host
 but the old `deploy/k8s` and `deploy/azure` files stay in the repository for
 rollback. `deploy/aws` is a separate path and is not changed by this stack.
@@ -43,21 +43,28 @@ On the host the deploy creates this layout. The bundle keeps the
 
 ## Services and memory budget
 
+The production host is a 1 GiB Standard_B2ats_v2 (the free tier size on an
+Azure for Students subscription) with a 2 GiB swapfile. Run
+`scripts/host-tune.sh` on the VM once (as root, for example through
+`az vm run-command`) to create the swapfile, set swappiness to 20, cap the
+journal, and stop the multipath daemon. It is safe to run again.
+
 | Service | `mem_limit` | Typical working set | Notes |
 | --- | --- | --- | --- |
-| caddy | 64m | 20-30m | ports 80/443, TLS, both hostnames |
-| web | 64m | 10-20m | nginx on `127.0.0.1:2009` |
-| app | 768m | about 140m | FastAPI, health at `/api/health` |
-| daily-sync | 512m | about 50m | 18:00 America/New_York |
-| postgres | 768m | about 150m | TimescaleDB, no host port |
-| prometheus | 256m | about 100m | 3 day and 1 GB retention |
+| caddy | 64m | 20-40m | ports 80/443, TLS, both hostnames |
+| web | 32m | 10-20m | nginx on `127.0.0.1:2009` |
+| app | 512m | about 240m | FastAPI, health at `/api/health` |
+| daily-sync | 256m | about 50m | 18:00 America/New_York |
+| postgres | 384m | about 100m | TimescaleDB, 64 MB shared_buffers, 40 connections |
+| prometheus | 160m | about 100m | 2 day and 512 MB retention, GOMEMLIMIT 112MiB |
 | blackbox | 32m | about 10m | probes netweather `/healthz` |
 
-The limits add up to more than 2 GiB on purpose: they are ceilings, not
-reservations. The observed working set is about 600 MiB. The app is the only
-known memory spike, and AI is disabled (`OOBIR_AI_ENABLED=false`). If the host
-ever needs headroom for a manual backtest, add swap instead of raising every
-limit.
+The limits are ceilings, not reservations. The observed working set is about
+600 MiB for the containers plus about 300 MiB for the host. AI is disabled
+(`OOBIR_AI_ENABLED=false`). If the host ever needs headroom for a manual
+backtest, resize the VM up instead of raising every limit. The previous 2 GiB
+sizing (Standard_B1ms) used 768m for app and postgres, 512m for daily-sync, and
+256m for prometheus with 3 day and 1 GB retention.
 
 ## First time cutover from k3s
 
