@@ -154,17 +154,17 @@ pytest tests/ui/ -k "chrome" -v  # Chrome only
 pytest tests/ui/ -k "firefox" -v  # Firefox only
 ```
 
-## CI/CD Integration
+## Manual Browser Smoke Workflow
 
-This repository includes a ready-to-use GitHub Actions workflow:
+This repository includes a manual GitHub Actions workflow:
 
 - `.github/workflows/ui-selenium.yml`
-- Builds/starts API + web services in CI
-- Runs targeted smoke tests for critical UI journeys
+- Triggered only by `workflow_dispatch`, not by pushes or pull requests
+- Builds/starts API + web services, then runs two targeted smoke tests for critical UI journeys
 
-`tests/ui/test_nav_mobile.py` is not part of that workflow. Run it locally with the command in [Shared mobile nav](#shared-mobile-nav).
+`tests/ui/test_nav_mobile.py` is not part of that workflow. Run it locally with the command in [Shared mobile nav](#shared-mobile-nav). The offline Node mobile nav test in `tests/test_nav_mobile.py` is separate from these manual Selenium tests and runs in the default pytest suite without a browser.
 
-Smoke tests currently gated in CI:
+Smoke tests run by manual workflow dispatch:
 
 ```bash
 python -m pytest \

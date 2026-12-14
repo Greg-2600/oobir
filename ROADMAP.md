@@ -1,6 +1,6 @@
 # OOBIR roadmap (December 2026)
 
-This is the roadmap for `main` at `e44274c` (14 December 2026). It replaces the
+This is the roadmap for `main` at `e8ab08a` (14 December 2026). It replaces the
 10 December snapshot, which replaced the November plan in pull request
 [#75](https://github.com/Greg-2600/oobir/pull/75). That pull request was closed
 on 4 December 2026 without merging. There was no `ROADMAP.md` on `main` before
@@ -172,6 +172,12 @@ inline script in Node under `tests/test_web_sector_rotation.py`. The
 `web/app.js` compare panel, market radar, sparkline, and exploration rail now
 execute in Node under `tests/test_web_app_compare_radar.py`, which also pins
 the radar gainer/loser classes to the snapshot `changePct`.
+`README.md` and `tests/ui/README.md` now describe `ui-selenium.yml` as a
+manual `workflow_dispatch` smoke workflow rather than a push or pull-request
+CI gate, and document the offline Node mobile-nav test in
+`tests/test_nav_mobile.py` separately from the manual Selenium test in
+`tests/ui/test_nav_mobile.py`. `tests/test_selenium_docs.py` pins that wording
+to the workflow trigger.
 
 ## Now
 
@@ -243,12 +249,7 @@ compare-table formatting, and click handlers. It also pins the radar
 
 ## Next
 
-1. **(S)** Correct the README's Selenium testing statements. It still says
-   `ui-selenium.yml` runs on push and pull requests and calls the Selenium
-   tests a CI gate, but the workflow is `workflow_dispatch` only. Document the
-   offline Node mobile-nav test in `tests/test_nav_mobile.py` separately from
-   the manual Selenium `tests/ui/test_nav_mobile.py`.
-2. **(S)** Widen the local mypy slice in `mypy.ini` to include
+1. **(S)** Widen the local mypy slice in `mypy.ini` to include
    `fastapi_app.py`, `api_errors.py`, `lazy_import.py`, `rate_limit.py`,
    `runtime_env.py`, `job_lock.py`, `sp500_universe.py`,
    `market_data_fallback.py`, `llm_backends.py`, and `db_timescale.py`. Each
@@ -289,12 +290,12 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,654 |
+| Passed | 1,658 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 20,592 |
-| Missed | 396 |
+| Statements | 20,625 |
+| Missed | 397 |
 | Coverage | 98.08% |
 | Floor in `ci.yml` | 81% |
 
@@ -390,8 +391,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,654 passing tests
-  (1,664 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,658 passing tests
+  (1,668 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg

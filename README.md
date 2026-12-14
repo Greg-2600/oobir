@@ -5,7 +5,7 @@
 ![Docker](https://img.shields.io/badge/Cloud_Native-Docker-blue?logo=docker)
 ![AI](https://img.shields.io/badge/AI-Ollama_LLM-purple?logo=ai)
 ![HTML5](https://img.shields.io/badge/Web_UI-HTML5_CSS3_JS-orange?logo=html5)
-![Tests](https://img.shields.io/badge/Tests-1654_Passing-brightgreen)
+![Tests](https://img.shields.io/badge/Tests-1658_Passing-brightgreen)
 ![Status](https://img.shields.io/badge/Status-Production_Ready-success)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23966299.svg)](https://doi.org/10.5281/zenodo.23966299)
 [![CI](https://github.com/Greg-2600/oobir/actions/workflows/ci.yml/badge.svg)](https://github.com/Greg-2600/oobir/actions/workflows/ci.yml)
@@ -795,9 +795,11 @@ runs the same scope when mypy is installed and skips when it is not.
 
 CI also runs Hadolint on the `Dockerfile`, Actionlint on the workflows, and
 CodeQL/Gitleaks security scans. Selenium tests under `tests/ui/` need a
-browser, so the default pytest command excludes that directory. The manual
-`ui-selenium.yml` workflow runs two smoke tests in `tests/ui/test_ui.py`.
-The shared mobile nav browser test is local only. See [Testing](#testing).
+browser, so the default pytest command excludes that directory. The manual,
+`workflow_dispatch`-only `ui-selenium.yml` workflow runs two smoke tests in
+`tests/ui/test_ui.py`; it is not part of the CI gate. The shared mobile nav
+browser test is local only, while the offline Node mobile nav test in
+`tests/test_nav_mobile.py` runs in the default suite. See [Testing](#testing).
 
 `tests/test_web_a11y_dom.py` checks every `web/*.html` page offline. It
 parses the static document with the standard-library `html.parser` and does
@@ -1587,7 +1589,7 @@ Ollama.
 
 #### Testing & Quality
 
-- **Test Framework**: pytest with API, integration, static-contract, and Selenium UI coverage
+- **Test Framework**: pytest with API, integration, static-contract, offline Node script, and manual Selenium UI coverage
 - **Mocking**: unittest.mock (external dependency isolation)
 - **Code Quality**: Type hints, docstrings, PEP 8 compliance
 
@@ -1601,7 +1603,7 @@ Ollama.
 
 ### Comprehensive Test Coverage
 
-OOBIR employs a rigorous testing strategy across API, cache, and UI layers, with fast local checks and targeted browser smoke tests in CI.
+OOBIR employs a rigorous testing strategy across API, cache, and UI layers, with fast offline checks and a manual browser smoke workflow.
 
 #### Test Architecture
 
@@ -1621,7 +1623,7 @@ OOBIR employs a rigorous testing strategy across API, cache, and UI layers, with
 | Technical Indicators | Indicator calculations and integration hooks |
 | ML Prediction | Features, labels, models, backtest, explore orchestration, and prediction/options/explore endpoints |
 | Web UI Integration | Frontend-backend contracts, payload shape, and behavior |
-| Selenium UI | End-to-end browser flows and key user journeys |
+| Manual Selenium UI | End-to-end browser flows and key user journeys, run locally or by manual workflow dispatch |
 
 #### Test Execution
 
@@ -1648,8 +1650,8 @@ docker compose exec app pytest tests/ -v
 - ✅ **Proper mocking of external dependencies**: Ollama, yfinance, SQLite cache properly mocked
 - ✅ **Database caching behavior verified**: Cache hits/misses tested in all endpoints
 - ✅ **Cache behavior verified**: Tests validate `set_cached_data()` is called exactly once per successful request
-- ✅ **CI browser smoke tests**: GitHub Actions validates critical Selenium user flows on headless Chrome
-- ✅ **Code coverage**: 98.08% overall across 1,654 passing tests (1,664 collected, 10 skipped) — flow_api.py (100%), flow.py (100%), db_timescale.py (100%), scripts/daily_sync.py (100%), ml/config.py (100%), ml/explore.py (100%), ml/labels.py (100%); ml/backtest.py (99%)
+- ✅ **Manual browser smoke tests**: The `workflow_dispatch`-only `ui-selenium.yml` workflow runs two targeted Selenium user flows on headless Chrome when an operator triggers it; it is not a CI gate
+- ✅ **Code coverage**: 98.08% overall across 1,658 passing tests (1,668 collected, 10 skipped) — flow_api.py (100%), flow.py (100%), db_timescale.py (100%), scripts/daily_sync.py (100%), ml/config.py (100%), ml/explore.py (100%), ml/labels.py (100%); ml/backtest.py (99%)
 
 #### Test Files
 
@@ -1760,7 +1762,7 @@ docker compose exec app pytest tests/ -v
 
 ### Test Coverage
 
-- ✅ **Comprehensive multi-layer test suite** (API, cache, ML, integration, and Selenium UI)
+- ✅ **Comprehensive multi-layer test suite** (API, cache, ML, integration, offline Node web-script tests, and manual Selenium UI)
 - ✅ All 51 API endpoints covered, including ownership/analyst data, ML prediction, batch export, screener, and model-lab routes
 - ✅ Web UI integration validated
 - ✅ Success and error paths verified
@@ -1769,11 +1771,11 @@ docker compose exec app pytest tests/ -v
 - ✅ Cache mocks return `None` to simulate cache misses and test full data flow
 - ✅ Tests verify `set_cached_data()` is called exactly once per successful request
 
-### CI Smoke Workflow
+### Manual Browser Smoke Workflow
 
 - GitHub Actions workflow: `.github/workflows/ui-selenium.yml`
-- Runs on push to `main` and pull requests
-- Boots API + web services, then runs targeted Selenium smoke coverage for:
+- Manual trigger only (`workflow_dispatch`); it does not run on push or pull requests and is not a CI gate
+- Boots API + web services, then runs two targeted Selenium smoke flows:
   - since-last-view revisit badge flow
   - revisit marker toggle hide/show flow
 
@@ -1857,8 +1859,9 @@ The project includes comprehensive test coverage across multiple layers:
 - **Dashboard UI Tests** (`tests/test_dashboard_ui.py`): Static contract tests for the Market Briefing page — section ids, loading states, company-name wiring, tooltip system, the API routes it calls, and discoverability (nav link on every page, landing-page promo, search quick link)
 - **Static UI Contract Tests** (`tests/test_ui_static_files.py`): HTML/JS structure contracts for every page
 - **PostgreSQL/TimescaleDB Integration Tests** (`tests/test_postgres_integration.py`): Starts a throwaway local server when the PostgreSQL binaries are installed, applies the real `db/init` schema, and exercises `db_timescale.py` plus the daily sync helpers. Skips automatically when no server is available.
-- **UI Tests** (`tests/ui/test_ui.py`): Selenium-based browser automation tests for frontend interactions
-- **Mobile nav UI tests** (`tests/ui/test_nav_mobile.py`): Selenium coverage for the shared mobile nav at a 375 by 812 window. Serves `web/` on localhost, stubs `/api/`, skips when no browser is installed, and stays out of `pytest --ignore=tests/ui`
+- **Mobile nav script tests** (`tests/test_nav_mobile.py`): Offline Node execution of `web/nav.js` in the default pytest suite. Covers the shared nav links, active page state, narrow-screen menu toggle, Escape focus return, resize back to desktop, and version footer without a browser. Skips only when Node is not installed.
+- **Manual Selenium UI tests** (`tests/ui/test_ui.py`): Selenium-based browser automation tests for frontend interactions. These run locally or through the manual `ui-selenium.yml` workflow, not as a CI gate.
+- **Manual mobile nav UI tests** (`tests/ui/test_nav_mobile.py`): Selenium coverage for the shared mobile nav at a 375 by 812 window. Serves `web/` on localhost, stubs `/api/`, skips when no browser is installed, and stays out of `pytest --ignore=tests/ui`. This is separate from the offline Node test in `tests/test_nav_mobile.py`.
 
 ### Running Tests
 
@@ -1890,7 +1893,14 @@ Run UI tests:
 ./scripts/test_ui.sh
 ```
 
-Run the shared mobile nav browser test:
+Run the offline mobile nav script test (part of the default suite; no browser needed):
+
+```bash
+# Executes web/nav.js in Node. Skips only when Node is not installed.
+python -m pytest tests/test_nav_mobile.py -v
+```
+
+Run the manual shared mobile nav browser test:
 
 ```bash
 # Serves web/ on localhost and stubs /api/. No API process or live market data.

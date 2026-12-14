@@ -9,6 +9,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_selenium_docs.py` pins the Selenium testing documentation to the
+  manual `workflow_dispatch`-only `ui-selenium.yml` workflow. The README and
+  `tests/ui/README.md` no longer call Selenium a push or pull-request CI gate,
+  and they document the offline Node mobile-nav test in
+  `tests/test_nav_mobile.py` separately from the manual Selenium test in
+  `tests/ui/test_nav_mobile.py`.
 - Offline Node coverage for the dashboard, market-data, and sector page
   scripts. `tests/test_web_dashboard.py`,
   `tests/test_web_economic_calendar.py`, `tests/test_web_calendar.py`,
