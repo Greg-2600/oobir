@@ -9,6 +9,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- Offline Node coverage for the dashboard and market-data page scripts.
+  `tests/test_web_dashboard.py`,
+  `tests/test_web_economic_calendar.py`, `tests/test_web_calendar.py`,
+  `tests/test_web_correlations.py`, `tests/test_web_compare_sectors.py`,
+  `tests/test_web_screener.py`, `tests/test_web_news_timeline.py`,
+  `tests/test_web_money_flow.py`, and `tests/test_web_search.py` execute the
+  real inline scripts with deterministic DOMs and stubs, so no browser or
+  network is required.
 - Offline Node coverage for the since-last-view badge and revisit markers in
   `web/app.js`. `tests/test_web_since_last_view.py` uses a fixed clock and
   in-memory storage to cover the snapshot schema, relative-time labels, badge
@@ -133,7 +141,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   and the k3s manifests that remain rollback material.
   `tests/test_deployment_docs.py` keeps those links and labels honest.
 - The README Tests badge and testing paragraph report the current offline
-  suite: 1,623 passing tests (1,633 collected, 10 skipped) and 98.11% coverage.
+  suite: 1,647 passing tests (1,657 collected, 10 skipped) and 98.09% coverage.
   The figures are a snapshot, not a live lock.
 - AI analysis is opt-in and selects Ollama or an OpenAI-compatible backend
   through environment variables
