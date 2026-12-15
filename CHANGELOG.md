@@ -9,6 +9,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- Offline Node coverage for the price-history, analyst-target, and calendar
+  renderers in `web/app.js`.
+  `tests/test_web_app_price_history_targets_calendar.py` uses a deterministic
+  DOM and in-memory storage to cover empty and malformed payload fallbacks, the
+  price trend summary and candlestick/indicator chart markup, news markers,
+  the analyst-target metric table and quality indicators, and the calendar
+  event cards.
 - Offline Node coverage for the fundamentals header, stat bar, metric table,
   related-stock cards, and number formatters in `web/app.js`.
   `tests/test_web_app_fundamentals_related.py` uses a deterministic DOM and
@@ -222,6 +229,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- The price-history renderer treats an empty price array as unavailable
+  instead of throwing while reading the latest and oldest rows, and the
+  analyst-target quality indicators parse currency-formatted values instead of
+  marking every target as bearish.
+  `tests/test_web_app_price_history_targets_calendar.py` pins both paths.
 - The company summary escapes the sector and industry labels before inserting
   them into its markup, so provider text cannot add elements to the results
   page. `tests/test_web_app_fundamentals_related.py` pins the escaped output.
