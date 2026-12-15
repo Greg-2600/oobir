@@ -180,9 +180,11 @@ separately from the manual Selenium test in `tests/ui/test_nav_mobile.py`.
 and #313 widened the local mypy slice, #314 executed the predictions theme
 toggle, #315 executed the landing grid and mini-chart helpers, and #316
 executed the fundamentals, related-stock, and number-format helpers and
-escaped the company-summary sector and industry labels. This pass executed the
+escaped the company-summary sector and industry labels. That pass executed the
 price-history, analyst-target, and calendar renderers, fixed the empty
-price-history fallback, and fixed the analyst-target quality indicators.
+price-history fallback, and fixed the analyst-target quality indicators. The
+next pass executed the news and sentiment renderers in Node under
+`tests/test_web_app_news_sentiment.py`.
 
 ## Now
 
@@ -281,12 +283,9 @@ still has a few errors. The widening landed in #311 and this pass added
 
 ## Next
 
-1. **(S)** Execute the `web/app.js` news and sentiment renderers in Node. Cover
-   the sentiment labels, empty article lists, and the `applyNewsSentiment` /
-   `renderNewsSentiment` handoff.
-2. **(S)** Cover the remaining `ml/backtest.py` branch that caps a fold's
+1. **(S)** Cover the remaining `ml/backtest.py` branch that caps a fold's
    training window, so the 99% module reaches 100% in the quality snapshot.
-3. **(S)** Execute the `web/app.js` option-chain renderer in Node. Cover the
+2. **(S)** Execute the `web/app.js` option-chain renderer in Node. Cover the
    columns-to-rows conversion, call and put merging, side labels, the empty
    fallback, and table formatting.
 
@@ -324,7 +323,7 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,663 |
+| Passed | 1,664 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
@@ -412,8 +411,9 @@ Open pull requests are listed under [Current state](#current-state).
   helpers, `tests/test_web_app_fundamentals_related.py` executes the
   fundamentals, related-stock, and number-format helpers, and
   `tests/test_web_app_price_history_targets_calendar.py` executes the
-  price-history, analyst-target, and calendar renderers. Browser code now
-  executes in Node for the shared
+  price-history, analyst-target, and calendar renderers, and
+  `tests/test_web_app_news_sentiment.py` executes the news and sentiment
+  renderers. Browser code now executes in Node for the shared
   scripts and the data pages, including `web/backtest.html`,
   `web/correlation-matrix.html`, `web/dashboard.html`,
   `web/economic-calendar.html`, `web/calendar.html`, `web/correlations.html`,
@@ -431,8 +431,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,663 passing tests
-  (1,673 collected, 10 skipped) and 98.07% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,664 passing tests
+  (1,674 collected, 10 skipped) and 98.07% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg
