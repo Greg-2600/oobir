@@ -9,6 +9,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- The mypy scope paragraph in `README.md` is checked offline against
+  `mypy.ini`. `tests/test_mypy_routers.py` fails when a configured entry is
+  missing from the README or the README lists an entry no longer in the
+  configuration.
 - Full coverage for `ml/backtest.py`. `tests/test_ml_backtest_coverage.py` now
   verifies that `max_train` caps each fold's training window and leaves shorter
   windows unchanged, and the unreachable empty test-window guard was removed.
