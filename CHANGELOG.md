@@ -9,6 +9,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- Offline Node coverage for the news and sentiment renderers in `web/app.js`.
+  `tests/test_web_app_news_sentiment.py` uses a deterministic DOM and in-memory
+  storage to cover empty and malformed article payloads, nested Yahoo article
+  shapes, escaping, the five-article display cap, chart marker storage, the
+  sentiment labels, and the `applyNewsSentiment` / `renderNewsSentiment`
+  handoff.
 - Offline Node coverage for the price-history, analyst-target, and calendar
   renderers in `web/app.js`.
   `tests/test_web_app_price_history_targets_calendar.py` uses a deterministic
