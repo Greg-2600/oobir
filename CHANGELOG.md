@@ -181,6 +181,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- The local mypy slice now covers `flow_api.py` in addition to the routers,
+  the version helper, and the other helpers. The reused loop variable in
+  `_prefetch_portfolio_market_data` was renamed from `rows` to `history_rows`
+  so its price-history rows no longer conflict with the fundamentals mapping
+  type, and `tests/test_mypy_routers.py` checks `flow_api.py` offline too.
 - The local mypy slice now covers `db.py` in addition to the routers, the
   version helper, and the other helpers. The three unused
   `# type: ignore[arg-type]` comments in `clear_cache` are gone, so
