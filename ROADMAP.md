@@ -313,6 +313,11 @@ the scope paragraph in `README.md` and fails when any `mypy.ini` entry is
 missing from it or when the README lists a stale entry that is no longer
 configured.
 
+The mypy path existence check is done. `tests/test_mypy_routers.py` now checks
+offline that every path listed in `mypy.ini`'s `files` exists in the tree, so a
+typo or renamed module fails without waiting for mypy. A companion test proves
+the check reports missing paths.
+
 ## Next
 
 1. **(S)** Execute the remaining `web/app.js` result-panel renderers
@@ -320,10 +325,7 @@ configured.
    and the AI-buys loader) in Node with deterministic DOM and fetch stubs.
    These paths are independent of the holdings pages edited by pull request
    [#262](https://github.com/Greg-2600/oobir/pull/262).
-2. **(S)** Add an offline check that every path listed in `mypy.ini`'s `files`
-   exists in the tree, so a typo or renamed module fails without waiting for
-   mypy.
-3. **(S)** Add an offline static-asset check that every local `src` and `href`
+2. **(S)** Add an offline static-asset check that every local `src` and `href`
    in `web/*.html` points to a file under `web/` or a registered route, so
    renamed scripts and styles fail quickly.
 
@@ -351,7 +353,7 @@ Applying `deploy/k8s/` is no longer the production step. The Azure VM now uses
 
 ## Quality and DevOps
 
-Measured on 14 December 2026 from this tree, using a virtualenv installed from
+Measured on 15 December 2026 from this tree, using a virtualenv installed from
 `requirements.txt` and `dev-requirements.txt` on CPython 3.13.5. CI runs this
 suite on 3.13. The command matches the test job, including the coverage floor:
 
@@ -361,11 +363,11 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,668 |
+| Passed | 1,670 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 20,777 |
+| Statements | 20,792 |
 | Missed | 401 |
 | Coverage | 98.07% |
 | Floor in `ci.yml` | 81% |
@@ -473,8 +475,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,668 passing tests
-  (1,678 collected, 10 skipped) and 98.07% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,670 passing tests
+  (1,680 collected, 10 skipped) and 98.07% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg
