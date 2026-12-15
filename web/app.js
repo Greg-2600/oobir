@@ -2034,12 +2034,12 @@ function renderFundamentals(data, container) {
         if (sector) {
             const etfTicker = sectorETFMap[sector];
             if (etfTicker) {
-                summaryParts.push(`<span style="color:#1a73e8;cursor:pointer;" onclick="event.stopPropagation();window.location.href='sectors.html'">${sector} <span style="font-size:0.8em;color:#93c5fd;">(${etfTicker})</span></span>`);
+                summaryParts.push(`<span style="color:#1a73e8;cursor:pointer;" onclick="event.stopPropagation();window.location.href='sectors.html'">${escapeHtml(sector)} <span style="font-size:0.8em;color:#93c5fd;">(${etfTicker})</span></span>`);
             } else {
-                summaryParts.push(sector);
+                summaryParts.push(escapeHtml(sector));
             }
         }
-        if (industry) summaryParts.push(industry);
+        if (industry) summaryParts.push(escapeHtml(industry));
         summaryEl.innerHTML = summaryParts.join(' • ') || '';
     }
 
