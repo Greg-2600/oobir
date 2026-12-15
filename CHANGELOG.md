@@ -9,6 +9,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_mypy_routers.py` now checks offline that every path listed in
+  `mypy.ini`'s `files` exists in the tree, so a typo or renamed module fails
+  before mypy runs. A companion test exercises the check with a missing path.
 - The mypy scope paragraph in `README.md` is checked offline against
   `mypy.ini`. `tests/test_mypy_routers.py` fails when a configured entry is
   missing from the README or the README lists an entry no longer in the

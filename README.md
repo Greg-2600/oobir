@@ -5,7 +5,7 @@
 ![Docker](https://img.shields.io/badge/Cloud_Native-Docker-blue?logo=docker)
 ![AI](https://img.shields.io/badge/AI-Ollama_LLM-purple?logo=ai)
 ![HTML5](https://img.shields.io/badge/Web_UI-HTML5_CSS3_JS-orange?logo=html5)
-![Tests](https://img.shields.io/badge/Tests-1668_Passing-brightgreen)
+![Tests](https://img.shields.io/badge/Tests-1670_Passing-brightgreen)
 ![Status](https://img.shields.io/badge/Status-Production_Ready-success)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23966299.svg)](https://doi.org/10.5281/zenodo.23966299)
 [![CI](https://github.com/Greg-2600/oobir/actions/workflows/ci.yml/badge.svg)](https://github.com/Greg-2600/oobir/actions/workflows/ci.yml)
@@ -799,7 +799,8 @@ It includes bodies of functions that have no annotations, and sets
 third-party libraries. It is a local command: no workflow runs mypy as its own
 step. `tests/test_mypy_routers.py` runs the configured scope when mypy is
 installed and skips when it is not, and it checks that the scope listed here
-names every entry in `mypy.ini` without stale extras.
+names every entry in `mypy.ini` without stale extras. It also fails offline if
+any path listed in `mypy.ini` is missing from the tree.
 
 CI also runs Hadolint on the `Dockerfile`, Actionlint on the workflows, and
 CodeQL/Gitleaks security scans. Selenium tests under `tests/ui/` need a
@@ -1659,7 +1660,7 @@ docker compose exec app pytest tests/ -v
 - ✅ **Database caching behavior verified**: Cache hits/misses tested in all endpoints
 - ✅ **Cache behavior verified**: Tests validate `set_cached_data()` is called exactly once per successful request
 - ✅ **Manual browser smoke tests**: The `workflow_dispatch`-only `ui-selenium.yml` workflow runs two targeted Selenium user flows on headless Chrome when an operator triggers it; it is not a CI gate
-- ✅ **Code coverage**: 98.07% overall across 1,668 passing tests (1,678 collected, 10 skipped) — flow_api.py (100%), flow.py (100%), db_timescale.py (100%), scripts/daily_sync.py (100%), ml/config.py (100%), ml/explore.py (100%), ml/labels.py (100%), ml/backtest.py (100%)
+- ✅ **Code coverage**: 98.07% overall across 1,670 passing tests (1,680 collected, 10 skipped) — flow_api.py (100%), flow.py (100%), db_timescale.py (100%), scripts/daily_sync.py (100%), ml/config.py (100%), ml/explore.py (100%), ml/labels.py (100%), ml/backtest.py (100%)
 
 #### Test Files
 
