@@ -184,7 +184,10 @@ escaped the company-summary sector and industry labels. That pass executed the
 price-history, analyst-target, and calendar renderers, fixed the empty
 price-history fallback, and fixed the analyst-target quality indicators. The
 next pass executed the news and sentiment renderers in Node under
-`tests/test_web_app_news_sentiment.py`.
+`tests/test_web_app_news_sentiment.py`. A following pass executed the
+option-chain renderer in Node under `tests/test_web_app_option_chain.py`
+and fixed the option summary quality indicators to parse comma-formatted
+counts and percentage implied volatility values.
 
 ## Now
 
@@ -285,9 +288,6 @@ still has a few errors. The widening landed in #311 and this pass added
 
 1. **(S)** Cover the remaining `ml/backtest.py` branch that caps a fold's
    training window, so the 99% module reaches 100% in the quality snapshot.
-2. **(S)** Execute the `web/app.js` option-chain renderer in Node. Cover the
-   columns-to-rows conversion, call and put merging, side labels, the empty
-   fallback, and table formatting.
 
 The remaining browser-script gaps for the three holdings pages that pull
 request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
@@ -304,7 +304,7 @@ change there is a maintainer decision.
    in Node once #262 lands. That branch edits all three pages, so a test that
    parses their current inline scripts would conflict with it.
 3. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. The
-   current run measures 98.07% with the same flags, so a drop of more than 17
+   current run measures 98.06% with the same flags, so a drop of more than 17
    points still passes. This is a maintainer decision and a CI workflow change;
    automated roadmap pull requests should leave the workflow untouched.
 
@@ -323,13 +323,13 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,664 |
+| Passed | 1,665 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
 | Statements | 20,699 |
 | Missed | 400 |
-| Coverage | 98.07% |
+| Coverage | 98.06% |
 | Floor in `ci.yml` | 81% |
 
 The 10 skips are the whole of `tests/test_postgres_integration.py`. The skip
@@ -413,7 +413,8 @@ Open pull requests are listed under [Current state](#current-state).
   `tests/test_web_app_price_history_targets_calendar.py` executes the
   price-history, analyst-target, and calendar renderers, and
   `tests/test_web_app_news_sentiment.py` executes the news and sentiment
-  renderers. Browser code now executes in Node for the shared
+  renderers, and `tests/test_web_app_option_chain.py` executes the option-chain
+  renderer. Browser code now executes in Node for the shared
   scripts and the data pages, including `web/backtest.html`,
   `web/correlation-matrix.html`, `web/dashboard.html`,
   `web/economic-calendar.html`, `web/calendar.html`, `web/correlations.html`,
@@ -431,8 +432,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,664 passing tests
-  (1,674 collected, 10 skipped) and 98.07% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,665 passing tests
+  (1,675 collected, 10 skipped) and 98.06% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg

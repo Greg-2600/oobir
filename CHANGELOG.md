@@ -9,6 +9,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- Offline Node coverage for the option-chain renderer in `web/app.js`.
+  `tests/test_web_app_option_chain.py` uses a deterministic DOM to cover empty
+  and malformed payloads, columns-to-rows conversion, call and put merging,
+  side labels, summary statistics and quality indicators, table formatting, and
+  the 15-row cap per side. The option summary indicators now parse
+  comma-formatted counts and percentage implied volatility correctly.
 - Offline Node coverage for the news and sentiment renderers in `web/app.js`.
   `tests/test_web_app_news_sentiment.py` uses a deterministic DOM and in-memory
   storage to cover empty and malformed article payloads, nested Yahoo article
