@@ -3067,7 +3067,11 @@ function renderOptionChain(data, container) {
     function evaluateOptionMetric(metricName, value, context) {
         if (!value || value === '—') return { status: 'neutral', icon: '◯', color: '#4b5563' };
 
-        const numValue = parseFloat(value);
+        // Summary values are formatted for display (thousands separators and
+        // percentages), so normalise them before comparing against thresholds.
+        const rawValue = String(value).trim();
+        let numValue = parseFloat(rawValue.replace(/,/g, ''));
+        if (rawValue.endsWith('%')) numValue /= 100;
 
         switch (metricName) {
             case 'In-The-Money':
