@@ -35,6 +35,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   in-memory storage to cover the snapshot schema, relative-time labels, badge
   markup, storage fallbacks, and the revisit toggle without a browser
   (roadmap Known risks #5).
+- The `web/predictions.html` inline theme-toggle script now runs in Node under
+  `tests/test_web_predictions.py`. A deterministic DOM and in-memory storage
+  cover the stored `oobir_theme`, the `prefers-color-scheme` fallback, click
+  toggling, and the missing toggle element guard.
 - Offline Node coverage for the AI Predictions page in `web/predictions.js`.
   `tests/test_web_predictions.py` executes the real script with a small DOM,
   a fake canvas, and a stubbed `fetch`. It covers option loading, feature
@@ -165,7 +169,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   and the k3s manifests that remain rollback material.
   `tests/test_deployment_docs.py` keeps those links and labels honest.
 - The README Tests badge and testing paragraph report the current offline
-  suite: 1,658 passing tests (1,668 collected, 10 skipped) and 98.08% coverage.
+  suite: 1,660 passing tests (1,670 collected, 10 skipped) and 98.08% coverage.
   The figures are a snapshot, not a live lock.
 - AI analysis is opt-in and selects Ollama or an OpenAI-compatible backend
   through environment variables
