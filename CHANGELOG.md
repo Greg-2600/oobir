@@ -181,6 +181,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- The local mypy slice now covers `flow.py` in addition to the routers, the
+  version helper, the helpers, and `flow_api.py`. The unused ignore in
+  `_market_data_error_types` was removed, the fundamentals summary narrows its
+  market-cap value before dividing, the technical-indicator mapping is typed as
+  floats or None, and the trading-strategy exit targets are typed explicitly.
+  `tests/test_mypy_routers.py` checks `flow.py` offline too.
 - The local mypy slice now covers `flow_api.py` in addition to the routers,
   the version helper, and the other helpers. The reused loop variable in
   `_prefetch_portfolio_market_data` was renamed from `rows` to `history_rows`

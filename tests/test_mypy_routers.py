@@ -25,6 +25,7 @@ EXPECTED_FILES = {
     "db_timescale.py",
     "db.py",
     "flow_api.py",
+    "flow.py",
 }
 
 
@@ -37,6 +38,7 @@ def test_mypy_config_covers_the_documented_slice():
     assert configured == EXPECTED_FILES
     assert "db.py" in configured
     assert "flow_api.py" in configured
+    assert "flow.py" in configured
     assert config["ignore_missing_imports"] == "True"
     assert config["follow_imports"] == "silent"
 
