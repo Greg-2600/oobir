@@ -181,6 +181,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- The local mypy slice now covers the `scripts/` directory in addition to the
+  routers, the `ml` package, the version helper, the helpers, `flow_api.py`, and
+  `flow.py`. `scripts/daily_sync.py` now types its omitted-last-date sentinel as
+  a dedicated class and calls `sync_prices` without an untyped keyword dict, so
+  the widened scope passes with 47 source files, and
+  `tests/test_mypy_routers.py` locks the configured `scripts` entry.
 - The local mypy slice now covers `request_metrics.py` and the `ml` package in
   addition to the routers, the version helper, the helpers, `flow_api.py`, and
   `flow.py`. No source changes were needed for the widened scope, which now

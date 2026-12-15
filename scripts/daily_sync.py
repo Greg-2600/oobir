@@ -76,9 +76,14 @@ DEFAULT_SP500_PRELOAD_PERIOD = "1y"
 
 MARKET_TIMEZONE = ZoneInfo("America/New_York")
 
+
+class _LastDateUnset:
+    """Sentinel type for an omitted pre-fetched last date."""
+
+
 # Distinguishes an omitted pre-fetched last date from an explicit ``None``
 # (no stored history) so sync_prices can fall back to a per-ticker query.
-_LAST_DATE_UNSET = object()
+_LAST_DATE_UNSET = _LastDateUnset()
 
 
 def market_now() -> datetime:
@@ -328,7 +333,7 @@ def sync_prices(
     conn,
     ticker: str,
     initial_period: str = "max",
-    last_date: datetime | None = _LAST_DATE_UNSET,
+    last_date: datetime | None | _LastDateUnset = _LAST_DATE_UNSET,
 ) -> int:
     """Fetch missing price data from yfinance and insert into the DB.
 
@@ -341,7 +346,7 @@ def sync_prices(
     ``None`` when the ticker has no stored history; omit it to look the date up
     for a single ticker.
     """
-    if last_date is _LAST_DATE_UNSET:
+    if isinstance(last_date, _LastDateUnset):
         last_date = get_last_date(conn, ticker)
 
     if last_date is None:
@@ -895,10 +900,11 @@ def _run_sync(args) -> int:
                 for ticker in batch:
                     try:
                         if ticker in preload_set:
-                            kwargs = {"initial_period": new_member_period}
+                            rows = sync_prices(
+                                conn, ticker, initial_period=new_member_period
+                            )
                         else:
-                            kwargs = {}
-                        rows = sync_prices(conn, ticker, **kwargs)
+                            rows = sync_prices(conn, ticker)
                         if rows > 0:
                             price_stats["synced"] += 1
                             price_stats["new_rows"] += rows

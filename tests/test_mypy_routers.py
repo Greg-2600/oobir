@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 EXPECTED_FILES = {
     "routers",
     "ml",
+    "scripts",
     "app_version.py",
     "fastapi_app.py",
     "api_errors.py",
@@ -32,7 +33,7 @@ EXPECTED_FILES = {
 
 
 def test_mypy_config_covers_the_documented_slice():
-    """The widened slice lists the routers, ml package, metrics, cache, and helpers."""
+    """The widened slice lists the routers, ml package, scripts, metrics, cache, and helpers."""
     parser = configparser.ConfigParser()
     parser.read(ROOT / "mypy.ini", encoding="utf-8")
     config = parser["mypy"]
@@ -42,6 +43,7 @@ def test_mypy_config_covers_the_documented_slice():
     assert "flow_api.py" in configured
     assert "flow.py" in configured
     assert "ml" in configured
+    assert "scripts" in configured
     assert "request_metrics.py" in configured
     assert config["ignore_missing_imports"] == "True"
     assert config["follow_imports"] == "silent"
