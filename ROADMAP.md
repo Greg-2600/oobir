@@ -194,7 +194,9 @@ and removed the unreachable empty test-window guard, taking that module to
 after renaming the reused price-history loop variable that clashed with the
 fundamentals row mapping type. A further pass added `flow.py`, resolving its
 unused ignore, optional division, None-inferred indicator locals, and object
-subtraction, so the configured scope now passes with 25 source files.
+subtraction. A following pass added `request_metrics.py` and the `ml` package,
+which needed no source changes, so the configured scope now passes with 38
+source files.
 
 ## Now
 
@@ -281,21 +283,22 @@ the analyst-target quality indicators to parse currency-formatted values.
 the `prefers-color-scheme` fallback, click toggling, and the missing toggle
 guard.
 
-The local mypy slice in `mypy.ini` now covers `flow_api.py`, `flow.py`,
-`db.py`, `fastapi_app.py`, `api_errors.py`, `lazy_import.py`, `rate_limit.py`,
-`runtime_env.py`, `job_lock.py`, `sp500_universe.py`, `market_data_fallback.py`,
-`llm_backends.py`, and `db_timescale.py` in addition to `routers/` and
-`app_version.py`. The three unused `# type: ignore[arg-type]` comments in
-`clear_cache` were removed, and `tests/test_mypy_routers.py` checks the
-configured scope offline. The widening landed in #311, #313 added `db.py`,
-#321 added `flow_api.py`, and this pass added `flow.py`.
+The local mypy slice in `mypy.ini` now covers `request_metrics.py`, the `ml`
+package, `flow_api.py`, `flow.py`, `db.py`, `fastapi_app.py`, `api_errors.py`,
+`lazy_import.py`, `rate_limit.py`, `runtime_env.py`, `job_lock.py`,
+`sp500_universe.py`, `market_data_fallback.py`, `llm_backends.py`, and
+`db_timescale.py` in addition to `routers/` and `app_version.py`. The three
+unused `# type: ignore[arg-type]` comments in `clear_cache` were removed, and
+`tests/test_mypy_routers.py` checks the configured scope offline. The widening
+landed in #311, #313 added `db.py`, #321 added `flow_api.py`, #322 added
+`flow.py`, and this pass added `request_metrics.py` and the `ml` package.
 
-The last Next item, widening the mypy slice to `flow.py`, is done. The unused
-ignore in `_market_data_error_types` was removed, the fundamentals summary
-narrows its market-cap value before dividing, the technical-indicator mapping
-is typed as floats or None, and the trading-strategy exit targets are typed
-explicitly. `tests/test_mypy_routers.py` now checks `flow.py` offline with the
-rest of the configured scope (25 source files).
+Widening the mypy slice to `flow.py` is done. The unused ignore in
+`_market_data_error_types` was removed, the fundamentals summary narrows its
+market-cap value before dividing, the technical-indicator mapping is typed as
+floats or None, and the trading-strategy exit targets are typed explicitly.
+`tests/test_mypy_routers.py` now checks `request_metrics.py` and `ml/` offline
+with the rest of the configured scope (38 source files).
 
 Full coverage of `ml/backtest.py` is also done.
 `tests/test_ml_backtest_coverage.py` verifies that `max_train` caps every
@@ -304,9 +307,18 @@ empty test-window guard was removed, and the module is now at 100%.
 
 ## Next
 
-No Next items are queued. The remaining browser-script gaps for the three
-holdings pages that pull request
-[#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
+1. **(M)** Widen the local mypy slice in `mypy.ini` to include `scripts/`. Most
+   of the directory is already clean; resolve the two errors in
+   `scripts/daily_sync.py` (the `last_date` default at line 331 and the
+   `**dict[str, str]` argument at line 901), then add `scripts` to `mypy.ini`
+   and `tests/test_mypy_routers.py` and update the README, CHANGELOG, and this
+   file.
+2. **(S)** Add a docs consistency check that the mypy scope listed in
+   `README.md` names every entry in `mypy.ini`, so future widening cannot leave
+   the README stale.
+
+The remaining browser-script gaps for the three holdings pages that pull
+request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
 [Later](#later) until that branch merges or closes, and the coverage-floor
 change there is a maintainer decision.
 
@@ -343,7 +355,7 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 20,763 |
+| Statements | 20,765 |
 | Missed | 401 |
 | Coverage | 98.07% |
 | Floor in `ci.yml` | 81% |
@@ -366,11 +378,11 @@ provider calls.
 actionlint, markdownlint, SQLFluff, and pytest. markdownlint's glob is
 `README.md` and `docs/**/*.md`, so this root file is outside that job.
 `dev-requirements.txt` includes mypy and Black. `tests/test_mypy_routers.py`
-runs mypy over the configured slice (`routers/`, `app_version.py`, `db.py`,
-`flow_api.py`, `flow.py`, and the ten runtime and data helpers) offline, but no
-workflow runs mypy or Black as its own step. The README's quality section lists
-only the gates CI runs: Ruff, npm, ShellCheck, yamllint, markdownlint, SQLFluff,
-Bandit, and pytest.
+runs mypy over the configured slice (`routers/`, `ml/`, `app_version.py`,
+`request_metrics.py`, `db.py`, `flow_api.py`, `flow.py`, and the eleven runtime
+and data helpers) offline, but no workflow runs mypy or Black as its own step.
+The README's quality section lists only the gates CI runs: Ruff, npm,
+ShellCheck, yamllint, markdownlint, SQLFluff, Bandit, and pytest.
 
 `security.yml` runs on push, pull request, a Monday cron, and
 `workflow_dispatch`. Selenium smoke is manual. It runs two tests in

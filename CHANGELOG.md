@@ -181,6 +181,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- The local mypy slice now covers `request_metrics.py` and the `ml` package in
+  addition to the routers, the version helper, the helpers, `flow_api.py`, and
+  `flow.py`. No source changes were needed for the widened scope, which now
+  passes with 38 source files, and `tests/test_mypy_routers.py` locks the
+  configured `ml` and `request_metrics.py` entries.
 - The local mypy slice now covers `flow.py` in addition to the routers, the
   version helper, the helpers, and `flow_api.py`. The unused ignore in
   `_market_data_error_types` was removed, the fundamentals summary narrows its
