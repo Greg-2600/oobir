@@ -1246,11 +1246,11 @@ def _prefetch_portfolio_market_data(tickers: list[str]) -> None:
                     exc,
                 )
             else:
-                for ticker, rows in histories.items():
-                    if not rows:
+                for ticker, history_rows in histories.items():
+                    if not history_rows:
                         continue
                     payload = normalize_price_history_payload(
-                        {"data": serialize_value(rows)}
+                        {"data": serialize_value(history_rows)}
                     )
                     db.set_cached_data("price-history", payload, ticker)
     finally:
