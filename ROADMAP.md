@@ -187,7 +187,10 @@ next pass executed the news and sentiment renderers in Node under
 `tests/test_web_app_news_sentiment.py`. A following pass executed the
 option-chain renderer in Node under `tests/test_web_app_option_chain.py`
 and fixed the option summary quality indicators to parse comma-formatted
-counts and percentage implied volatility values.
+counts and percentage implied volatility values. A follow-up pass covered the
+`ml/backtest.py` training-window cap in `tests/test_ml_backtest_coverage.py`
+and removed the unreachable empty test-window guard, taking that module to
+100% coverage.
 
 ## Now
 
@@ -284,12 +287,15 @@ configured scope offline. `flow_api.py` stays outside the slice because it
 still has a few errors. The widening landed in #311 and this pass added
 `db.py`.
 
+The last Next item, full coverage of `ml/backtest.py`, is done.
+`tests/test_ml_backtest_coverage.py` verifies that `max_train` caps every
+fold's training window and leaves shorter windows unchanged; the unreachable
+empty test-window guard was removed, and the module is now at 100%.
+
 ## Next
 
-1. **(S)** Cover the remaining `ml/backtest.py` branch that caps a fold's
-   training window, so the 99% module reaches 100% in the quality snapshot.
-
-The remaining browser-script gaps for the three holdings pages that pull
+No Next items are queued. The remaining browser-script gaps for the three
+holdings pages that pull
 request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
 [Later](#later) until that branch merges or closes, and the coverage-floor
 change there is a maintainer decision.
@@ -304,7 +310,7 @@ change there is a maintainer decision.
    in Node once #262 lands. That branch edits all three pages, so a test that
    parses their current inline scripts would conflict with it.
 3. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. The
-   current run measures 98.06% with the same flags, so a drop of more than 17
+   current run measures 98.07% with the same flags, so a drop of more than 17
    points still passes. This is a maintainer decision and a CI workflow change;
    automated roadmap pull requests should leave the workflow untouched.
 
@@ -323,21 +329,21 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,665 |
+| Passed | 1,667 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 20,699 |
-| Missed | 400 |
-| Coverage | 98.06% |
+| Statements | 20,759 |
+| Missed | 401 |
+| Coverage | 98.07% |
 | Floor in `ci.yml` | 81% |
 
 The 10 skips are the whole of `tests/test_postgres_integration.py`. The skip
 reason is that PostgreSQL server binaries are not installed
-(`OOBIR_TEST_PG_BINDIR` was unset). Every application module is at 100% except
-`ml/backtest.py` (81 statements, 1 missed), which is at 99%. `flow_api.py`
-(921 statements), `flow.py` (1,135 statements), `db_timescale.py` (139
-statements), `scripts/daily_sync.py` (491 statements),
+(`OOBIR_TEST_PG_BINDIR` was unset). Every application module is at 100%,
+including `ml/backtest.py` (79 statements). `flow_api.py` (921 statements),
+`flow.py` (1,135 statements), `db_timescale.py` (139 statements),
+`scripts/daily_sync.py` (491 statements),
 `routers/market_data.py`, `routers/ml.py`, `routers/screener.py`,
 `llm_backends.py`, `market_data_fallback.py`, `ml/config.py`, `ml/explore.py`,
 and `ml/labels.py` are at 100%.
@@ -432,8 +438,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,665 passing tests
-  (1,675 collected, 10 skipped) and 98.06% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,667 passing tests
+  (1,677 collected, 10 skipped) and 98.07% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg
