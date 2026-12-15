@@ -318,6 +318,12 @@ offline that every path listed in `mypy.ini`'s `files` exists in the tree, so a
 typo or renamed module fails without waiting for mypy. A companion test proves
 the check reports missing paths.
 
+The static-asset check is done. `tests/test_web_static_assets.py` parses every
+`web/*.html` page with the standard-library HTML parser and checks every local
+`src` and `href` against files under `web/` or registered GET routes, ignoring
+external URLs and in-page fragments. Companion tests reject missing files,
+directory escapes, unregistered routes, and empty references.
+
 ## Next
 
 1. **(S)** Execute the remaining `web/app.js` result-panel renderers
@@ -325,9 +331,12 @@ the check reports missing paths.
    and the AI-buys loader) in Node with deterministic DOM and fetch stubs.
    These paths are independent of the holdings pages edited by pull request
    [#262](https://github.com/Greg-2600/oobir/pull/262).
-2. **(S)** Add an offline static-asset check that every local `src` and `href`
-   in `web/*.html` points to a file under `web/` or a registered route, so
-   renamed scripts and styles fail quickly.
+2. **(S)** Add an offline check that every link in `web/nav.js` resolves to an
+   existing `web/*.html` page, so renamed or removed pages fail without a
+   browser.
+3. **(S)** Add an offline check that every route bullet in the README's API
+   Endpoints section matches a route in `tests/snapshots/flow_api_routes.json`,
+   so renamed or removed endpoints fail fast.
 
 The remaining browser-script gaps for the three holdings pages that pull
 request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
@@ -344,7 +353,7 @@ change there is a maintainer decision.
    in Node once #262 lands. That branch edits all three pages, so a test that
    parses their current inline scripts would conflict with it.
 3. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. The
-   current run measures 98.07% with the same flags, so a drop of more than 17
+   current run measures 98.08% with the same flags, so a drop of more than 17
    points still passes. This is a maintainer decision and a CI workflow change;
    automated roadmap pull requests should leave the workflow untouched.
 
@@ -363,13 +372,13 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,670 |
+| Passed | 1,679 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 20,792 |
-| Missed | 401 |
-| Coverage | 98.07% |
+| Statements | 20,904 |
+| Missed | 402 |
+| Coverage | 98.08% |
 | Floor in `ci.yml` | 81% |
 
 The 10 skips are the whole of `tests/test_postgres_integration.py`. The skip
@@ -475,8 +484,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,670 passing tests
-  (1,680 collected, 10 skipped) and 98.07% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,679 passing tests
+  (1,689 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg
