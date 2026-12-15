@@ -760,8 +760,8 @@ ruff check .
 ruff format --check .
 
 # Type check (configured in mypy.ini). Local only; not a workflow job.
-# Scope is routers/, ml/, app_version.py, request_metrics.py, db.py,
-# flow_api.py, flow.py, and the other helpers.
+# Scope is routers/, ml/, scripts/, app_version.py, request_metrics.py,
+# db.py, flow_api.py, flow.py, and the other helpers.
 # Third-party imports without stubs use ignore_missing_imports.
 # Requires dev-requirements.txt.
 python -m mypy
@@ -789,12 +789,13 @@ bandit -q -r . -x ./.git,./tests,./node_modules
 pytest --ignore=tests/ui --cov=. --cov-fail-under=81
 ```
 
-`python -m mypy` reads `mypy.ini`. That file checks `routers/`, `ml/`, and
-`app_version.py`, plus `request_metrics.py`, `fastapi_app.py`, `api_errors.py`,
-`lazy_import.py`, `rate_limit.py`, `runtime_env.py`, `job_lock.py`,
-`sp500_universe.py`, `market_data_fallback.py`, `llm_backends.py`,
-`db_timescale.py`, `db.py`, `flow_api.py`, and `flow.py`. It includes bodies of
-functions that have no annotations, and sets `ignore_missing_imports` for
+`python -m mypy` reads `mypy.ini`. That file checks `routers/`, `ml/`,
+`scripts/`, and `app_version.py`, plus `request_metrics.py`, `fastapi_app.py`,
+`api_errors.py`, `lazy_import.py`, `rate_limit.py`, `runtime_env.py`,
+`job_lock.py`, `sp500_universe.py`, `market_data_fallback.py`,
+`llm_backends.py`, `db_timescale.py`, `db.py`, `flow_api.py`, and `flow.py`.
+It includes bodies of functions that have no annotations, and sets
+`ignore_missing_imports` for
 third-party libraries. It is a local command: no workflow runs mypy as its own
 step. `tests/test_mypy_routers.py` runs the configured scope when mypy is
 installed and skips when it is not.
