@@ -2283,7 +2283,7 @@ function renderTableWithIndicators(fields, container, evaluateFn) {
 
 function renderPriceHistory(data, container) {
     console.log('renderPriceHistory called with:', data);
-    if (!data || !data.data || !Array.isArray(data.data)) {
+    if (!data || !data.data || !Array.isArray(data.data) || data.data.length === 0) {
         console.log('Price history data validation failed');
         container.innerHTML = '<p class="text-muted">No price history available</p>';
         return;
@@ -2805,7 +2805,8 @@ function renderAnalystTargets(data, container) {
     function evaluateAnalystMetric(metricName, value) {
         if (!value || value === 'N/A') return { status: 'neutral', icon: '◯', color: '#4b5563' };
 
-        const numValue = parseFloat(value);
+        const numValue = parseFloat(String(value).replace(/[$,]/g, ''));
+        if (Number.isNaN(numValue)) return { status: 'neutral', icon: '◯', color: '#4b5563' };
 
         switch (metricName) {
             case 'Current Price':
