@@ -15,6 +15,7 @@ import json
 import os
 import sys
 from datetime import date, datetime
+from typing import Any
 
 import llm_backends
 from lazy_import import LazyModule
@@ -124,7 +125,7 @@ def _market_data_error_types():
     try:
         from yfinance.exceptions import YFRateLimitError
     except Exception:  # pylint: disable=broad-except
-        YFRateLimitError = None  # type: ignore[assignment, misc]
+        YFRateLimitError = None
 
     try:
         from requests import exceptions as requests_exceptions
@@ -1406,12 +1407,9 @@ def get_ai_fundamental_analysis(ticker):
                     fundamentals_summary[k] = data.get(alt)
 
         # Small helpful derived field
-        if "marketCap" in fundamentals_summary and isinstance(
-            fundamentals_summary.get("marketCap"), (int, float)
-        ):
-            fundamentals_summary["marketCapBillions"] = round(
-                fundamentals_summary["marketCap"] / 1e9, 2
-            )
+        market_cap = fundamentals_summary.get("marketCap")
+        if "marketCap" in fundamentals_summary and isinstance(market_cap, (int, float)):
+            fundamentals_summary["marketCapBillions"] = round(market_cap / 1e9, 2)
 
         fundamentals_summary_json = json.dumps(
             {"ticker": ticker, "fundamentals_summary": fundamentals_summary},
@@ -1712,7 +1710,7 @@ def _compute_technical_indicators(price_df):
                         bb_lower, bb_mid, volume_avg, close_latest, volume_latest
         Values are None if calculation fails or data insufficient.
     """
-    indicators = {
+    indicators: dict[str, float | None] = {
         "sma_20": None,
         "sma_50": None,
         "rsi": None,
@@ -2342,6 +2340,7 @@ def get_trading_strategy(ticker):
                 confidence = "LOW"
 
         # Calculate entry, exit, and stop loss levels
+        exit_targets: list[dict[str, Any]] = []
         if strategy_type == "LONG":
             # Entry slightly above current support
             entry_target = round(max(bb_lower, sma_20 * 0.99), 2)
