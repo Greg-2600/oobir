@@ -1,6 +1,6 @@
 # OOBIR roadmap (December 2026)
 
-This is the roadmap for `main` at `255e360` (14 December 2026). It replaces the
+This is the roadmap for `main` at `d5105d7` (14 December 2026). It replaces the
 10 December snapshot, which replaced the November plan in pull request
 [#75](https://github.com/Greg-2600/oobir/pull/75). That pull request was closed
 on 4 December 2026 without merging. There was no `ROADMAP.md` on `main` before
@@ -176,7 +176,11 @@ gainer/loser classes to the snapshot `changePct`. #310 updated `README.md` and
 `workflow_dispatch` smoke workflow rather than a push or pull-request CI gate,
 and to document the offline Node mobile-nav test in `tests/test_nav_mobile.py`
 separately from the manual Selenium test in `tests/ui/test_nav_mobile.py`.
-`tests/test_selenium_docs.py` pins that wording to the workflow trigger.
+`tests/test_selenium_docs.py` pins that wording to the workflow trigger. #311
+and #313 widened the local mypy slice, #314 executed the predictions theme
+toggle, and #315 executed the landing grid and mini-chart helpers. This pass
+executed the fundamentals, related-stock, and number-format helpers and escaped
+the company-summary sector and industry labels.
 
 ## Now
 
@@ -245,6 +249,12 @@ compare panel, market radar, sparkline, and exploration rail, covering the
 snapshot and ranking maths, empty and malformed fallbacks, saved compare sets,
 compare-table formatting, and click handlers. It also pins the radar
 `gainer`/`loser` class check to the snapshot's `changePct`.
+`tests/test_web_app_fundamentals_related.py` executes the `web/app.js`
+fundamentals header, stat bar, metric table, related-stock cards, and number
+formatters in Node. It covers missing and malformed payloads, escaped company
+and related-stock text, metric quality indicators, sparkline fallbacks, and the
+related-stock open and compare actions. The pass also escaped the sector and
+industry labels before they go into the company summary.
 `tests/test_web_predictions.py` executes both `web/predictions.js` and the
 `web/predictions.html` inline theme-toggle script, covering the stored theme,
 the `prefers-color-scheme` fallback, click toggling, and the missing toggle
@@ -262,12 +272,14 @@ still has a few errors. The widening landed in #311 and this pass added
 
 ## Next
 
-1. **(S)** Execute the `web/app.js` landing-page stock grid and chart helpers
-   in Node. Cover `renderStocksGrid` empty and populated cards, price and
-   dividend formatting, model-field fallbacks, click selection, and
-   `drawMiniStockChart` for empty, short, and flat price series. Existing
-   `web/app.js` tests cover the compare, radar, sparkline, indicator, request,
-   and revisit helpers.
+1. **(S)** Execute the `web/app.js` price-history, analyst-target, and calendar
+   renderers in Node. Pin the empty and malformed payload fallbacks, card and
+   table markup, and the chart path without a browser.
+2. **(S)** Execute the `web/app.js` news and sentiment renderers in Node. Cover
+   the sentiment labels, empty article lists, and the `applyNewsSentiment` /
+   `renderNewsSentiment` handoff.
+3. **(S)** Cover the remaining `ml/backtest.py` branch that caps a fold's
+   training window, so the 99% module reaches 100% in the quality snapshot.
 
 The remaining browser-script gaps for the three holdings pages that pull
 request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
@@ -284,7 +296,7 @@ change there is a maintainer decision.
    in Node once #262 lands. That branch edits all three pages, so a test that
    parses their current inline scripts would conflict with it.
 3. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. The
-   current run measures 98.08% with the same flags, so a drop of more than 17
+   current run measures 98.07% with the same flags, so a drop of more than 17
    points still passes. This is a maintainer decision and a CI workflow change;
    automated roadmap pull requests should leave the workflow untouched.
 
@@ -303,13 +315,13 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,660 |
+| Passed | 1,662 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 20,645 |
-| Missed | 397 |
-| Coverage | 98.08% |
+| Statements | 20,681 |
+| Missed | 399 |
+| Coverage | 98.07% |
 | Floor in `ci.yml` | 81% |
 
 The 10 skips are the whole of `tests/test_postgres_integration.py`. The skip
@@ -388,7 +400,9 @@ Open pull requests are listed under [Current state](#current-state).
   `tests/test_web_since_last_view.py` executes the `web/app.js` since-last-view
   and revisit-marker helpers, and `tests/test_web_app_compare_radar.py`
   executes the `web/app.js` compare, radar, sparkline, and exploration-rail
-  helpers. Browser code now executes in Node for the shared
+  helpers, and `tests/test_web_app_fundamentals_related.py` executes the
+  fundamentals, related-stock, and number-format helpers. Browser code now
+  executes in Node for the shared
   scripts and the data pages, including `web/backtest.html`,
   `web/correlation-matrix.html`, `web/dashboard.html`,
   `web/economic-calendar.html`, `web/calendar.html`, `web/correlations.html`,
@@ -406,8 +420,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,660 passing tests
-  (1,670 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,662 passing tests
+  (1,672 collected, 10 skipped) and 98.07% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg

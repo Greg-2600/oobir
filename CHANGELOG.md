@@ -9,6 +9,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- Offline Node coverage for the fundamentals header, stat bar, metric table,
+  related-stock cards, and number formatters in `web/app.js`.
+  `tests/test_web_app_fundamentals_related.py` uses a deterministic DOM and
+  in-memory storage to cover missing and malformed payloads, escaped company
+  and related-stock text, metric quality indicators, sparkline fallbacks, and
+  the related-stock open and compare actions.
 - `tests/test_selenium_docs.py` pins the Selenium testing documentation to the
   manual `workflow_dispatch`-only `ui-selenium.yml` workflow. The README and
   `tests/ui/README.md` no longer call Selenium a push or pull-request CI gate,
@@ -216,6 +222,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- The company summary escapes the sector and industry labels before inserting
+  them into its markup, so provider text cannot add elements to the results
+  page. `tests/test_web_app_fundamentals_related.py` pins the escaped output.
 - The shared web API base resolver ignores a `window.OOBIR_API_BASE` value
   that is not an absolute `http://` or `https://` URL, matching the README and
   the query and meta overrides. `tests/test_web_api_base.py` runs
