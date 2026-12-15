@@ -3,7 +3,9 @@
 import os
 import sys
 import unittest
+from unittest import mock
 
+import numpy as np
 import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -91,6 +93,50 @@ class TestBacktestGuardBranches(unittest.TestCase):
 
                 self.assertEqual(result["folds"], 1)
                 self.assertGreater(result["n_samples"], 0)
+
+    def test_max_train_caps_the_training_window_for_every_fold(self):
+        fit_sizes = []
+
+        class SpyEstimator:
+            def fit(self, X, y):
+                fit_sizes.append(len(X))
+                return self
+
+            def predict(self, X):
+                return np.array(["UP"] * len(X))
+
+        with mock.patch.object(backtest, "fast_estimator", return_value=SpyEstimator()):
+            result = backtest.run_backtest(
+                _frame(200),
+                folds=3,
+                min_train=60,
+                max_train=50,
+            )
+
+        self.assertGreater(result["n_samples"], 0)
+        self.assertEqual(fit_sizes, [50, 50, 50, 50])
+
+    def test_max_train_keeps_shorter_training_windows_unchanged(self):
+        fit_sizes = []
+
+        class SpyEstimator:
+            def fit(self, X, y):
+                fit_sizes.append(len(X))
+                return self
+
+            def predict(self, X):
+                return np.array(["UP"] * len(X))
+
+        with mock.patch.object(backtest, "fast_estimator", return_value=SpyEstimator()):
+            result = backtest.run_backtest(
+                _frame(200),
+                folds=3,
+                min_train=60,
+                max_train=80,
+            )
+
+        self.assertGreater(result["n_samples"], 0)
+        self.assertEqual(fit_sizes, [60, 80, 80, 80])
 
     def test_custom_model_name_is_reported_in_the_result(self):
         result = backtest.run_backtest(

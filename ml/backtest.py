@@ -61,8 +61,6 @@ def run_backtest(
     while train_end < n:
         test_start = train_end
         test_end = min(n, test_start + step)
-        if test_end <= test_start:
-            break
 
         train = indexed.iloc[:train_end]
         # Cap the training window so each fold stays cheap on long histories.
