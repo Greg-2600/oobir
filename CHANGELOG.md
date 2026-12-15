@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- Offline Node coverage for the remaining result-panel renderers in
+  `web/app.js`. `tests/test_web_app_result_panels.py` uses a deterministic DOM
+  and fetch stubs to cover the technical-signal cards, the decision summary
+  (cached, fetched, stale, malformed, and fallback paths), the trading-strategy
+  panel, and the landing-page AI-buys loader.
 - The mypy scope paragraph in `README.md` is checked offline against
   `mypy.ini`. `tests/test_mypy_routers.py` fails when a configured entry is
   missing from the README or the README lists an entry no longer in the
@@ -270,6 +275,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- The decision summary stale-response guard resolves the ticker from the stock
+  header when no current ticker is set, and coerces non-string reason codes
+  before escaping. The trading-strategy panel escapes its strategy label and
+  confidence text, and the AI-buys loader ignores malformed stock entries
+  instead of failing the whole strip. `tests/test_web_app_result_panels.py`
+  pins these paths.
 - The price-history renderer treats an empty price array as unavailable
   instead of throwing while reading the latest and oldest rows, and the
   analyst-target quality indicators parse currency-formatted values instead of

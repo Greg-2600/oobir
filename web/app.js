@@ -3351,7 +3351,10 @@ function renderDecisionSummary() {
             return response.json();
         })
         .then((payload) => {
-            if (normalizeCompareTicker(currentTicker || '') !== ticker) {
+            const latestTicker = normalizeCompareTicker(
+                currentTicker || document.getElementById('stock-symbol').textContent || ''
+            );
+            if (latestTicker !== ticker) {
                 return;
             }
             decisionEngineCache[ticker] = payload;
@@ -3392,7 +3395,7 @@ function renderDecisionSummaryFromPayload(payload, container) {
         .join('');
 
     const reasonHtml = reasonCodes.length
-        ? '<ul class="decision-notes">' + reasonCodes.slice(0, 4).map((code) => `<li>${escapeHtml(code.replace(/_/g, ' '))}</li>`).join('') + '</ul>'
+        ? '<ul class="decision-notes">' + reasonCodes.slice(0, 4).map((code) => `<li>${escapeHtml(String(code).replace(/_/g, ' '))}</li>`).join('') + '</ul>'
         : '<div class="decision-fallback">No strong reason codes yet.</div>';
 
     const riskNoteHtml = riskNotes.length
@@ -3641,10 +3644,10 @@ async function renderTradingStrategy() {
                     <div style="flex: 1;">
                         <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 4px;">
                             <div style="font-size: 1.4em; font-weight: 700; color: ${strategyColor};">
-                                ${strategy.strategy_type} Strategy
+                                ${escapeHtml(strategy.strategy_type)} Strategy
                             </div>
                             <div style="display: inline-block; padding: 4px 12px; background: ${confidenceColor}; color: white; border-radius: 12px; font-size: 0.75em; font-weight: 600;">
-                                ${strategy.confidence} CONFIDENCE
+                                ${escapeHtml(strategy.confidence)} CONFIDENCE
                             </div>
                         </div>
                         ${timeframeHtml}
@@ -3845,10 +3848,10 @@ async function loadAIBuys() {
         // Extract tickers and remove duplicates
         const tickers = Array.from(new Set(
             stocks.slice(0, 20).map(item => {
-                if (typeof item === 'string') return item.toUpperCase();
-                if (item.ticker) return item.ticker.toUpperCase();
-                if (item.symbol) return item.symbol.toUpperCase();
-                return null;
+                if (typeof item === 'string') return item.trim().toUpperCase();
+                if (!item || typeof item !== 'object') return null;
+                const rawTicker = item.ticker || item.symbol;
+                return rawTicker ? String(rawTicker).trim().toUpperCase() : null;
             }).filter(Boolean)
         ));
 
