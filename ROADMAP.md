@@ -198,7 +198,8 @@ subtraction. A following pass added `request_metrics.py` and the `ml` package,
 which needed no source changes. A further pass added the `scripts/` directory
 after typing the omitted-last-date sentinel and removing an untyped keyword
 dict in `scripts/daily_sync.py`, so the configured scope now passes with 47
-source files.
+source files. The latest pass added an offline README/mypy scope consistency
+check in `tests/test_mypy_routers.py`.
 
 ## Now
 
@@ -307,11 +308,24 @@ Full coverage of `ml/backtest.py` is also done.
 fold's training window and leaves shorter windows unchanged; the unreachable
 empty test-window guard was removed, and the module is now at 100%.
 
+The README/mypy scope docs check is done. `tests/test_mypy_routers.py` parses
+the scope paragraph in `README.md` and fails when any `mypy.ini` entry is
+missing from it or when the README lists a stale entry that is no longer
+configured.
+
 ## Next
 
-1. **(S)** Add a docs consistency check that the mypy scope listed in
-   `README.md` names every entry in `mypy.ini`, so future widening cannot leave
-   the README stale.
+1. **(S)** Execute the remaining `web/app.js` result-panel renderers
+   (`renderTechnicalSignals`, `renderDecisionSummary`, `renderTradingStrategy`,
+   and the AI-buys loader) in Node with deterministic DOM and fetch stubs.
+   These paths are independent of the holdings pages edited by pull request
+   [#262](https://github.com/Greg-2600/oobir/pull/262).
+2. **(S)** Add an offline check that every path listed in `mypy.ini`'s `files`
+   exists in the tree, so a typo or renamed module fails without waiting for
+   mypy.
+3. **(S)** Add an offline static-asset check that every local `src` and `href`
+   in `web/*.html` points to a file under `web/` or a registered route, so
+   renamed scripts and styles fail quickly.
 
 The remaining browser-script gaps for the three holdings pages that pull
 request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
@@ -347,11 +361,11 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,667 |
+| Passed | 1,668 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 20,766 |
+| Statements | 20,777 |
 | Missed | 401 |
 | Coverage | 98.07% |
 | Floor in `ci.yml` | 81% |
@@ -376,8 +390,9 @@ actionlint, markdownlint, SQLFluff, and pytest. markdownlint's glob is
 `dev-requirements.txt` includes mypy and Black. `tests/test_mypy_routers.py`
 runs mypy over the configured slice (`routers/`, `ml/`, `scripts/`,
 `app_version.py`, `request_metrics.py`, `db.py`, `flow_api.py`, `flow.py`, and
-the eleven runtime and data helpers) offline, but no workflow runs mypy or
-Black as its own step.
+the eleven runtime and data helpers) offline and checks the README scope
+paragraph against `mypy.ini`, but no workflow runs mypy or Black as its own
+step.
 The README's quality section lists only the gates CI runs: Ruff, npm,
 ShellCheck, yamllint, markdownlint, SQLFluff, Bandit, and pytest.
 
@@ -458,8 +473,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,667 passing tests
-  (1,677 collected, 10 skipped) and 98.07% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,668 passing tests
+  (1,678 collected, 10 skipped) and 98.07% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg
