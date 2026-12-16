@@ -218,9 +218,11 @@ extended the Market Briefing doc check to the endpoint paths in
 pass executed the generic `web/app.js` request helpers in Node under
 `tests/test_web_app_requests.py`. A further pass added an offline check that
 every `tests/...py` path named in `README.md` resolves to an existing file. A
-follow-up pass fixed dark on dark text on
-the Economic Calendar page (`web/calendar.html`) in the dark theme, and raised
-card text contrast to WCAG AA in both themes (reported 16 December 2026).
+further pass executes the shared `web/app.js` theme initialization and toggle
+and active-navigation highlighting in Node under
+`tests/test_web_app_shell.py`. A follow-up pass fixed dark on dark text on the
+Economic Calendar page (`web/calendar.html`) in the dark theme, and raised card
+text contrast to WCAG AA in both themes (reported 16 December 2026).
 
 ## Now
 
@@ -422,6 +424,14 @@ HTTP-error, malformed-JSON, and network-error paths, abort handling, card
 hiding with and without an enclosing card, ticker encoding, query
 construction, and snapshot error rejection.
 
+The shared `web/app.js` shell is covered in Node.
+`tests/test_web_app_shell.py` executes `getPreferredTheme`, `applyTheme`,
+`toggleTheme`, `initTheme`, and `highlightActiveNavLink` with a deterministic
+DOM and in-memory storage. It covers stored-theme priority, system preference,
+the light fallback without `matchMedia`, an empty saved theme, toggling both
+ways, a page without the toggle button, the `DOMContentLoaded` path, and
+active-link highlighting including the root-path `index.html` fallback.
+
 The README test-path check is done. `tests/test_readme_test_paths.py`
 extracts every `tests/...py` path named in `README.md` offline and fails when
 one does not resolve to an existing file in the repository. Paths in commands,
@@ -470,12 +480,12 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,747 |
+| Passed | 1,748 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 21,478 |
-| Missed | 406 |
+| Statements | 21,496 |
+| Missed | 407 |
 | Coverage | 98.11% |
 | Floor in `ci.yml` | 81% |
 
@@ -556,7 +566,9 @@ Open pull requests are listed under [Current state](#current-state).
   `tests/test_web_request_queue.py` executes `web/request-queue.js`,
   `tests/test_holdings_transfer.py` executes `web/holdings-transfer.js`,
   `tests/test_web_since_last_view.py` executes the `web/app.js` since-last-view
-  and revisit-marker helpers, and `tests/test_web_app_compare_radar.py`
+  and revisit-marker helpers, `tests/test_web_app_shell.py` executes the shared
+  theme initialization, toggle, and active-nav shell, and
+  `tests/test_web_app_compare_radar.py`
   executes the `web/app.js` compare, radar, sparkline, and exploration-rail
   helpers, `tests/test_web_app_fundamentals_related.py` executes the
   fundamentals, related-stock, and number-format helpers, and
@@ -584,8 +596,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,747 passing tests
-  (1,757 collected, 10 skipped) and 98.11% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,748 passing tests
+  (1,758 collected, 10 skipped) and 98.11% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg
