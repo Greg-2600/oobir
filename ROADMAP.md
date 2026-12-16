@@ -324,6 +324,12 @@ The static-asset check is done. `tests/test_web_static_assets.py` parses every
 external URLs and in-page fragments. Companion tests reject missing files,
 directory escapes, unregistered routes, and empty references.
 
+The navigation-link check is done. `tests/test_web_nav_links.py` extracts the
+`NAV_LINKS` targets from `web/nav.js` with a regular expression and checks that
+each one resolves to an existing top-level `web/*.html` page. Companion tests
+reject missing pages, duplicates, external URLs, non-HTML targets, directory
+escapes, and empty references.
+
 ## Next
 
 1. **(S)** Execute the remaining `web/app.js` result-panel renderers
@@ -331,10 +337,7 @@ directory escapes, unregistered routes, and empty references.
    and the AI-buys loader) in Node with deterministic DOM and fetch stubs.
    These paths are independent of the holdings pages edited by pull request
    [#262](https://github.com/Greg-2600/oobir/pull/262).
-2. **(S)** Add an offline check that every link in `web/nav.js` resolves to an
-   existing `web/*.html` page, so renamed or removed pages fail without a
-   browser.
-3. **(S)** Add an offline check that every route bullet in the README's API
+2. **(S)** Add an offline check that every route bullet in the README's API
    Endpoints section matches a route in `tests/snapshots/flow_api_routes.json`,
    so renamed or removed endpoints fail fast.
 
@@ -372,11 +375,11 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,679 |
+| Passed | 1,691 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 20,904 |
+| Statements | 20,977 |
 | Missed | 402 |
 | Coverage | 98.08% |
 | Floor in `ci.yml` | 81% |
@@ -484,8 +487,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,679 passing tests
-  (1,689 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,691 passing tests
+  (1,701 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg
