@@ -115,9 +115,7 @@ class TestAzureComposeDeployRecovery(unittest.TestCase):
 
     def test_web_health_failure_restarts_web_once_and_retries(self):
         text = _read("deploy/azure-compose/scripts/remote-deploy.sh")
-        health_check = (
-            'wait_http_200 "http://127.0.0.1:2009/api/health"'
-        )
+        health_check = 'wait_http_200 "http://127.0.0.1:2009/api/health"'
         self.assertEqual(text.count(health_check), 2)
         self.assertEqual(text.count("compose restart web"), 1)
         self.assertIn("restarting oobir-web once", text)

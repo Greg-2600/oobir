@@ -24,9 +24,7 @@ LEGACY_TEST_KEY = "test-api-key-12345"
 
 COMPOSE_SERVICE = re.compile(r"^  ([A-Za-z0-9_.-]+):\s*$")
 PROXY_TARGET = re.compile(r"proxy_pass\s+http://([^/:\s;]+)(?::(\d+))?")
-UPSTREAM_VAR = re.compile(
-    r"set\s+(\$[A-Za-z_][A-Za-z0-9_]*)\s+([A-Za-z0-9_.-]+);"
-)
+UPSTREAM_VAR = re.compile(r"set\s+(\$[A-Za-z_][A-Za-z0-9_]*)\s+([A-Za-z0-9_.-]+);")
 IPV4 = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
 
 

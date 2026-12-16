@@ -91,9 +91,7 @@ class TestComposeNginxUpstreamRefresh(unittest.TestCase):
                 )
 
     def test_preserves_each_location_uri(self):
-        self.assertIn(
-            "proxy_pass http://$oobir_upstream:2009/api/health;", self.text
-        )
+        self.assertIn("proxy_pass http://$oobir_upstream:2009/api/health;", self.text)
         self.assertIn("proxy_pass http://$oobir_upstream:2009;", self.text)
         self.assertEqual(
             self.text.count("proxy_pass http://$oobir_upstream:2009$request_uri;"),
@@ -111,9 +109,7 @@ class TestComposeNginxUpstreamRefresh(unittest.TestCase):
             {"OOBIR_API_KEY": "dummy-test-api-key"},
             compose_filter.replace("$$", "$"),
         )
-        self.assertIn(
-            "proxy_set_header X-API-Key dummy-test-api-key;", rendered
-        )
+        self.assertIn("proxy_set_header X-API-Key dummy-test-api-key;", rendered)
         self.assertNotIn("${OOBIR_API_KEY}", rendered)
         self.assertIn("set $oobir_upstream oobir-app;", rendered)
         self.assertIn("proxy_pass http://$oobir_upstream:2009$request_uri;", rendered)
