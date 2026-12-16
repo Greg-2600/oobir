@@ -442,6 +442,19 @@ and price-history chart dates and news-marker titles now pass through it
 before markup or attribute insertion. The Node renderer tests pin the escaped
 output.
 
+The remaining inline page scripts were audited for escaping gaps. The
+fundamental screener now escapes provider-derived ticker, company, sector, and
+recommendation values in its table markup, attributes, badge, and fetch error
+text. The optimizer escapes ticker labels in its optimal and minimum-volatility
+weight rows, the volatility page escapes analysis error messages, and the
+backtest trade log and strategy comparison escape provider dates and ticker
+labels. The other remaining inline scripts interpolate only local constants or
+numeric formatting into markup, or write through `textContent`; the three
+holdings pages stay out of this pass until
+[#262](https://github.com/Greg-2600/oobir/pull/262) merges or closes. The
+existing Node tests for the screener, optimizer, volatility, and backtest pages
+now cover quote-bearing and markup-bearing values.
+
 ## Next
 
 1. **(S)** Add an offline check that every `tests/...py` path named in
@@ -454,9 +467,6 @@ output.
 3. **(S)** Extend the offline test-path check to `docs/*.md`, `DEPLOY.md`, and
    `tests/ui/README.md`, so documented pytest commands cannot point at renamed
    files.
-4. **(S)** Audit the remaining inline page scripts for provider-derived values
-   interpolated into markup or attributes, escape them with the local
-   `escapeHtml` helper, and cover quote-bearing values in their Node tests.
 
 The remaining browser-script gaps for the three holdings pages that pull
 request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
