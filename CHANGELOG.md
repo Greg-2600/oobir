@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_web_nav_links.py` now checks offline that every top-level
+  `web/*.html` page is reachable from `NAV_LINKS` or `ALIASES`, and that every
+  alias key and target names an existing page and a `NAV_LINKS` target.
+  Companion tests cover the alias parser, duplicate keys, missing pages,
+  invalid keys and targets, and unreachable pages.
 - `tests/test_ml_predictions_docs_routes.py` checks offline that the `Method`
   and `Path` rows in the `docs/ML_PREDICTIONS.md` API reference table match GET
   routes in `tests/snapshots/flow_api_routes.json`. Query strings and fragments
