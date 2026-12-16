@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_market_briefing_docs_routes.py` now also checks every `/api/...`
+  endpoint path in `docs/MARKET_BRIEFING.md` against GET routes in
+  `tests/snapshots/flow_api_routes.json`. Query strings and fragments are
+  ignored, the `/api/...` placeholder and external URLs are skipped, and stale
+  or non-GET paths fail. Companion tests cover the parser and failure modes.
 - `tests/test_markdown_local_links.py` now checks every tracked Markdown file,
   including `CHANGELOG.md`, `DEPLOY.md`, `ROADMAP.md`,
   `deploy/azure-compose/README.md`, and `tests/ui/README.md`, in addition to

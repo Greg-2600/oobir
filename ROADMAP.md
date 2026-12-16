@@ -1,6 +1,6 @@
 # OOBIR roadmap (December 2026)
 
-This is the roadmap for `main` at `c589f45` (14 December 2026). It replaces the
+This is the roadmap for `main` at `35d020c` (16 December 2026). It replaces the
 10 December snapshot, which replaced the November plan in pull request
 [#75](https://github.com/Greg-2600/oobir/pull/75). That pull request was closed
 on 4 December 2026 without merging. There was no `ROADMAP.md` on `main` before
@@ -105,7 +105,7 @@ and no item below depends on them.
 
 ## Done since November
 
-From 1 November through 14 December 2026, `main` gained the CI gate the
+From 1 November through 16 December 2026, `main` gained the CI gate the
 November plan was waiting on, then the security, data, router, test, and deploy
 work below. Pull request numbers are the ones in the merge commits on `main`.
 
@@ -206,7 +206,13 @@ check in `tests/test_mypy_routers.py`. A further pass executed the remaining
 `renderDecisionSummary`, `renderTradingStrategy`, and `loadAIBuys`) in Node
 under `tests/test_web_app_result_panels.py`, fixing the decision-summary
 stale-response ticker resolution, non-string reason codes, unescaped strategy
-label and confidence text, and malformed AI-buys entries.
+label and confidence text, and malformed AI-buys entries. Recent test-only
+passes added offline checks for the mypy scope and configured paths (#325 and
+#327), static web asset references (#328), navigation links (#329), README API
+route bullets (#330), and relative links in every tracked Markdown file (#331
+and #333); #332 checked the README Market Briefing endpoint table. This pass
+extends the Market Briefing doc check to the endpoint paths in
+`docs/MARKET_BRIEFING.md`.
 
 ## Now
 
@@ -380,11 +386,25 @@ including `CHANGELOG.md`, `DEPLOY.md`, `ROADMAP.md`,
 `README.md` and `docs/*.md`. Companion tests prove that broken links in the
 remaining and nested Markdown files are reported.
 
+The `docs/MARKET_BRIEFING.md` endpoint-path check is done.
+`tests/test_market_briefing_docs_routes.py` now extracts every `/api/...` path
+from the guide, ignores the `/api/...` placeholder and external URLs, strips
+query strings and fragments, and fails when a documented path is not a GET
+route in `tests/snapshots/flow_api_routes.json`. Companion tests cover the
+parser and stale and non-GET registered routes.
+
 ## Next
 
-1. **(S)** Add an offline check that the endpoint paths in
-   `docs/MARKET_BRIEFING.md` match GET routes in
-   `tests/snapshots/flow_api_routes.json`.
+1. **(S)** Add an offline check that the `Method` and `Path` rows in
+   `docs/ML_PREDICTIONS.md` match GET routes in
+   `tests/snapshots/flow_api_routes.json`, stripping query strings and
+   fragments and rejecting stale, wrong-method, duplicate, or malformed rows.
+2. **(S)** Add an offline check that every top-level `web/*.html` page is
+   reachable from `NAV_LINKS` or `ALIASES` in `web/nav.js`, and that every
+   alias key and target names a real page and nav link.
+3. **(S)** Execute the generic `web/app.js` request helpers in Node:
+   `fetchData` error handling, `hideCardIfEmpty`, and `fetchStockSnapshot`,
+   under `tests/test_web_app_requests.py`.
 
 The remaining browser-script gaps for the three holdings pages that pull
 request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
@@ -420,11 +440,11 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,717 |
+| Passed | 1,720 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 21,248 |
+| Statements | 21,271 |
 | Missed | 406 |
 | Coverage | 98.09% |
 | Floor in `ci.yml` | 81% |
@@ -534,8 +554,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,717 passing tests
-  (1,727 collected, 10 skipped) and 98.09% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,720 passing tests
+  (1,730 collected, 10 skipped) and 98.09% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg

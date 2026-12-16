@@ -1,8 +1,9 @@
-"""Offline contract tests: the Market Briefing endpoint table matches GET routes.
+"""Offline contract tests: the Market Briefing endpoint docs match GET routes.
 
 ``tests/snapshots/flow_api_routes.json`` is the canonical registered-route
 snapshot. These tests keep the README's "Endpoints Used by the Market Briefing"
-table from drifting when a router gains a route or changes a method.
+table and the endpoint paths in ``docs/MARKET_BRIEFING.md`` from drifting when a
+router gains a route or changes a method.
 """
 
 import json
@@ -14,12 +15,16 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 README = (ROOT / "README.md").read_text(encoding="utf-8")
+MARKET_BRIEFING_DOC = (ROOT / "docs" / "MARKET_BRIEFING.md").read_text(encoding="utf-8")
 ROUTES = json.loads(
     (ROOT / "tests" / "snapshots" / "flow_api_routes.json").read_text(encoding="utf-8")
 )
 _MARKET_BRIEFING_TABLE_ROW = re.compile(r"^\|\s*(?P<target>[^|]*?)\s*\|")
 _TABLE_SEPARATOR_CELL = re.compile(r"^:?-{3,}:?$")
 _ROUTE_CODE_SPAN = re.compile(r"^`(?P<method>[A-Z]+)\s+(?P<path>[^`]+)`$")
+_DOCUMENTED_API_PATH = re.compile(
+    r"(?<![A-Za-z0-9_./-])/api/[A-Za-z0-9_{}][A-Za-z0-9_{}/-]*"
+)
 
 
 def _market_briefing_section():
@@ -142,3 +147,63 @@ def test_market_briefing_route_check_rejects_non_get_routes_even_if_registered()
 def test_market_briefing_table_parser_rejects_malformed_rows(line):
     with pytest.raises(ValueError, match="Market Briefing"):
         _documented_market_briefing_routes(line + "\n")
+
+
+def _documented_market_briefing_doc_paths(text):
+    """Extract documented ``/api/...`` endpoint paths from the guide."""
+    return [match.group(0) for match in _DOCUMENTED_API_PATH.finditer(text)]
+
+
+def _market_briefing_doc_path_problems(text, routes):
+    """Return a reason for each documented path that is not a snapshot GET route."""
+    allowed_get_paths = {route["path"] for route in routes if "GET" in route["methods"]}
+    problems = []
+    for path in _documented_market_briefing_doc_paths(text):
+        if path not in allowed_get_paths:
+            problems.append(
+                "MARKET_BRIEFING.md endpoint path is not a GET route in snapshot: "
+                f"{path}"
+            )
+    return problems
+
+
+def test_market_briefing_doc_endpoint_paths_match_snapshot():
+    paths = _documented_market_briefing_doc_paths(MARKET_BRIEFING_DOC)
+    assert "/api/batch/price-history" in paths
+    assert "/api/fundamentals/{symbol}" in paths
+    assert _market_briefing_doc_path_problems(MARKET_BRIEFING_DOC, ROUTES) == []
+
+
+def test_market_briefing_doc_path_parser_strips_query_strings_and_fragments():
+    text = (
+        "Calls `/api/batch/price-history?symbols=SPY,QQQ` and "
+        "`/api/fundamentals/{symbol}#company`.\n"
+        "Use `/api/...` on the serving origin, and ignore "
+        "`https://example.com/api/health`.\n"
+    )
+    assert _documented_market_briefing_doc_paths(text) == [
+        "/api/batch/price-history",
+        "/api/fundamentals/{symbol}",
+    ]
+
+
+def test_market_briefing_doc_path_check_reports_stale_and_non_get_routes():
+    routes = [
+        {"path": "/api/batch/calendar", "methods": ["GET"], "name": "calendar"},
+        {"path": "/api/cache-flush", "methods": ["POST"], "name": "flush"},
+    ]
+    text = (
+        "Valid `/api/batch/calendar`, stale `/api/batch/renamed`, "
+        "and write `/api/cache-flush`.\n"
+    )
+
+    assert _market_briefing_doc_path_problems(text, routes) == [
+        (
+            "MARKET_BRIEFING.md endpoint path is not a GET route in snapshot: "
+            "/api/batch/renamed"
+        ),
+        (
+            "MARKET_BRIEFING.md endpoint path is not a GET route in snapshot: "
+            "/api/cache-flush"
+        ),
+    ]
