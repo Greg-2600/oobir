@@ -338,7 +338,7 @@ function run() {
             ) !== -1
         );
         assert.ok(html.indexOf('href="https://example.test/n?a=1&amp;b=2"') !== -1);
-        assert.ok(html.indexOf('title="Earnings &quot;beat&quot; & guidance"') !== -1);
+        assert.ok(html.indexOf('title="Earnings &quot;beat&quot; &amp; guidance"') !== -1);
         assert.ok(html.indexOf('🟢') !== -1);
         assert.ok(html.indexOf('color: #047857;') !== -1);
 
@@ -501,6 +501,31 @@ function run() {
         card.style.display = '';
         page.renderCalendar({ 'Earnings Date': [] }, container);
         assert.strictEqual(card.style.display, 'none');
+
+        card.style.display = '';
+        page.renderCalendar({
+            'Dividend Date': '<img src=x onerror=alert(1)>'
+        }, container);
+        const escapedCalendar = container.innerHTML;
+        assert.strictEqual(escapedCalendar.indexOf('<img'), -1);
+        assert.ok(
+            escapedCalendar.indexOf('&lt;img src=x onerror=alert(1)&gt;') !== -1
+        );
+    }
+
+    // Price-history dates are escaped in tooltips and date labels.
+    {
+        const app = makeApp();
+        const page = app.page;
+        const container = node(app, 'price-history-data');
+        const history = makeHistory(3);
+        history[1].Date = '<img src=x onerror=alert(1)>';
+        history[2].Date = '<img src=x onerror=alert(1)>';
+        page.newsArticles = [];
+        page.renderPriceHistory({ data: history }, container);
+        const html = container.innerHTML;
+        assert.strictEqual(html.indexOf('<img'), -1);
+        assert.ok(html.indexOf('&lt;img src=x onerror=alert(1)&gt;') !== -1);
     }
 
     console.log('app.js price history, analyst target, and calendar tests passed');

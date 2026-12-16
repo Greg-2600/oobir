@@ -218,7 +218,10 @@ extended the Market Briefing doc check to the endpoint paths in
 pass executed the generic `web/app.js` request helpers in Node under
 `tests/test_web_app_requests.py`. A follow-up pass fixed dark on dark text on
 the Economic Calendar page (`web/calendar.html`) in the dark theme, and raised
-card text contrast to WCAG AA in both themes (reported 16 December 2026).
+card text contrast to WCAG AA in both themes (reported 16 December 2026). A
+further pass made `web/app.js` escape quotes and nullish values in
+`escapeHtml`, and escaped the remaining provider-derived recommendation, metric
+table, calendar, and price-chart dates and news-marker titles.
 
 ## Now
 
@@ -420,6 +423,14 @@ HTTP-error, malformed-JSON, and network-error paths, abort handling, card
 hiding with and without an enclosing card, ticker encoding, query
 construction, and snapshot error rejection.
 
+The `web/app.js` HTML escaping gap is closed. `escapeHtml` now escapes
+ampersands, angle brackets, double quotes, and single quotes, and returns an
+empty string for nullish input, matching the other page scripts. The
+fundamentals recommendation label, metric-table values, calendar event dates,
+and price-history chart dates and news-marker titles now pass through it
+before markup or attribute insertion. The Node renderer tests pin the escaped
+output.
+
 ## Next
 
 1. **(S)** Add an offline check that every `tests/...py` path named in
@@ -429,6 +440,12 @@ construction, and snapshot error rejection.
    (`getPreferredTheme`, `applyTheme`, `initTheme`, and `toggleTheme`) and
    `highlightActiveNavLink` in Node under `tests/test_web_app_shell.py`, with
    stored-theme, preferred-scheme, and active-link fallbacks.
+3. **(S)** Extend the offline test-path check to `docs/*.md`, `DEPLOY.md`, and
+   `tests/ui/README.md`, so documented pytest commands cannot point at renamed
+   files.
+4. **(S)** Audit the remaining inline page scripts for provider-derived values
+   interpolated into markup or attributes, escape them with the local
+   `escapeHtml` helper, and cover quote-bearing values in their Node tests.
 
 The remaining browser-script gaps for the three holdings pages that pull
 request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
