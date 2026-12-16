@@ -1,9 +1,9 @@
-"""Offline contract: relative Markdown links in the docs resolve to files.
+"""Offline contract: relative Markdown links in tracked docs resolve to files.
 
-Every relative link or image target in ``README.md`` and ``docs/*.md`` must
-point to an existing file in the repository. External URLs, protocol-relative
-URLs, and in-page anchors are ignored. Moved or renamed documentation then
-fails in the default suite without opening a browser.
+Every relative link or image target in the repository's tracked Markdown files
+must point to an existing file in the repository. External URLs,
+protocol-relative URLs, and in-page anchors are ignored. Moved or renamed
+documentation then fails in the default suite without opening a browser.
 """
 
 import re
@@ -13,7 +13,15 @@ from urllib.parse import unquote, urlsplit
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-MARKDOWN_FILES = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]
+MARKDOWN_FILES = [
+    ROOT / "README.md",
+    ROOT / "CHANGELOG.md",
+    ROOT / "DEPLOY.md",
+    ROOT / "ROADMAP.md",
+    ROOT / "deploy" / "azure-compose" / "README.md",
+    ROOT / "tests" / "ui" / "README.md",
+    *sorted((ROOT / "docs").glob("*.md")),
+]
 
 _INLINE_LINK = re.compile(
     r"!?\[(?:[^\]\\]|\\.)*\]\(\s*(?:<(?P<angle>[^>]+)>|(?P<bare>[^\s)]+))[^)]*\)"
@@ -80,10 +88,14 @@ def _local_link_problems(targets, markdown_file, root):
     return problems
 
 
-def _all_broken_links(root):
+def _all_broken_links(root, markdown_files=None):
+    root = Path(root).resolve()
+    if markdown_files is None:
+        markdown_files = MARKDOWN_FILES
     problems = []
-    for markdown_file in MARKDOWN_FILES:
-        relative_file = markdown_file.relative_to(ROOT)
+    for markdown_file in markdown_files:
+        markdown_file = Path(markdown_file)
+        relative_file = markdown_file.resolve().relative_to(root)
         text = markdown_file.read_text(encoding="utf-8")
         for problem in _local_link_problems(
             _markdown_link_targets(text), markdown_file, root
@@ -95,6 +107,16 @@ def _all_broken_links(root):
 def test_markdown_files_are_present():
     assert MARKDOWN_FILES[0].name == "README.md"
     assert any(path.name == "OPERATIONS.md" for path in MARKDOWN_FILES)
+    relative = {path.relative_to(ROOT) for path in MARKDOWN_FILES}
+    expected = {
+        Path("CHANGELOG.md"),
+        Path("DEPLOY.md"),
+        Path("ROADMAP.md"),
+        Path("deploy/azure-compose/README.md"),
+        Path("tests/ui/README.md"),
+    }
+    assert expected <= relative
+    assert all(path.is_file() for path in MARKDOWN_FILES)
 
 
 def test_every_relative_markdown_link_resolves_to_an_existing_file():
@@ -192,3 +214,45 @@ def test_all_broken_links_reports_failures(tmp_path, text, reason):
 
     assert len(problems) == 1
     assert reason in problems[0]
+
+
+def test_all_broken_links_reports_failures_in_remaining_markdown_files(tmp_path):
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "GUIDE.md").write_text("# Guide\n", encoding="utf-8")
+    (tmp_path / "README.md").write_text("# Root\n", encoding="utf-8")
+    (tmp_path / "CHANGELOG.md").write_text("# Changelog\n", encoding="utf-8")
+    (tmp_path / "ROADMAP.md").write_text("# Roadmap\n", encoding="utf-8")
+    deploy = tmp_path / "deploy" / "azure-compose"
+    deploy.mkdir(parents=True)
+    deploy_readme = deploy / "README.md"
+    deploy_readme.write_text("[Guide](../../docs/GUIDE.md)\n", encoding="utf-8")
+    tests_ui = tmp_path / "tests" / "ui"
+    tests_ui.mkdir(parents=True)
+    tests_readme = tests_ui / "README.md"
+    tests_readme.write_text("[Guide](../../docs/GUIDE.md)\n", encoding="utf-8")
+    deploy_guide = tmp_path / "DEPLOY.md"
+    deploy_guide.write_text("[Gone](docs/gone.md)\n", encoding="utf-8")
+    files = [
+        tmp_path / "README.md",
+        tmp_path / "CHANGELOG.md",
+        deploy_guide,
+        tmp_path / "ROADMAP.md",
+        deploy_readme,
+        tests_readme,
+    ]
+
+    problems = _all_broken_links(tmp_path, files)
+
+    assert problems == ["DEPLOY.md: 'docs/gone.md': target does not exist"]
+
+
+def test_all_broken_links_covers_nested_ui_readme(tmp_path):
+    tests_ui = tmp_path / "tests" / "ui"
+    tests_ui.mkdir(parents=True)
+    readme = tests_ui / "README.md"
+    readme.write_text("[Gone](../gone.md)\n", encoding="utf-8")
+
+    problems = _all_broken_links(tmp_path, [readme])
+
+    assert problems == ["tests/ui/README.md: '../gone.md': target does not exist"]
