@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_markdown_local_links.py` now checks every tracked Markdown file,
+  including `CHANGELOG.md`, `DEPLOY.md`, `ROADMAP.md`,
+  `deploy/azure-compose/README.md`, and `tests/ui/README.md`, in addition to
+  `README.md` and `docs/*.md`. Companion tests prove that broken links in the
+  remaining and nested Markdown files are reported.
 - `tests/test_market_briefing_docs_routes.py` checks offline that every route
   in the README's "Endpoints Used by the Market Briefing" table matches a GET
   route in `tests/snapshots/flow_api_routes.json`. Query strings and fragments

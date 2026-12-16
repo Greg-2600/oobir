@@ -373,13 +373,16 @@ Companion tests cover the parser, header and separator rows, stale and
 wrong-method routes (including a registered non-GET route), duplicates, and
 malformed rows.
 
+The remaining Markdown relative-link coverage is done.
+`tests/test_markdown_local_links.py` now checks every tracked Markdown file,
+including `CHANGELOG.md`, `DEPLOY.md`, `ROADMAP.md`,
+`deploy/azure-compose/README.md`, and `tests/ui/README.md`, in addition to
+`README.md` and `docs/*.md`. Companion tests prove that broken links in the
+remaining and nested Markdown files are reported.
+
 ## Next
 
-1. **(S)** Extend the mandatory offline Markdown relative-link check to the
-   remaining tracked Markdown files (`DEPLOY.md`, `CHANGELOG.md`, `ROADMAP.md`,
-   and `tests/ui/README.md`), so links outside `README.md` and `docs/*.md`
-   fail fast too.
-2. **(S)** Add an offline check that the endpoint paths in
+1. **(S)** Add an offline check that the endpoint paths in
    `docs/MARKET_BRIEFING.md` match GET routes in
    `tests/snapshots/flow_api_routes.json`.
 
@@ -398,7 +401,7 @@ change there is a maintainer decision.
    in Node once #262 lands. That branch edits all three pages, so a test that
    parses their current inline scripts would conflict with it.
 3. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. The
-   current run measures 98.08% with the same flags, so a drop of more than 17
+   current run measures 98.09% with the same flags, so a drop of more than 17
    points still passes. This is a maintainer decision and a CI workflow change;
    automated roadmap pull requests should leave the workflow untouched.
 
@@ -417,13 +420,13 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,715 |
+| Passed | 1,717 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 21,213 |
-| Missed | 407 |
-| Coverage | 98.08% |
+| Statements | 21,248 |
+| Missed | 406 |
+| Coverage | 98.09% |
 | Floor in `ci.yml` | 81% |
 
 The 10 skips are the whole of `tests/test_postgres_integration.py`. The skip
@@ -531,8 +534,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,715 passing tests
-  (1,725 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,717 passing tests
+  (1,727 collected, 10 skipped) and 98.09% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg
