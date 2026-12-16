@@ -50,7 +50,9 @@ routes. Four are FastAPI documentation routes (`/openapi.json`, `/docs`,
 under `/api/`, plus `/`, `/health`, `/health/ollama`, `/health/deps`, and
 `/metrics`. The README says 51 endpoints in every public section, matching the
 51 `/api/` routes, and `tests/test_readme_public_counts.py` plus
-`tests/test_api_docs_routes.py` pin that contract. `GET /api/version` is one of
+`tests/test_api_docs_routes.py` pin that contract. `tests/test_api_docs_routes.py`
+also checks that every README route bullet matches the route snapshot.
+`GET /api/version` is one of
 those routes, added in #255. It returns the product version and the optional
 `OOBIR_GIT_SHA` commit (`unknown` when the variable is absent). Dockerfiles,
 workflows, and the Kubernetes manifests do not set that variable.
@@ -346,11 +348,21 @@ pass also fixed the decision-summary stale-response guard to resolve the header
 ticker, coerced non-string reason codes, escaped the strategy label and
 confidence text, and filtered malformed AI-buys entries.
 
+The README API route bullet check is done. `tests/test_api_docs_routes.py` now
+parses every route bullet in the README API Endpoints section, strips query
+strings and fragments, and fails when a documented method and path is missing
+from `tests/snapshots/flow_api_routes.json`, duplicated, or malformed.
+Companion tests prove stale, wrong-method, duplicate, and malformed bullets are
+reported.
+
 ## Next
 
-1. **(S)** Add an offline check that every route bullet in the README's API
-   Endpoints section matches a route in `tests/snapshots/flow_api_routes.json`,
-   so renamed or removed endpoints fail fast.
+1. **(S)** Add an offline check that every relative Markdown link in
+   `README.md` and `docs/*.md` resolves to an existing file in the repository,
+   so moved or renamed documentation fails fast.
+2. **(S)** Add an offline check that the routes in the README's "Endpoints Used
+   by the Market Briefing" table match GET routes in
+   `tests/snapshots/flow_api_routes.json`.
 
 The remaining browser-script gaps for the three holdings pages that pull
 request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
@@ -386,11 +398,11 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,692 |
+| Passed | 1,698 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 20,995 |
+| Statements | 21,039 |
 | Missed | 403 |
 | Coverage | 98.08% |
 | Floor in `ci.yml` | 81% |
@@ -500,8 +512,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,692 passing tests
-  (1,702 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,698 passing tests
+  (1,708 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg

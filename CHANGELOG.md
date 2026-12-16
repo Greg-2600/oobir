@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_api_docs_routes.py` now parses every route bullet in the README
+  API Endpoints section and fails when a documented method and path is missing
+  from `tests/snapshots/flow_api_routes.json`, duplicated, or malformed.
+  Query strings and fragments are ignored. Companion tests cover the parser and
+  stale, wrong-method, duplicate, and malformed bullets.
 - Offline Node coverage for the remaining result-panel renderers in
   `web/app.js`. `tests/test_web_app_result_panels.py` uses a deterministic DOM
   and fetch stubs to cover the technical-signal cards, the decision summary
