@@ -331,14 +331,18 @@ async function run() {
         assert.strictEqual(page.formatLargeNumber('x'), 'N/A');
     }
 
-    // escapeHtml uses the DOM text node, and tooltip only wraps known metric
-    // names with their escaped help text.
+    // escapeHtml neutralises markup, attribute-breaking quotes, and nullish
+    // input, and tooltip only wraps known metric names with escaped help text.
     {
         const page = boot().page;
         const escaped = page.escapeHtml('<script>alert("x") & more</script>');
         assert.ok(escaped.indexOf('<script>') === -1);
         assert.ok(escaped.indexOf('&lt;script&gt;') !== -1);
+        assert.ok(escaped.indexOf('&quot;x&quot;') !== -1);
         assert.ok(escaped.indexOf('&amp; more') !== -1);
+        assert.strictEqual(page.escapeHtml(`"quoted" & 'single'`), '&quot;quoted&quot; &amp; &#39;single&#39;');
+        assert.strictEqual(page.escapeHtml(null), '');
+        assert.strictEqual(page.escapeHtml(undefined), '');
 
         const wrapped = page.tooltip('P/E Ratio');
         assert.ok(wrapped.indexOf('class="tooltip-wrapper"') !== -1);
@@ -462,6 +466,23 @@ async function run() {
         assert.ok(
             node(app, 'summary-content').innerHTML.indexOf('No company information available') !== -1
         );
+
+        page.renderFundamentals({
+            shortName: 'Escaped Recommendation',
+            recommendationKey: '<img src=x onerror=alert(1)>'
+        }, node(app, 'fundamentals-escape'));
+        const escapedStats = node(app, 'stock-key-stats').innerHTML;
+        assert.strictEqual(escapedStats.indexOf('<img'), -1);
+        assert.ok(escapedStats.indexOf('&lt;img src=x onerror=alert(1)&gt;') !== -1);
+
+        const table = node(app, 'metric-table-escape');
+        page.renderTableWithIndicators(
+            { 'P/E Ratio': '<img src=x onerror=alert(1)>' },
+            table,
+            function () { return { status: 'neutral', icon: '◯', color: '#4b5563' }; }
+        );
+        assert.strictEqual(table.innerHTML.indexOf('<img'), -1);
+        assert.ok(table.innerHTML.indexOf('&lt;img src=x onerror=alert(1)&gt;') !== -1);
     }
 
     // Related stocks render pills, escape free text, explain the fallback

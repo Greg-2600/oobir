@@ -336,6 +336,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- `web/app.js` now escapes ampersands, angle brackets, double quotes, and
+  single quotes for every value, and treats nullish input as an empty string,
+  matching the other page scripts. The fundamentals recommendation label,
+  metric-table values, calendar event dates, and price-history chart dates and
+  news-marker titles are escaped before insertion into markup or attributes.
+  `tests/test_web_app_fundamentals_related.py`,
+  `tests/test_web_app_price_history_targets_calendar.py`, and
+  `tests/test_web_app_news_sentiment.py` pin the escaped output.
 - The decision summary stale-response guard resolves the ticker from the stock
   header when no current ticker is set, and coerces non-string reason codes
   before escaping. The trading-strategy panel escapes its strategy label and

@@ -2091,7 +2091,7 @@ function renderFundamentals(data, container) {
         if (rec) {
             const recColors = { strongBuy: '#047857', buy: '#047857', hold: '#f59e0b', sell: '#f97316', strongSell: '#b91c1c' };
             const recColor = recColors[rec] || '#4b5563';
-            statsHtml += `<div class="stat-divider"></div><div class="stat-item"><span class="stat-label">Rec:</span><span class="stat-value" style="color:${recColor};text-transform:capitalize;">${rec.replace(/([A-Z])/g, ' $1').trim()}</span></div>`;
+            statsHtml += `<div class="stat-divider"></div><div class="stat-item"><span class="stat-label">Rec:</span><span class="stat-value" style="color:${recColor};text-transform:capitalize;">${escapeHtml(rec.replace(/([A-Z])/g, ' $1').trim())}</span></div>`;
         }
 
         statsEl.innerHTML = statsHtml;
@@ -2271,7 +2271,7 @@ function renderTableWithIndicators(fields, container, evaluateFn) {
                 <td style="padding: 12px 0; font-weight: 500; color: #202124;">${tooltip(key)}</td>
                 <td style="padding: 12px 16px; text-align: right; font-weight: 600; display: flex; align-items: center; justify-content: flex-end; gap: 8px;">
                     <span style="color: ${evaluation.color}; font-size: 1.2em;">${evaluation.icon}</span>
-                    <span style="color: ${evaluation.color};">${value}</span>
+                    <span style="color: ${evaluation.color};">${escapeHtml(value)}</span>
                 </td>
             </tr>
         `;
@@ -2454,7 +2454,7 @@ function renderPriceHistory(data, container) {
                 sentimentColor = '#b91c1c';
             }
 
-            newsMarker = '<a href="' + escapeHtml(firstNewsLink) + '" target="_blank" style="position: absolute; top: -8px; left: 50%; transform: translateX(-50%); font-size: 18px; cursor: pointer; z-index: 10; text-decoration: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.3)); color: ' + sentimentColor + ';" title="' + newsTitle.replace(/"/g, '&quot;') + '">' + sentimentEmoji + '</a>';
+            newsMarker = '<a href="' + escapeHtml(firstNewsLink) + '" target="_blank" style="position: absolute; top: -8px; left: 50%; transform: translateX(-50%); font-size: 18px; cursor: pointer; z-index: 10; text-decoration: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.3)); color: ' + sentimentColor + ';" title="' + escapeHtml(newsTitle) + '">' + sentimentEmoji + '</a>';
         }
 
         // Build indicator HTML
@@ -2469,7 +2469,7 @@ function renderPriceHistory(data, container) {
             indicatorHtml += '<div style="position: absolute; bottom: ' + sma20Percent + '%; width: 100%; height: 1px; background: #3b82f6;"></div>';
         }
 
-        return '<div style="flex: 1; position: relative; height: 100%;" title="' + dateLabel + ': O:$' + open.toFixed(2) + ' H:$' + high.toFixed(2) + ' L:$' + low.toFixed(2) + ' C:$' + close.toFixed(2) + '">' +
+        return '<div style="flex: 1; position: relative; height: 100%;" title="' + escapeHtml(dateLabel) + ': O:$' + open.toFixed(2) + ' H:$' + high.toFixed(2) + ' L:$' + low.toFixed(2) + ' C:$' + close.toFixed(2) + '">' +
             newsMarker +
             indicatorHtml +
             '<div style="position: absolute; bottom: ' + wickTop + '%; width: 2px; height: ' + wickHeight + '%; background: ' + color + '; left: 50%; transform: translateX(-50%);"></div>' +
@@ -2484,14 +2484,14 @@ function renderPriceHistory(data, container) {
             const dateStr = prices[i].Date;
             const base = (typeof dateStr === 'string') ? dateStr.split('T')[0] : dateStr;
             const [, month, day] = base.split('-');
-            labels.push('<div style="flex: 1; text-align: center;">' + month + '/' + day + '</div>');
+            labels.push('<div style="flex: 1; text-align: center;">' + escapeHtml(month) + '/' + escapeHtml(day) + '</div>');
         }
         // Always show last date
         if ((prices.length - 1) % step !== 0) {
             const dateStr = prices[prices.length - 1].Date;
             const base = (typeof dateStr === 'string') ? dateStr.split('T')[0] : dateStr;
             const [, month, day] = base.split('-');
-            labels.push('<div style="flex: 1; text-align: center;">' + month + '/' + day + '</div>');
+            labels.push('<div style="flex: 1; text-align: center;">' + escapeHtml(month) + '/' + escapeHtml(day) + '</div>');
         }
         return labels.join('');
     })();
@@ -2503,7 +2503,7 @@ function renderPriceHistory(data, container) {
         const color = isUp ? 'rgba(34, 197, 94, 0.6)' : 'rgba(239, 68, 68, 0.6)';
 
         const dateLabel = (typeof day.Date === 'string') ? day.Date.split('T')[0] : day.Date;
-        return '<div style="flex: 1; position: relative; height: 100%;" title="' + dateLabel + ': Volume ' + volume.toLocaleString() + '">' +
+        return '<div style="flex: 1; position: relative; height: 100%;" title="' + escapeHtml(dateLabel) + ': Volume ' + volume.toLocaleString() + '">' +
             '<div style="position: absolute; bottom: 0; width: 100%; height: ' + volumePercent + '%; background: ' + color + ';"></div>' +
             '</div>';
     }).join('');
@@ -2515,13 +2515,13 @@ function renderPriceHistory(data, container) {
             const dateStr = prices[i].Date;
             const base = (typeof dateStr === 'string') ? dateStr.split('T')[0] : dateStr;
             const [, month, day] = base.split('-');
-            labels.push('<div style="flex: 1; text-align: center;">' + month + '/' + day + '</div>');
+            labels.push('<div style="flex: 1; text-align: center;">' + escapeHtml(month) + '/' + escapeHtml(day) + '</div>');
         }
         if ((prices.length - 1) % step !== 0) {
             const dateStr = prices[prices.length - 1].Date;
             const base = (typeof dateStr === 'string') ? dateStr.split('T')[0] : dateStr;
             const [, month, day] = base.split('-');
-            labels.push('<div style="flex: 1; text-align: center;">' + month + '/' + day + '</div>');
+            labels.push('<div style="flex: 1; text-align: center;">' + escapeHtml(month) + '/' + escapeHtml(day) + '</div>');
         }
         return labels.join('');
     })();
@@ -2532,7 +2532,7 @@ function renderPriceHistory(data, container) {
         const dateLabel = (typeof prices[idx].Date === 'string')
             ? prices[idx].Date.split('T')[0]
             : prices[idx].Date;
-        return '<div style="flex: 1; height: ' + val + '%; background: ' + color + '; opacity: 0.7;" title="' + dateLabel + ': RSI ' + val.toFixed(1) + '"></div>';
+        return '<div style="flex: 1; height: ' + val + '%; background: ' + color + '; opacity: 0.7;" title="' + escapeHtml(dateLabel) + ': RSI ' + val.toFixed(1) + '"></div>';
     }).join('');
 
     const rsiDateLabelsHtml = (() => {
@@ -2542,13 +2542,13 @@ function renderPriceHistory(data, container) {
             const dateStr = prices[i].Date;
             const base = (typeof dateStr === 'string') ? dateStr.split('T')[0] : dateStr;
             const [, month, day] = base.split('-');
-            labels.push('<div style="flex: 1; text-align: center;">' + month + '/' + day + '</div>');
+            labels.push('<div style="flex: 1; text-align: center;">' + escapeHtml(month) + '/' + escapeHtml(day) + '</div>');
         }
         if ((rsi.length - 1) % step !== 0) {
             const dateStr = prices[rsi.length - 1].Date;
             const base = (typeof dateStr === 'string') ? dateStr.split('T')[0] : dateStr;
             const [, month, day] = base.split('-');
-            labels.push('<div style="flex: 1; text-align: center;">' + month + '/' + day + '</div>');
+            labels.push('<div style="flex: 1; text-align: center;">' + escapeHtml(month) + '/' + escapeHtml(day) + '</div>');
         }
         return labels.join('');
     })();
@@ -2570,9 +2570,9 @@ function renderPriceHistory(data, container) {
                 : prices[idx]?.Date || 'N/A';
 
             if (val >= 0) {
-                return '<div style="flex: 1; height: 100%; display: flex; align-items: center; justify-content: center;"><div style="width: 80%; height: ' + barHeight + '%; background: ' + color + '; margin-top: auto; margin-bottom: 50%; border-radius: 2px;" title="' + dateLabel + ': ' + val.toFixed(4) + '"></div></div>';
+                return '<div style="flex: 1; height: 100%; display: flex; align-items: center; justify-content: center;"><div style="width: 80%; height: ' + barHeight + '%; background: ' + color + '; margin-top: auto; margin-bottom: 50%; border-radius: 2px;" title="' + escapeHtml(dateLabel) + ': ' + val.toFixed(4) + '"></div></div>';
             }
-            return '<div style="flex: 1; height: 100%; display: flex; align-items: center; justify-content: center;"><div style="width: 80%; height: ' + barHeight + '%; background: ' + color + '; margin-top: 50%; border-radius: 2px;" title="' + dateLabel + ': ' + val.toFixed(4) + '"></div></div>';
+            return '<div style="flex: 1; height: 100%; display: flex; align-items: center; justify-content: center;"><div style="width: 80%; height: ' + barHeight + '%; background: ' + color + '; margin-top: 50%; border-radius: 2px;" title="' + escapeHtml(dateLabel) + ': ' + val.toFixed(4) + '"></div></div>';
         }).join('');
     })();
 
@@ -2583,13 +2583,13 @@ function renderPriceHistory(data, container) {
             const dateStr = prices[i].Date;
             const base = (typeof dateStr === 'string') ? dateStr.split('T')[0] : dateStr;
             const [, month, day] = base.split('-');
-            labels.push('<div style="flex: 1; text-align: center;">' + month + '/' + day + '</div>');
+            labels.push('<div style="flex: 1; text-align: center;">' + escapeHtml(month) + '/' + escapeHtml(day) + '</div>');
         }
         if ((histogram.length - 1) % step !== 0) {
             const dateStr = prices[histogram.length - 1].Date;
             const base = (typeof dateStr === 'string') ? dateStr.split('T')[0] : dateStr;
             const [, month, day] = base.split('-');
-            labels.push('<div style="flex: 1; text-align: center;">' + month + '/' + day + '</div>');
+            labels.push('<div style="flex: 1; text-align: center;">' + escapeHtml(month) + '/' + escapeHtml(day) + '</div>');
         }
         return labels.join('');
     })();
@@ -2600,7 +2600,7 @@ function renderPriceHistory(data, container) {
         const dateLabel = (typeof prices[idx].Date === 'string')
             ? prices[idx].Date.split('T')[0]
             : prices[idx].Date;
-        return '<div style="flex: 1; height: ' + val + '%; background: ' + color + '; opacity: 0.7;" title="' + dateLabel + ': ' + val.toFixed(1) + '"></div>';
+        return '<div style="flex: 1; height: ' + val + '%; background: ' + color + '; opacity: 0.7;" title="' + escapeHtml(dateLabel) + ': ' + val.toFixed(1) + '"></div>';
     }).join('');
 
     const stochDateLabelsHtml = (() => {
@@ -2610,13 +2610,13 @@ function renderPriceHistory(data, container) {
             const dateStr = prices[i].Date;
             const base = (typeof dateStr === 'string') ? dateStr.split('T')[0] : dateStr;
             const [, month, day] = base.split('-');
-            labels.push('<div style="flex: 1; text-align: center;">' + month + '/' + day + '</div>');
+            labels.push('<div style="flex: 1; text-align: center;">' + escapeHtml(month) + '/' + escapeHtml(day) + '</div>');
         }
         if ((stoch.length - 1) % step !== 0) {
             const dateStr = prices[stoch.length - 1].Date;
             const base = (typeof dateStr === 'string') ? dateStr.split('T')[0] : dateStr;
             const [, month, day] = base.split('-');
-            labels.push('<div style="flex: 1; text-align: center;">' + month + '/' + day + '</div>');
+            labels.push('<div style="flex: 1; text-align: center;">' + escapeHtml(month) + '/' + escapeHtml(day) + '</div>');
         }
         return labels.join('');
     })();
@@ -2627,7 +2627,7 @@ function renderPriceHistory(data, container) {
         const isUp = day.Close >= day.Open;
         const color = isUp ? 'rgba(34, 197, 94, 0.6)' : 'rgba(239, 68, 68, 0.6)';
 
-        return '<div style="flex: 1; position: relative; height: 100%;" title="' + day.Date + ': Volume ' + volume.toLocaleString() + '">'
+        return '<div style="flex: 1; position: relative; height: 100%;" title="' + escapeHtml(day.Date) + ': Volume ' + volume.toLocaleString() + '">'
             + '<div style="position: absolute; bottom: 0; width: 100%; height: ' + volumePercent + '%; background: ' + color + ';"></div>'
             + '</div>';
     }).join('');
@@ -2635,7 +2635,7 @@ function renderPriceHistory(data, container) {
     const compactRsiBarsHtml = rsi.map(function (val, idx) {
         if (val === null) return '<div style="flex: 1;"></div>';
         const color = val > 70 ? '#b91c1c' : val < 30 ? '#15803d' : '#6b7280';
-        return '<div style="flex: 1; height: ' + val + '%; background: ' + color + '; opacity: 0.7;" title="' + prices[idx].Date + ': RSI ' + val.toFixed(1) + '"></div>';
+        return '<div style="flex: 1; height: ' + val + '%; background: ' + color + '; opacity: 0.7;" title="' + escapeHtml(prices[idx].Date) + ': RSI ' + val.toFixed(1) + '"></div>';
     }).join('');
 
     const compactMacdBarsHtml = (() => {
@@ -2644,14 +2644,14 @@ function renderPriceHistory(data, container) {
             if (val === null) return '<div style="flex: 1;"></div>';
             const h = (Math.abs(val) / maxHist) * 50;
             const color = val >= 0 ? '#15803d' : '#b91c1c';
-            return '<div style="flex: 1; display: flex; align-items: flex-end; justify-content: center; height: 100%;"><div style="width: 100%; height: ' + h + '%; background: ' + color + '; opacity: 0.75;" title="' + prices[idx].Date + ': ' + val.toFixed(3) + '"></div></div>';
+            return '<div style="flex: 1; display: flex; align-items: flex-end; justify-content: center; height: 100%;"><div style="width: 100%; height: ' + h + '%; background: ' + color + '; opacity: 0.75;" title="' + escapeHtml(prices[idx].Date) + ': ' + val.toFixed(3) + '"></div></div>';
         }).join('');
     })();
 
     const compactStochBarsHtml = stoch.map(function (val, idx) {
         if (val === null) return '<div style="flex: 1;"></div>';
         const color = val > 80 ? '#b91c1c' : val < 20 ? '#15803d' : '#6b7280';
-        return '<div style="flex: 1; height: ' + val + '%; background: ' + color + '; opacity: 0.7;" title="' + prices[idx].Date + ': ' + val.toFixed(1) + '"></div>';
+        return '<div style="flex: 1; height: ' + val + '%; background: ' + color + '; opacity: 0.7;" title="' + escapeHtml(prices[idx].Date) + ': ' + val.toFixed(1) + '"></div>';
     }).join('');
 
     // Create candlestick chart with technical indicators
@@ -2885,7 +2885,7 @@ function renderCalendar(data, container) {
     const html = events.map(event => `
         <div class="news-item">
             <div class="news-title">${event.event}</div>
-            <div class="news-meta">${event.date}</div>
+            <div class="news-meta">${escapeHtml(event.date)}</div>
         </div>
     `).join('');
 
@@ -3768,9 +3768,12 @@ function formatLargeNumber(value) {
 }
 
 function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    return String(text ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/\x22/g, '&quot;')
+        .replace(/\x27/g, '&#39;');
 }
 
 // Tooltip system for explaining metrics to non-traders
