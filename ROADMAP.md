@@ -1,6 +1,6 @@
 # OOBIR roadmap (December 2026)
 
-This is the roadmap for `main` at `35d020c` (16 December 2026). It replaces the
+This is the roadmap for `main` at `50e1c71` (16 December 2026). It replaces the
 10 December snapshot, which replaced the November plan in pull request
 [#75](https://github.com/Greg-2600/oobir/pull/75). That pull request was closed
 on 4 December 2026 without merging. There was no `ROADMAP.md` on `main` before
@@ -210,9 +210,10 @@ label and confidence text, and malformed AI-buys entries. Recent test-only
 passes added offline checks for the mypy scope and configured paths (#325 and
 #327), static web asset references (#328), navigation links (#329), README API
 route bullets (#330), and relative links in every tracked Markdown file (#331
-and #333); #332 checked the README Market Briefing endpoint table. This pass
-extends the Market Briefing doc check to the endpoint paths in
-`docs/MARKET_BRIEFING.md`.
+and #333); #332 checked the README Market Briefing endpoint table; #334
+extended the Market Briefing doc check to the endpoint paths in
+`docs/MARKET_BRIEFING.md`. This pass checks the `Method`/`Path` rows in
+`docs/ML_PREDICTIONS.md` against the GET route snapshot.
 
 ## Now
 
@@ -393,16 +394,19 @@ query strings and fragments, and fails when a documented path is not a GET
 route in `tests/snapshots/flow_api_routes.json`. Companion tests cover the
 parser and stale and non-GET registered routes.
 
+The `docs/ML_PREDICTIONS.md` route-table check is done.
+`tests/test_ml_predictions_docs_routes.py` parses the `Method` and `Path` rows
+from the API reference table offline, strips query strings and fragments, and
+fails when a documented route is stale, uses a method other than GET, is
+duplicated, or is malformed. Companion tests cover the parser and each failure
+mode.
+
 ## Next
 
-1. **(S)** Add an offline check that the `Method` and `Path` rows in
-   `docs/ML_PREDICTIONS.md` match GET routes in
-   `tests/snapshots/flow_api_routes.json`, stripping query strings and
-   fragments and rejecting stale, wrong-method, duplicate, or malformed rows.
-2. **(S)** Add an offline check that every top-level `web/*.html` page is
+1. **(S)** Add an offline check that every top-level `web/*.html` page is
    reachable from `NAV_LINKS` or `ALIASES` in `web/nav.js`, and that every
    alias key and target names a real page and nav link.
-3. **(S)** Execute the generic `web/app.js` request helpers in Node:
+2. **(S)** Execute the generic `web/app.js` request helpers in Node:
    `fetchData` error handling, `hideCardIfEmpty`, and `fetchStockSnapshot`,
    under `tests/test_web_app_requests.py`.
 
@@ -440,13 +444,13 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,720 |
+| Passed | 1,731 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 21,271 |
+| Statements | 21,352 |
 | Missed | 406 |
-| Coverage | 98.09% |
+| Coverage | 98.10% |
 | Floor in `ci.yml` | 81% |
 
 The 10 skips are the whole of `tests/test_postgres_integration.py`. The skip
@@ -554,8 +558,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,720 passing tests
-  (1,730 collected, 10 skipped) and 98.09% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,731 passing tests
+  (1,741 collected, 10 skipped) and 98.10% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg
