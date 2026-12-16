@@ -9,6 +9,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_markdown_local_links.py` checks offline that every relative
+  Markdown link, image, and reference definition in `README.md` and
+  `docs/*.md` resolves to an existing repository file. External URLs,
+  protocol-relative URLs, in-page anchors, and code blocks are ignored, while
+  missing files, empty targets, root-relative paths, and directory escapes are
+  reported. The check also fixed two broken links in
+  `docs/MARKET_BRIEFING.md`.
 - `tests/test_api_docs_routes.py` now parses every route bullet in the README
   API Endpoints section and fails when a documented method and path is missing
   from `tests/snapshots/flow_api_routes.json`, duplicated, or malformed.
