@@ -214,7 +214,9 @@ and #333); #332 checked the README Market Briefing endpoint table; #334
 extended the Market Briefing doc check to the endpoint paths in
 `docs/MARKET_BRIEFING.md`. This pass checks the `Method`/`Path` rows in
 `docs/ML_PREDICTIONS.md` against the GET route snapshot. This pass extends the
-`web/nav.js` link check to every top-level page and the alias map.
+`web/nav.js` link check to every top-level page and the alias map. A further
+pass executes the shared `web/app.js` theme initialization and toggle and
+active-navigation highlighting in Node under `tests/test_web_app_shell.py`.
 
 ## Now
 
@@ -408,6 +410,14 @@ as an `ALIASES` key, and that each alias key names a real page while its target
 is both a real page and a `NAV_LINKS` target. Companion tests cover the alias
 parser, duplicate keys, missing and invalid pages, and unreachable pages.
 
+The shared `web/app.js` shell is covered in Node.
+`tests/test_web_app_shell.py` executes `getPreferredTheme`, `applyTheme`,
+`toggleTheme`, `initTheme`, and `highlightActiveNavLink` with a deterministic
+DOM and in-memory storage. It covers stored-theme priority, system preference,
+the light fallback without `matchMedia`, an empty saved theme, toggling both
+ways, a page without the toggle button, the `DOMContentLoaded` path, and
+active-link highlighting including the root-path `index.html` fallback.
+
 ## Next
 
 1. **(S)** Execute the generic `web/app.js` request helpers in Node:
@@ -448,13 +458,13 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,743 |
+| Passed | 1,744 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 21,442 |
-| Missed | 406 |
-| Coverage | 98.11% |
+| Statements | 21,460 |
+| Missed | 407 |
+| Coverage | 98.10% |
 | Floor in `ci.yml` | 81% |
 
 The 10 skips are the whole of `tests/test_postgres_integration.py`. The skip
@@ -534,7 +544,9 @@ Open pull requests are listed under [Current state](#current-state).
   `tests/test_web_request_queue.py` executes `web/request-queue.js`,
   `tests/test_holdings_transfer.py` executes `web/holdings-transfer.js`,
   `tests/test_web_since_last_view.py` executes the `web/app.js` since-last-view
-  and revisit-marker helpers, and `tests/test_web_app_compare_radar.py`
+  and revisit-marker helpers, `tests/test_web_app_shell.py` executes the shared
+  theme initialization, toggle, and active-nav shell, and
+  `tests/test_web_app_compare_radar.py`
   executes the `web/app.js` compare, radar, sparkline, and exploration-rail
   helpers, `tests/test_web_app_fundamentals_related.py` executes the
   fundamentals, related-stock, and number-format helpers, and
@@ -562,8 +574,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,743 passing tests
-  (1,753 collected, 10 skipped) and 98.11% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,744 passing tests
+  (1,754 collected, 10 skipped) and 98.10% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg

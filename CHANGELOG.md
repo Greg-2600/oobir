@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- Offline Node coverage for the shared `web/app.js` shell.
+  `tests/test_web_app_shell.py` executes theme initialization and toggling
+  (stored theme, system preference, light fallback, missing `matchMedia`, and
+  missing toggle button), the `DOMContentLoaded` deferral, and active-navigation
+  highlighting including the root-path `index.html` fallback.
 - `tests/test_web_nav_links.py` now checks offline that every top-level
   `web/*.html` page is reachable from `NAV_LINKS` or `ALIASES`, and that every
   alias key and target names an existing page and a `NAV_LINKS` target.
