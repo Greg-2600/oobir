@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_ml_predictions_docs_routes.py` checks offline that the `Method`
+  and `Path` rows in the `docs/ML_PREDICTIONS.md` API reference table match GET
+  routes in `tests/snapshots/flow_api_routes.json`. Query strings and fragments
+  are stripped, and stale, wrong-method, duplicate, or malformed rows fail.
+  Companion tests cover the parser and each failure mode.
 - `tests/test_market_briefing_docs_routes.py` now also checks every `/api/...`
   endpoint path in `docs/MARKET_BRIEFING.md` against GET routes in
   `tests/snapshots/flow_api_routes.json`. Query strings and fragments are
