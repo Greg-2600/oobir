@@ -4,6 +4,7 @@ These tests read the repository only. They do not call Azure, Docker, or
 GHCR.
 """
 
+import re
 import unittest
 from pathlib import Path
 
@@ -12,6 +13,9 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parent.parent
 STACK = REPO_ROOT / "deploy" / "azure-compose"
 IMAGE = "ghcr.io/greg-2600/oobir@sha256:" + ("ab" * 32)
+ENVSUBST_VAR = re.compile(
+    r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))"
+)
 
 
 def _read(path):
@@ -22,10 +26,22 @@ def _yaml(path):
     return yaml.safe_load((REPO_ROOT / path).read_text(encoding="utf-8"))
 
 
-class TestNginxConfigMap(unittest.TestCase):
-    """The Compose nginx files must stay byte-identical to the live ConfigMap."""
+def _render_with_envsubst_filter(template, env, filter_pattern):
+    """Emulate the nginx entrypoint: substitute only names matching the filter."""
 
-    def test_files_match_oobir_web_nginx(self):
+    def replace(match):
+        name = match.group(1) or match.group(2)
+        if re.fullmatch(filter_pattern, name):
+            return env.get(name, "")
+        return match.group(0)
+
+    return ENVSUBST_VAR.sub(replace, template)
+
+
+class TestNginxConfigMap(unittest.TestCase):
+    """Shared nginx files match the live ConfigMap; Compose adds Docker DNS."""
+
+    def _config_map(self):
         documents = list(yaml.safe_load_all(_read("deploy/k8s/web.yaml")))
         config_map = next(
             doc for doc in documents if doc and doc.get("kind") == "ConfigMap"
@@ -35,10 +51,72 @@ class TestNginxConfigMap(unittest.TestCase):
             set(config_map["data"]),
             {"00-ratelimit.conf", "05-derive-proxy-key.envsh", "default.conf.template"},
         )
-        for key, value in config_map["data"].items():
+        return config_map
+
+    def test_shared_files_match_oobir_web_nginx(self):
+        config_map = self._config_map()
+        for key in ("00-ratelimit.conf", "05-derive-proxy-key.envsh"):
             with self.subTest(key=key):
                 local = (STACK / "nginx" / key).read_bytes()
-                self.assertEqual(local, value.encode("utf-8"))
+                self.assertEqual(local, config_map["data"][key].encode("utf-8"))
+
+    def test_compose_template_uses_docker_dns_upstream(self):
+        config_map = self._config_map()
+        compose = _read("deploy/azure-compose/nginx/default.conf.template")
+        kubernetes = config_map["data"]["default.conf.template"]
+        self.assertIn("resolver 127.0.0.11 valid=10s ipv6=off;", compose)
+        self.assertIn("set $oobir_upstream oobir-app;", compose)
+        self.assertNotIn("resolver 127.0.0.11", kubernetes)
+        self.assertNotIn("$oobir_upstream", kubernetes)
+
+
+class TestComposeNginxUpstreamRefresh(unittest.TestCase):
+    """The Azure web proxy must resolve oobir-app at request time."""
+
+    def setUp(self):
+        self.text = _read("deploy/azure-compose/nginx/default.conf.template")
+
+    def test_uses_docker_embedded_dns_with_short_ttl(self):
+        self.assertIn("resolver 127.0.0.11 valid=10s ipv6=off;", self.text)
+
+    def test_proxies_through_a_variable_upstream(self):
+        self.assertIn("set $oobir_upstream oobir-app;", self.text)
+        self.assertNotRegex(self.text, r"proxy_pass\s+http://oobir-app:2009")
+        targets = re.findall(r"proxy_pass\s+([^;]+);", self.text)
+        self.assertEqual(len(targets), 6)
+        for target in targets:
+            with self.subTest(target=target):
+                self.assertTrue(
+                    target.startswith("http://$oobir_upstream:2009"), target
+                )
+
+    def test_preserves_each_location_uri(self):
+        self.assertIn(
+            "proxy_pass http://$oobir_upstream:2009/api/health;", self.text
+        )
+        self.assertIn("proxy_pass http://$oobir_upstream:2009;", self.text)
+        self.assertEqual(
+            self.text.count("proxy_pass http://$oobir_upstream:2009$request_uri;"),
+            4,
+        )
+
+    def test_upstream_variable_survives_the_envsubst_filter(self):
+        compose = _yaml("deploy/azure-compose/docker-compose.yml")
+        compose_filter = compose["services"]["web"]["environment"][
+            "NGINX_ENVSUBST_FILTER"
+        ]
+        self.assertEqual(compose_filter, "^OOBIR_API_KEY$$")
+        rendered = _render_with_envsubst_filter(
+            self.text,
+            {"OOBIR_API_KEY": "dummy-test-api-key"},
+            compose_filter.replace("$$", "$"),
+        )
+        self.assertIn(
+            "proxy_set_header X-API-Key dummy-test-api-key;", rendered
+        )
+        self.assertNotIn("${OOBIR_API_KEY}", rendered)
+        self.assertIn("set $oobir_upstream oobir-app;", rendered)
+        self.assertIn("proxy_pass http://$oobir_upstream:2009$request_uri;", rendered)
 
 
 class TestComposeFile(unittest.TestCase):
@@ -265,6 +343,8 @@ class TestEnvAndDeployFiles(unittest.TestCase):
         self.assertIn("--remove-orphans", text)
         self.assertIn("deploy: OK", text)
         self.assertNotIn('cat "${ROOT}/.env"', text)
+        self.assertIn("compose restart web", text)
+        self.assertIn("restarting oobir-web once", text)
 
     def test_timer_is_0330_utc(self):
         text = _read("deploy/azure-compose/systemd/oobir-pg-backup.timer")
