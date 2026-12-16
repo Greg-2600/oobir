@@ -216,7 +216,9 @@ extended the Market Briefing doc check to the endpoint paths in
 `docs/ML_PREDICTIONS.md` against the GET route snapshot. This pass extends the
 `web/nav.js` link check to every top-level page and the alias map. A further
 pass executed the generic `web/app.js` request helpers in Node under
-`tests/test_web_app_requests.py`.
+`tests/test_web_app_requests.py`. A follow-up pass fixed dark on dark text on
+the Economic Calendar page (`web/calendar.html`) in the dark theme, and raised
+card text contrast to WCAG AA in both themes (reported 16 December 2026).
 
 ## Now
 
