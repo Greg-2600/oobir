@@ -355,12 +355,18 @@ from `tests/snapshots/flow_api_routes.json`, duplicated, or malformed.
 Companion tests prove stale, wrong-method, duplicate, and malformed bullets are
 reported.
 
+The Markdown relative-link check is done. `tests/test_markdown_local_links.py`
+parses inline links, images, and reference definitions in `README.md` and
+`docs/*.md` and fails when a relative target does not resolve to an existing
+repository file. External URLs, protocol-relative URLs, in-page anchors, and
+code blocks are ignored; missing files, empty targets, root-relative paths, and
+directory escapes are reported. Companion tests cover the parser and each
+failure mode. The check also caught and fixed two broken links in
+`docs/MARKET_BRIEFING.md`.
+
 ## Next
 
-1. **(S)** Add an offline check that every relative Markdown link in
-   `README.md` and `docs/*.md` resolves to an existing file in the repository,
-   so moved or renamed documentation fails fast.
-2. **(S)** Add an offline check that the routes in the README's "Endpoints Used
+1. **(S)** Add an offline check that the routes in the README's "Endpoints Used
    by the Market Briefing" table match GET routes in
    `tests/snapshots/flow_api_routes.json`.
 
@@ -398,12 +404,12 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,698 |
+| Passed | 1,707 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 21,039 |
-| Missed | 403 |
+| Statements | 21,140 |
+| Missed | 405 |
 | Coverage | 98.08% |
 | Floor in `ci.yml` | 81% |
 
@@ -512,8 +518,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,698 passing tests
-  (1,708 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,707 passing tests
+  (1,717 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg

@@ -5,7 +5,7 @@
 ![Docker](https://img.shields.io/badge/Cloud_Native-Docker-blue?logo=docker)
 ![AI](https://img.shields.io/badge/AI-Ollama_LLM-purple?logo=ai)
 ![HTML5](https://img.shields.io/badge/Web_UI-HTML5_CSS3_JS-orange?logo=html5)
-![Tests](https://img.shields.io/badge/Tests-1698_Passing-brightgreen)
+![Tests](https://img.shields.io/badge/Tests-1707_Passing-brightgreen)
 ![Status](https://img.shields.io/badge/Status-Production_Ready-success)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23966299.svg)](https://doi.org/10.5281/zenodo.23966299)
 [![CI](https://github.com/Greg-2600/oobir/actions/workflows/ci.yml/badge.svg)](https://github.com/Greg-2600/oobir/actions/workflows/ci.yml)
@@ -860,6 +860,15 @@ Renamed, stale, or duplicated route bullets fail offline.
 pytest tests/test_api_docs_routes.py -v
 ```
 
+`tests/test_markdown_local_links.py` parses every relative inline link, image,
+and reference definition in `README.md` and `docs/*.md` offline. Each target
+must resolve to an existing file in the repository; external URLs,
+protocol-relative URLs, in-page anchors, and code blocks are ignored.
+
+```bash
+pytest tests/test_markdown_local_links.py -v
+```
+
 ### 🚀 REST API & Platform Features
 
 - **51 Comprehensive Endpoints**: data, AI analysis, trading strategy, ML prediction, batch export, screener, cache management, and health checks
@@ -1686,7 +1695,7 @@ docker compose exec app pytest tests/ -v
 - ✅ **Database caching behavior verified**: Cache hits/misses tested in all endpoints
 - ✅ **Cache behavior verified**: Tests validate `set_cached_data()` is called exactly once per successful request
 - ✅ **Manual browser smoke tests**: The `workflow_dispatch`-only `ui-selenium.yml` workflow runs two targeted Selenium user flows on headless Chrome when an operator triggers it; it is not a CI gate
-- ✅ **Code coverage**: 98.08% overall across 1,698 passing tests (1,708 collected, 10 skipped) — flow_api.py (100%), flow.py (100%), db_timescale.py (100%), scripts/daily_sync.py (100%), ml/config.py (100%), ml/explore.py (100%), ml/labels.py (100%), ml/backtest.py (100%)
+- ✅ **Code coverage**: 98.08% overall across 1,707 passing tests (1,717 collected, 10 skipped) — flow_api.py (100%), flow.py (100%), db_timescale.py (100%), scripts/daily_sync.py (100%), ml/config.py (100%), ml/explore.py (100%), ml/labels.py (100%), ml/backtest.py (100%)
 
 #### Test Files
 
@@ -1896,6 +1905,7 @@ The project includes comprehensive test coverage across multiple layers:
 - **Static Asset Reference Tests** (`tests/test_web_static_assets.py`): Offline check that every local `src` and `href` in `web/*.html` resolves to a file under `web/` or a registered GET route
 - **Navigation Link Tests** (`tests/test_web_nav_links.py`): Offline check that every link in `web/nav.js` resolves to an existing top-level `web/*.html` page
 - **API Route Documentation Tests** (`tests/test_api_docs_routes.py`): Offline check that every route bullet in the README API Endpoints section matches a method and path in the route snapshot
+- **Markdown Link Tests** (`tests/test_markdown_local_links.py`): Offline check that every relative Markdown link, image, and reference definition in `README.md` and `docs/*.md` resolves to an existing repository file
 - **PostgreSQL/TimescaleDB Integration Tests** (`tests/test_postgres_integration.py`): Starts a throwaway local server when the PostgreSQL binaries are installed, applies the real `db/init` schema, and exercises `db_timescale.py` plus the daily sync helpers. Skips automatically when no server is available.
 - **Mobile nav script tests** (`tests/test_nav_mobile.py`): Offline Node execution of `web/nav.js` in the default pytest suite. Covers the shared nav links, active page state, narrow-screen menu toggle, Escape focus return, resize back to desktop, and version footer without a browser. Skips only when Node is not installed.
 - **Manual Selenium UI tests** (`tests/ui/test_ui.py`): Selenium-based browser automation tests for frontend interactions. These run locally or through the manual `ui-selenium.yml` workflow, not as a CI gate.
