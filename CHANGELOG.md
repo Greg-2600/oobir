@@ -14,6 +14,19 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   and fetch stubs to cover the technical-signal cards, the decision summary
   (cached, fetched, stale, malformed, and fallback paths), the trading-strategy
   panel, and the landing-page AI-buys loader.
+- `tests/test_web_nav_links.py` checks offline that every target in
+  `web/nav.js`'s `NAV_LINKS` array resolves to an existing top-level
+  `web/*.html` page. Companion tests cover duplicates, external URLs, non-HTML
+  targets, directory escapes, missing pages, empty targets, and missing array
+  declarations.
+- `tests/test_web_static_assets.py` checks offline that every local `src` and
+  `href` in `web/*.html` points to a file under `web/` or a registered GET
+  route. Companion tests cover external URLs, in-page fragments, query
+  strings, missing assets, directory escapes, unregistered routes, and empty
+  references.
+- `tests/test_mypy_routers.py` now checks offline that every path listed in
+  `mypy.ini`'s `files` exists in the tree, so a typo or renamed module fails
+  before mypy runs. A companion test exercises the check with a missing path.
 - The mypy scope paragraph in `README.md` is checked offline against
   `mypy.ini`. `tests/test_mypy_routers.py` fails when a configured entry is
   missing from the README or the README lists an entry no longer in the

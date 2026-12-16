@@ -5,7 +5,7 @@
 ![Docker](https://img.shields.io/badge/Cloud_Native-Docker-blue?logo=docker)
 ![AI](https://img.shields.io/badge/AI-Ollama_LLM-purple?logo=ai)
 ![HTML5](https://img.shields.io/badge/Web_UI-HTML5_CSS3_JS-orange?logo=html5)
-![Tests](https://img.shields.io/badge/Tests-1669_Passing-brightgreen)
+![Tests](https://img.shields.io/badge/Tests-1692_Passing-brightgreen)
 ![Status](https://img.shields.io/badge/Status-Production_Ready-success)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23966299.svg)](https://doi.org/10.5281/zenodo.23966299)
 [![CI](https://github.com/Greg-2600/oobir/actions/workflows/ci.yml/badge.svg)](https://github.com/Greg-2600/oobir/actions/workflows/ci.yml)
@@ -799,7 +799,8 @@ It includes bodies of functions that have no annotations, and sets
 third-party libraries. It is a local command: no workflow runs mypy as its own
 step. `tests/test_mypy_routers.py` runs the configured scope when mypy is
 installed and skips when it is not, and it checks that the scope listed here
-names every entry in `mypy.ini` without stale extras.
+names every entry in `mypy.ini` without stale extras. It also fails offline if
+any path listed in `mypy.ini` is missing from the tree.
 
 CI also runs Hadolint on the `Dockerfile`, Actionlint on the workflows, and
 CodeQL/Gitleaks security scans. Selenium tests under `tests/ui/` need a
@@ -831,6 +832,23 @@ must have:
 
 ```bash
 pytest tests/test_web_a11y_dom.py -v
+```
+
+`tests/test_web_static_assets.py` also parses every `web/*.html` page offline.
+Every local `src` and `href` must point to an existing file under `web/` or a
+registered GET route; external URLs, protocol-relative URLs, non-HTTP schemes,
+and in-page fragments are ignored.
+
+```bash
+pytest tests/test_web_static_assets.py -v
+```
+
+`tests/test_web_nav_links.py` reads the `NAV_LINKS` array from `web/nav.js`
+offline and fails when a target is missing, duplicated, external, or not a
+top-level `web/*.html` page.
+
+```bash
+pytest tests/test_web_nav_links.py -v
 ```
 
 ### 🚀 REST API & Platform Features
@@ -1659,7 +1677,7 @@ docker compose exec app pytest tests/ -v
 - ✅ **Database caching behavior verified**: Cache hits/misses tested in all endpoints
 - ✅ **Cache behavior verified**: Tests validate `set_cached_data()` is called exactly once per successful request
 - ✅ **Manual browser smoke tests**: The `workflow_dispatch`-only `ui-selenium.yml` workflow runs two targeted Selenium user flows on headless Chrome when an operator triggers it; it is not a CI gate
-- ✅ **Code coverage**: 98.07% overall across 1,669 passing tests (1,679 collected, 10 skipped) — flow_api.py (100%), flow.py (100%), db_timescale.py (100%), scripts/daily_sync.py (100%), ml/config.py (100%), ml/explore.py (100%), ml/labels.py (100%), ml/backtest.py (100%)
+- ✅ **Code coverage**: 98.08% overall across 1,692 passing tests (1,702 collected, 10 skipped) — flow_api.py (100%), flow.py (100%), db_timescale.py (100%), scripts/daily_sync.py (100%), ml/config.py (100%), ml/explore.py (100%), ml/labels.py (100%), ml/backtest.py (100%)
 
 #### Test Files
 
@@ -1866,6 +1884,8 @@ The project includes comprehensive test coverage across multiple layers:
 - **Flow Helper Tests** (`tests/test_flow_helpers.py`): Tests for the `flow.py` data-fetch helpers, including the ownership and analyst endpoints
 - **Dashboard UI Tests** (`tests/test_dashboard_ui.py`): Static contract tests for the Market Briefing page — section ids, loading states, company-name wiring, tooltip system, the API routes it calls, and discoverability (nav link on every page, landing-page promo, search quick link)
 - **Static UI Contract Tests** (`tests/test_ui_static_files.py`): HTML/JS structure contracts for every page
+- **Static Asset Reference Tests** (`tests/test_web_static_assets.py`): Offline check that every local `src` and `href` in `web/*.html` resolves to a file under `web/` or a registered GET route
+- **Navigation Link Tests** (`tests/test_web_nav_links.py`): Offline check that every link in `web/nav.js` resolves to an existing top-level `web/*.html` page
 - **PostgreSQL/TimescaleDB Integration Tests** (`tests/test_postgres_integration.py`): Starts a throwaway local server when the PostgreSQL binaries are installed, applies the real `db/init` schema, and exercises `db_timescale.py` plus the daily sync helpers. Skips automatically when no server is available.
 - **Mobile nav script tests** (`tests/test_nav_mobile.py`): Offline Node execution of `web/nav.js` in the default pytest suite. Covers the shared nav links, active page state, narrow-screen menu toggle, Escape focus return, resize back to desktop, and version footer without a browser. Skips only when Node is not installed.
 - **Manual Selenium UI tests** (`tests/ui/test_ui.py`): Selenium-based browser automation tests for frontend interactions. These run locally or through the manual `ui-selenium.yml` workflow, not as a CI gate.

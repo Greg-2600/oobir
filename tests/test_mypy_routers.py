@@ -33,12 +33,22 @@ EXPECTED_FILES = {
 }
 
 
+def _configured_mypy_entries():
+    parser = configparser.ConfigParser()
+    parser.read(ROOT / "mypy.ini", encoding="utf-8")
+    return [item.strip() for item in parser["mypy"]["files"].split(",") if item.strip()]
+
+
+def _missing_mypy_paths(entries, root=ROOT):
+    return [entry for entry in entries if not (root / entry).exists()]
+
+
 def test_mypy_config_covers_the_documented_slice():
     """The widened slice lists the routers, ml package, scripts, metrics, cache, and helpers."""
     parser = configparser.ConfigParser()
     parser.read(ROOT / "mypy.ini", encoding="utf-8")
     config = parser["mypy"]
-    configured = {item.strip() for item in config["files"].split(",") if item.strip()}
+    configured = set(_configured_mypy_entries())
     assert configured == EXPECTED_FILES
     assert "db.py" in configured
     assert "flow_api.py" in configured
@@ -70,6 +80,23 @@ def test_readme_mypy_scope_names_every_configured_entry():
         f"README mypy scope lists entries not in mypy.ini: "
         f"{sorted(documented - configured)}"
     )
+
+
+def test_mypy_configured_paths_exist():
+    """Every path in mypy.ini's files list must exist in the tree."""
+    entries = _configured_mypy_entries()
+    assert entries
+    assert _missing_mypy_paths(entries) == []
+
+
+def test_mypy_path_check_rejects_missing_paths(tmp_path):
+    """The offline existence check reports typos and renamed modules."""
+    (tmp_path / "routers").mkdir()
+    (tmp_path / "flow.py").write_text("", encoding="utf-8")
+    assert _missing_mypy_paths(["routers", "flow.py"], root=tmp_path) == []
+    assert _missing_mypy_paths(["routers", "flow.py", "flwo.py"], root=tmp_path) == [
+        "flwo.py"
+    ]
 
 
 def test_mypy_configured_scope_is_clean():

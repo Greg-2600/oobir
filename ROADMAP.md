@@ -318,6 +318,23 @@ the scope paragraph in `README.md` and fails when any `mypy.ini` entry is
 missing from it or when the README lists a stale entry that is no longer
 configured.
 
+The mypy path existence check is done. `tests/test_mypy_routers.py` now checks
+offline that every path listed in `mypy.ini`'s `files` exists in the tree, so a
+typo or renamed module fails without waiting for mypy. A companion test proves
+the check reports missing paths.
+
+The static-asset check is done. `tests/test_web_static_assets.py` parses every
+`web/*.html` page with the standard-library HTML parser and checks every local
+`src` and `href` against files under `web/` or registered GET routes, ignoring
+external URLs and in-page fragments. Companion tests reject missing files,
+directory escapes, unregistered routes, and empty references.
+
+The navigation-link check is done. `tests/test_web_nav_links.py` extracts the
+`NAV_LINKS` targets from `web/nav.js` with a regular expression and checks that
+each one resolves to an existing top-level `web/*.html` page. Companion tests
+reject missing pages, duplicates, external URLs, non-HTML targets, directory
+escapes, and empty references.
+
 The remaining `web/app.js` result-panel renderers are done.
 `tests/test_web_app_result_panels.py` executes `renderTechnicalSignals`,
 `renderDecisionSummary`, `renderTradingStrategy`, and `loadAIBuys` in Node
@@ -331,12 +348,9 @@ confidence text, and filtered malformed AI-buys entries.
 
 ## Next
 
-1. **(S)** Add an offline check that every path listed in `mypy.ini`'s `files`
-   exists in the tree, so a typo or renamed module fails without waiting for
-   mypy.
-2. **(S)** Add an offline static-asset check that every local `src` and `href`
-   in `web/*.html` points to a file under `web/` or a registered route, so
-   renamed scripts and styles fail quickly.
+1. **(S)** Add an offline check that every route bullet in the README's API
+   Endpoints section matches a route in `tests/snapshots/flow_api_routes.json`,
+   so renamed or removed endpoints fail fast.
 
 The remaining browser-script gaps for the three holdings pages that pull
 request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
@@ -353,7 +367,7 @@ change there is a maintainer decision.
    in Node once #262 lands. That branch edits all three pages, so a test that
    parses their current inline scripts would conflict with it.
 3. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. The
-   current run measures 98.07% with the same flags, so a drop of more than 17
+   current run measures 98.08% with the same flags, so a drop of more than 17
    points still passes. This is a maintainer decision and a CI workflow change;
    automated roadmap pull requests should leave the workflow untouched.
 
@@ -362,7 +376,7 @@ Applying `deploy/k8s/` is no longer the production step. The Azure VM now uses
 
 ## Quality and DevOps
 
-Measured on 14 December 2026 from this tree, using a virtualenv installed from
+Measured on 15 December 2026 from this tree, using a virtualenv installed from
 `requirements.txt` and `dev-requirements.txt` on CPython 3.13.5. CI runs this
 suite on 3.13. The command matches the test job, including the coverage floor:
 
@@ -372,13 +386,13 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,669 |
+| Passed | 1,692 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 20,795 |
-| Missed | 402 |
-| Coverage | 98.07% |
+| Statements | 20,995 |
+| Missed | 403 |
+| Coverage | 98.08% |
 | Floor in `ci.yml` | 81% |
 
 The 10 skips are the whole of `tests/test_postgres_integration.py`. The skip
@@ -486,8 +500,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,669 passing tests
-  (1,679 collected, 10 skipped) and 98.07% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,692 passing tests
+  (1,702 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg
