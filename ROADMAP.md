@@ -1,6 +1,6 @@
 # OOBIR roadmap (December 2026)
 
-This is the roadmap for `main` at `50e1c71` (16 December 2026). It replaces the
+This is the roadmap for `main` at `05b4c4e` (16 December 2026). It replaces the
 10 December snapshot, which replaced the November plan in pull request
 [#75](https://github.com/Greg-2600/oobir/pull/75). That pull request was closed
 on 4 December 2026 without merging. There was no `ROADMAP.md` on `main` before
@@ -213,7 +213,8 @@ route bullets (#330), and relative links in every tracked Markdown file (#331
 and #333); #332 checked the README Market Briefing endpoint table; #334
 extended the Market Briefing doc check to the endpoint paths in
 `docs/MARKET_BRIEFING.md`. This pass checks the `Method`/`Path` rows in
-`docs/ML_PREDICTIONS.md` against the GET route snapshot.
+`docs/ML_PREDICTIONS.md` against the GET route snapshot. This pass extends the
+`web/nav.js` link check to every top-level page and the alias map.
 
 ## Now
 
@@ -401,12 +402,15 @@ fails when a documented route is stale, uses a method other than GET, is
 duplicated, or is malformed. Companion tests cover the parser and each failure
 mode.
 
+The navigation reachability check is done. `tests/test_web_nav_links.py` now
+checks offline that every top-level `web/*.html` page appears in `NAV_LINKS` or
+as an `ALIASES` key, and that each alias key names a real page while its target
+is both a real page and a `NAV_LINKS` target. Companion tests cover the alias
+parser, duplicate keys, missing and invalid pages, and unreachable pages.
+
 ## Next
 
-1. **(S)** Add an offline check that every top-level `web/*.html` page is
-   reachable from `NAV_LINKS` or `ALIASES` in `web/nav.js`, and that every
-   alias key and target names a real page and nav link.
-2. **(S)** Execute the generic `web/app.js` request helpers in Node:
+1. **(S)** Execute the generic `web/app.js` request helpers in Node:
    `fetchData` error handling, `hideCardIfEmpty`, and `fetchStockSnapshot`,
    under `tests/test_web_app_requests.py`.
 
@@ -444,13 +448,13 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,731 |
+| Passed | 1,743 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 21,352 |
+| Statements | 21,442 |
 | Missed | 406 |
-| Coverage | 98.10% |
+| Coverage | 98.11% |
 | Floor in `ci.yml` | 81% |
 
 The 10 skips are the whole of `tests/test_postgres_integration.py`. The skip
@@ -558,8 +562,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,731 passing tests
-  (1,741 collected, 10 skipped) and 98.10% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,743 passing tests
+  (1,753 collected, 10 skipped) and 98.11% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg

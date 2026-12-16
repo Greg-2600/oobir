@@ -5,7 +5,7 @@
 ![Docker](https://img.shields.io/badge/Cloud_Native-Docker-blue?logo=docker)
 ![AI](https://img.shields.io/badge/AI-Ollama_LLM-purple?logo=ai)
 ![HTML5](https://img.shields.io/badge/Web_UI-HTML5_CSS3_JS-orange?logo=html5)
-![Tests](https://img.shields.io/badge/Tests-1731_Passing-brightgreen)
+![Tests](https://img.shields.io/badge/Tests-1743_Passing-brightgreen)
 ![Status](https://img.shields.io/badge/Status-Production_Ready-success)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23966299.svg)](https://doi.org/10.5281/zenodo.23966299)
 [![CI](https://github.com/Greg-2600/oobir/actions/workflows/ci.yml/badge.svg)](https://github.com/Greg-2600/oobir/actions/workflows/ci.yml)
@@ -843,9 +843,11 @@ and in-page fragments are ignored.
 pytest tests/test_web_static_assets.py -v
 ```
 
-`tests/test_web_nav_links.py` reads the `NAV_LINKS` array from `web/nav.js`
-offline and fails when a target is missing, duplicated, external, or not a
-top-level `web/*.html` page.
+`tests/test_web_nav_links.py` reads the `NAV_LINKS` array and `ALIASES` object
+from `web/nav.js` offline and fails when a target is missing, duplicated,
+external, or not a top-level `web/*.html` page, when an alias does not name a
+real page and a `NAV_LINKS` target, or when a top-level `web/*.html` page is
+unreachable from both.
 
 ```bash
 pytest tests/test_web_nav_links.py -v
@@ -1717,7 +1719,7 @@ docker compose exec app pytest tests/ -v
 - ✅ **Database caching behavior verified**: Cache hits/misses tested in all endpoints
 - ✅ **Cache behavior verified**: Tests validate `set_cached_data()` is called exactly once per successful request
 - ✅ **Manual browser smoke tests**: The `workflow_dispatch`-only `ui-selenium.yml` workflow runs two targeted Selenium user flows on headless Chrome when an operator triggers it; it is not a CI gate
-- ✅ **Code coverage**: 98.10% overall across 1,731 passing tests (1,741 collected, 10 skipped) — flow_api.py (100%), flow.py (100%), db_timescale.py (100%), scripts/daily_sync.py (100%), ml/config.py (100%), ml/explore.py (100%), ml/labels.py (100%), ml/backtest.py (100%)
+- ✅ **Code coverage**: 98.11% overall across 1,743 passing tests (1,753 collected, 10 skipped) — flow_api.py (100%), flow.py (100%), db_timescale.py (100%), scripts/daily_sync.py (100%), ml/config.py (100%), ml/explore.py (100%), ml/labels.py (100%), ml/backtest.py (100%)
 
 #### Test Files
 
@@ -1925,7 +1927,7 @@ The project includes comprehensive test coverage across multiple layers:
 - **Dashboard UI Tests** (`tests/test_dashboard_ui.py`): Static contract tests for the Market Briefing page — section ids, loading states, company-name wiring, tooltip system, the API routes it calls, and discoverability (nav link on every page, landing-page promo, search quick link)
 - **Static UI Contract Tests** (`tests/test_ui_static_files.py`): HTML/JS structure contracts for every page
 - **Static Asset Reference Tests** (`tests/test_web_static_assets.py`): Offline check that every local `src` and `href` in `web/*.html` resolves to a file under `web/` or a registered GET route
-- **Navigation Link Tests** (`tests/test_web_nav_links.py`): Offline check that every link in `web/nav.js` resolves to an existing top-level `web/*.html` page
+- **Navigation Link Tests** (`tests/test_web_nav_links.py`): Offline check that every link in `web/nav.js` resolves to an existing top-level `web/*.html` page, that every top-level `web/*.html` page is reachable from `NAV_LINKS` or `ALIASES`, and that aliases point to real pages and nav links
 - **API Route Documentation Tests** (`tests/test_api_docs_routes.py`): Offline check that every route bullet in the README API Endpoints section matches a method and path in the route snapshot
 - **Markdown Link Tests** (`tests/test_markdown_local_links.py`): Offline check that every relative Markdown link, image, and reference definition in every tracked Markdown file resolves to an existing repository file
 - **Market Briefing Route Documentation Tests** (`tests/test_market_briefing_docs_routes.py`): Offline check that every route in the README "Endpoints Used by the Market Briefing" table and every `/api/...` endpoint path in `docs/MARKET_BRIEFING.md` matches a GET route in the route snapshot
