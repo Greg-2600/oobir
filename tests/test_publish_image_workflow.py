@@ -11,9 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = (ROOT / ".github" / "workflows" / "publish-image.yml").read_text(
     encoding="utf-8"
 )
-SETUP_BUILDX = (
-    "docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069"
-)
+SETUP_BUILDX = "docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069"
 BUILDKIT_MIRROR = "mirror.gcr.io/moby/buildkit:buildx-stable-1"
 
 
@@ -54,7 +52,7 @@ class TestPublishImageWorkflow(unittest.TestCase):
         self.assertEqual(order, sorted(order))
 
     def test_triggers_permissions_and_push_target_are_unchanged(self):
-        self.assertIn("on:\n  push:\n    tags:\n      - \"v*\"\n", WORKFLOW)
+        self.assertIn('on:\n  push:\n    tags:\n      - "v*"\n', WORKFLOW)
         self.assertIn("  workflow_dispatch:\n", WORKFLOW)
         self.assertIn("  contents: read\n  packages: write\n", WORKFLOW)
         self.assertIn("images: ghcr.io/greg-2600/oobir", WORKFLOW)
