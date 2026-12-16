@@ -199,7 +199,12 @@ which needed no source changes. A further pass added the `scripts/` directory
 after typing the omitted-last-date sentinel and removing an untyped keyword
 dict in `scripts/daily_sync.py`, so the configured scope now passes with 47
 source files. The latest pass added an offline README/mypy scope consistency
-check in `tests/test_mypy_routers.py`.
+check in `tests/test_mypy_routers.py`. A further pass executed the remaining
+`web/app.js` result-panel renderers (`renderTechnicalSignals`,
+`renderDecisionSummary`, `renderTradingStrategy`, and `loadAIBuys`) in Node
+under `tests/test_web_app_result_panels.py`, fixing the decision-summary
+stale-response ticker resolution, non-string reason codes, unescaped strategy
+label and confidence text, and malformed AI-buys entries.
 
 ## Now
 
@@ -295,7 +300,7 @@ the `ml` package, `flow_api.py`, `flow.py`, `db.py`, `fastapi_app.py`,
 `clear_cache` were removed, and `tests/test_mypy_routers.py` checks the
 configured scope offline. The widening landed in #311, #313 added `db.py`,
 #321 added `flow_api.py`, #322 added `flow.py`, #323 added `request_metrics.py`
-and the `ml` package, and this pass added `scripts/`.
+and the `ml` package, and an earlier pass added `scripts/`.
 
 Widening the mypy slice to `scripts/` is done. `scripts/daily_sync.py` now uses
 a dedicated sentinel class for an omitted `last_date` and passes
@@ -330,14 +335,20 @@ each one resolves to an existing top-level `web/*.html` page. Companion tests
 reject missing pages, duplicates, external URLs, non-HTML targets, directory
 escapes, and empty references.
 
+The remaining `web/app.js` result-panel renderers are done.
+`tests/test_web_app_result_panels.py` executes `renderTechnicalSignals`,
+`renderDecisionSummary`, `renderTradingStrategy`, and `loadAIBuys` in Node
+with deterministic DOM and fetch stubs. It covers the technical-signal cards,
+cached, fetched, stale, malformed, and fallback decision summaries, trading
+strategy variants, and the AI-buys response shapes, deduplication, display
+caps, price and dividend decorations, click handling, and error path. The
+pass also fixed the decision-summary stale-response guard to resolve the header
+ticker, coerced non-string reason codes, escaped the strategy label and
+confidence text, and filtered malformed AI-buys entries.
+
 ## Next
 
-1. **(S)** Execute the remaining `web/app.js` result-panel renderers
-   (`renderTechnicalSignals`, `renderDecisionSummary`, `renderTradingStrategy`,
-   and the AI-buys loader) in Node with deterministic DOM and fetch stubs.
-   These paths are independent of the holdings pages edited by pull request
-   [#262](https://github.com/Greg-2600/oobir/pull/262).
-2. **(S)** Add an offline check that every route bullet in the README's API
+1. **(S)** Add an offline check that every route bullet in the README's API
    Endpoints section matches a route in `tests/snapshots/flow_api_routes.json`,
    so renamed or removed endpoints fail fast.
 
@@ -375,12 +386,12 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,691 |
+| Passed | 1,692 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 20,977 |
-| Missed | 402 |
+| Statements | 20,995 |
+| Missed | 403 |
 | Coverage | 98.08% |
 | Floor in `ci.yml` | 81% |
 
@@ -469,7 +480,9 @@ Open pull requests are listed under [Current state](#current-state).
   price-history, analyst-target, and calendar renderers, and
   `tests/test_web_app_news_sentiment.py` executes the news and sentiment
   renderers, and `tests/test_web_app_option_chain.py` executes the option-chain
-  renderer. Browser code now executes in Node for the shared
+  renderer, and `tests/test_web_app_result_panels.py` executes the
+  technical-signal, decision-summary, trading-strategy, and AI-buys result
+  panels. Browser code now executes in Node for the shared
   scripts and the data pages, including `web/backtest.html`,
   `web/correlation-matrix.html`, `web/dashboard.html`,
   `web/economic-calendar.html`, `web/calendar.html`, `web/correlations.html`,
@@ -487,8 +500,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,691 passing tests
-  (1,701 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,692 passing tests
+  (1,702 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg
