@@ -214,7 +214,9 @@ and #333); #332 checked the README Market Briefing endpoint table; #334
 extended the Market Briefing doc check to the endpoint paths in
 `docs/MARKET_BRIEFING.md`. This pass checks the `Method`/`Path` rows in
 `docs/ML_PREDICTIONS.md` against the GET route snapshot. This pass extends the
-`web/nav.js` link check to every top-level page and the alias map.
+`web/nav.js` link check to every top-level page and the alias map. A further
+pass executed the generic `web/app.js` request helpers in Node under
+`tests/test_web_app_requests.py`.
 
 ## Now
 
@@ -408,11 +410,23 @@ as an `ALIASES` key, and that each alias key names a real page while its target
 is both a real page and a `NAV_LINKS` target. Companion tests cover the alias
 parser, duplicate keys, missing and invalid pages, and unreachable pages.
 
+The generic `web/app.js` request helpers are done.
+`tests/test_web_app_requests.py` now executes `fetchData`, `hideCardIfEmpty`,
+and `fetchStockSnapshot` in Node with a deterministic DOM and fetch stubs. It
+covers the API base URL prefix, signal forwarding, success rendering, the
+HTTP-error, malformed-JSON, and network-error paths, abort handling, card
+hiding with and without an enclosing card, ticker encoding, query
+construction, and snapshot error rejection.
+
 ## Next
 
-1. **(S)** Execute the generic `web/app.js` request helpers in Node:
-   `fetchData` error handling, `hideCardIfEmpty`, and `fetchStockSnapshot`,
-   under `tests/test_web_app_requests.py`.
+1. **(S)** Add an offline check that every `tests/...py` path named in
+   `README.md` resolves to an existing file, so renamed or removed test files
+   do not leave stale documentation.
+2. **(S)** Execute the `web/app.js` theme initialization and toggle
+   (`getPreferredTheme`, `applyTheme`, `initTheme`, and `toggleTheme`) and
+   `highlightActiveNavLink` in Node under `tests/test_web_app_shell.py`, with
+   stored-theme, preferred-scheme, and active-link fallbacks.
 
 The remaining browser-script gaps for the three holdings pages that pull
 request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
