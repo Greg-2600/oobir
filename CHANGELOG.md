@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_web_app_requests.py` now executes the generic `web/app.js`
+  request helpers in Node. It covers `fetchData` success, HTTP, malformed-JSON,
+  network, and abort handling, `hideCardIfEmpty` with and without a card, and
+  `fetchStockSnapshot` URL construction, signal forwarding, success, and error
+  rejection.
 - `tests/test_web_nav_links.py` now checks offline that every top-level
   `web/*.html` page is reachable from `NAV_LINKS` or `ALIASES`, and that every
   alias key and target names an existing page and a `NAV_LINKS` target.
