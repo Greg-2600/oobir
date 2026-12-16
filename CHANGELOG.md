@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_web_app_requests.py` now executes the generic `web/app.js`
+  request helpers in Node. It covers `fetchData` success, HTTP, malformed-JSON,
+  network, and abort handling, `hideCardIfEmpty` with and without a card, and
+  `fetchStockSnapshot` URL construction, signal forwarding, success, and error
+  rejection.
 - Offline Node coverage for the shared `web/app.js` shell.
   `tests/test_web_app_shell.py` executes theme initialization and toggling
   (stored theme, system preference, light fallback, missing `matchMedia`, and
