@@ -364,10 +364,23 @@ directory escapes are reported. Companion tests cover the parser and each
 failure mode. The check also caught and fixed two broken links in
 `docs/MARKET_BRIEFING.md`.
 
+The Market Briefing endpoint-table check is done.
+`tests/test_market_briefing_docs_routes.py` parses the README's "Endpoints Used
+by the Market Briefing" table offline, strips query strings and fragments, and
+fails when a documented method and path is not a GET route in
+`tests/snapshots/flow_api_routes.json`, is duplicated, or is malformed.
+Companion tests cover the parser, header and separator rows, stale and
+wrong-method routes (including a registered non-GET route), duplicates, and
+malformed rows.
+
 ## Next
 
-1. **(S)** Add an offline check that the routes in the README's "Endpoints Used
-   by the Market Briefing" table match GET routes in
+1. **(S)** Extend the mandatory offline Markdown relative-link check to the
+   remaining tracked Markdown files (`DEPLOY.md`, `CHANGELOG.md`, `ROADMAP.md`,
+   and `tests/ui/README.md`), so links outside `README.md` and `docs/*.md`
+   fail fast too.
+2. **(S)** Add an offline check that the endpoint paths in
+   `docs/MARKET_BRIEFING.md` match GET routes in
    `tests/snapshots/flow_api_routes.json`.
 
 The remaining browser-script gaps for the three holdings pages that pull
@@ -394,7 +407,7 @@ Applying `deploy/k8s/` is no longer the production step. The Azure VM now uses
 
 ## Quality and DevOps
 
-Measured on 15 December 2026 from this tree, using a virtualenv installed from
+Measured on 16 December 2026 from this tree, using a virtualenv installed from
 `requirements.txt` and `dev-requirements.txt` on CPython 3.13.5. CI runs this
 suite on 3.13. The command matches the test job, including the coverage floor:
 
@@ -404,12 +417,12 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,707 |
+| Passed | 1,715 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 21,140 |
-| Missed | 405 |
+| Statements | 21,213 |
+| Missed | 407 |
 | Coverage | 98.08% |
 | Floor in `ci.yml` | 81% |
 
@@ -518,8 +531,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,707 passing tests
-  (1,717 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,715 passing tests
+  (1,725 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg

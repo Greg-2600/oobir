@@ -9,6 +9,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_market_briefing_docs_routes.py` checks offline that every route
+  in the README's "Endpoints Used by the Market Briefing" table matches a GET
+  route in `tests/snapshots/flow_api_routes.json`. Query strings and fragments
+  are ignored, and stale, non-GET, duplicate, and malformed rows fail.
+  Companion tests cover the parser, including header and separator rows, and
+  each failure mode.
 - `tests/test_markdown_local_links.py` checks offline that every relative
   Markdown link, image, and reference definition in `README.md` and
   `docs/*.md` resolves to an existing repository file. External URLs,
