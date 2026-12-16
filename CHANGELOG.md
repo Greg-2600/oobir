@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_web_nav_links.py` checks offline that every target in
+  `web/nav.js`'s `NAV_LINKS` array resolves to an existing top-level
+  `web/*.html` page. Companion tests cover duplicates, external URLs, non-HTML
+  targets, directory escapes, missing pages, empty targets, and missing array
+  declarations.
 - `tests/test_web_static_assets.py` checks offline that every local `src` and
   `href` in `web/*.html` points to a file under `web/` or a registered GET
   route. Companion tests cover external URLs, in-page fragments, query
