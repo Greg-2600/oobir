@@ -13,7 +13,8 @@ deploy/azure-compose/
   docker-compose.yml          one Compose project named oobir
   Caddyfile                   TLS edge for oobir and netweather
   .env.example                names only, never values
-  nginx/                      byte-identical to the live oobir-web-nginx keys
+  nginx/                      shared keys match live oobir-web-nginx; the
+                              template adds Docker DNS for Compose upstreams
   monitoring/                 Prometheus scrape config, blackbox config, rules
   scripts/
     deploy.sh                 workstation or GitHub Actions runner
@@ -193,8 +194,10 @@ DRY_RUN=false bash deploy/azure-compose/scripts/deploy.sh
 
 The script builds a bundle of this directory plus `db/init`, sends it with
 `az vm run-command`, waits for the app health, the nginx health, and the HTTPS
-health for `oobir.westcountytech.com`, then prints `deploy: OK`. It also
-installs and enables the backup timer. The deploy does not touch DNS.
+health for `oobir.westcountytech.com`, then prints `deploy: OK`. If the nginx
+health fails after the app is healthy, it restarts `oobir-web` once and checks
+again. It also installs and enables the backup timer. The deploy does not touch
+DNS.
 
 Caddy obtains new Let's Encrypt certificates for `oobir.westcountytech.com`
 and `netweather.westcountytech.com` over HTTP-01. Ports 80 and 443 must already

@@ -149,7 +149,12 @@ wait_http_200() {
 }
 
 wait_app_health
-wait_http_200 "http://127.0.0.1:2009/api/health" 24 5
+if ! wait_http_200 "http://127.0.0.1:2009/api/health" 24 5; then
+  echo "deploy: web health check failed; restarting oobir-web once" >&2
+  compose restart web
+  echo "deploy: oobir-web restarted; retrying web health check" >&2
+  wait_http_200 "http://127.0.0.1:2009/api/health" 12 5
+fi
 
 # The Azure public address does not reliably hairpin from the VM itself.
 # Force the domain to loopback so Caddy still proves the certificate and

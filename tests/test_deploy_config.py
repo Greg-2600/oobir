@@ -110,6 +110,26 @@ class TestAwsHostFiles(unittest.TestCase):
         self.assertIn('"star"', variables)
 
 
+class TestAzureComposeDeployRecovery(unittest.TestCase):
+    """A stale web upstream is recovered with one explicit oobir-web restart."""
+
+    def test_web_health_failure_restarts_web_once_and_retries(self):
+        text = _read("deploy/azure-compose/scripts/remote-deploy.sh")
+        health_check = 'wait_http_200 "http://127.0.0.1:2009/api/health"'
+        self.assertEqual(text.count(health_check), 2)
+        self.assertEqual(text.count("compose restart web"), 1)
+        self.assertIn("restarting oobir-web once", text)
+        self.assertIn("oobir-web restarted; retrying web health check", text)
+
+        app_healthy = text.index("\nwait_app_health\n")
+        first_check = text.index(health_check)
+        restart = text.index("compose restart web")
+        second_check = text.index(health_check, first_check + 1)
+        self.assertLess(app_healthy, first_check)
+        self.assertLess(first_check, restart)
+        self.assertLess(restart, second_check)
+
+
 class TestAzurePath(unittest.TestCase):
     """The Azure overlay updates app workloads and never names Postgres."""
 
