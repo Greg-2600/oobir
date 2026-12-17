@@ -241,7 +241,10 @@ news-sentiment loaders (`initializeNewsSentiment`, `loadNewsSentiment`, and
 `loadNewsSentimentBackground`) in Node under
 `tests/test_web_app_news_loaders.py`. A further pass executes the
 trend prediction renderer (`renderTrendPrediction`) in Node under
-`tests/test_web_app_trend_prediction.py`.
+`tests/test_web_app_trend_prediction.py`. The latest pass executes the landing
+and results page transitions and ticker clicks (`showLandingPage`,
+`showResultsPage`, and `handleTickerClick`) in Node under
+`tests/test_web_app_transitions.py`.
 
 ## Now
 
@@ -498,6 +501,13 @@ empty-input guards, bullish, bearish, neutral, and no-signal states, the banner
 copy, colors, signal counts, and key-signal list, indicator threshold
 boundaries, and partial indicator payloads.
 
+The page transitions and ticker clicks in `web/app.js` are covered in Node.
+`tests/test_web_app_transitions.py` executes `showLandingPage`,
+`showResultsPage`, and `handleTickerClick` with deterministic DOM and loader
+stubs. It covers the landing and results class changes, ticker input clearing
+and focus, the stock loader calls, error banner clearing, and the empty-ticker
+guard.
+
 The shared `web/app.js` shell is covered in Node.
 `tests/test_web_app_shell.py` executes `getPreferredTheme`, `applyTheme`,
 `toggleTheme`, `initTheme`, and `highlightActiveNavLink` with a deterministic
@@ -537,25 +547,25 @@ repository.
 
 ## Next
 
-The earlier Next items are done: the README test-path check landed in #340,
-the shared `web/app.js` shell is covered in `tests/test_web_app_shell.py`,
-the test-path check for supporting docs landed in
+The earlier Next items are done: the README
+test-path check landed in #340, the shared `web/app.js` shell is covered in
+`tests/test_web_app_shell.py`, the test-path check for supporting docs landed in
 [#346](https://github.com/Greg-2600/oobir/pull/346),
 `initializeResultsSectionNav` is covered in `tests/test_web_app_section_nav.py`,
 the visited and recent ticker helpers plus `buildPortfolioContext` are covered
 in `tests/test_web_app_visited_context.py`, the news-sentiment loaders are
 covered in `tests/test_web_app_news_loaders.py`, the error banner and PDF
-export guards are covered in `tests/test_web_app_error_pdf.py`, and the trend
-prediction renderer is covered in `tests/test_web_app_trend_prediction.py`.
+export guards are covered in `tests/test_web_app_error_pdf.py`, the trend
+prediction renderer is covered in `tests/test_web_app_trend_prediction.py`,
+and the landing and results page transitions plus `handleTickerClick` are
+covered in `tests/test_web_app_transitions.py`.
 
-1. **(S)** Execute the `web/app.js` landing and results page transitions
-   (`showLandingPage`, `showResultsPage`, and `handleTickerClick`) in Node.
-2. **(S)** Execute the `web/app.js` compare-set controls and ticker mutation
+1. **(S)** Execute the `web/app.js` compare-set controls and ticker mutation
    helpers (`saveCompareTickers`, `addTickerToCompare`,
    `removeTickerFromCompare`, `clearCompareTickers`, `renderCompareSetsMarkup`,
    `wireCompareSetActions`, `normalizeCompareTicker`, and
    `normalizeCompareSetName`) in Node, including escaping and click handling.
-3. **(S)** Execute the `web/app.js` compare data, price-series, and sparkline
+2. **(S)** Execute the `web/app.js` compare data, price-series, and sparkline
    loaders (`fetchCompareRecord`, `fetchPriceHistorySeries`,
    `populateSparklineNode`, and `populateSparklineNodes`) in Node, covering
    cache hits, HTTP and network fallbacks, and disconnected nodes.
@@ -575,7 +585,7 @@ change there is a maintainer decision.
    in Node once #262 lands. That branch edits all three pages, so a test that
    parses their current inline scripts would conflict with it.
 3. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. The
-   current run measures 98.11% with the same flags, so a drop of more than 17
+   current run measures 98.10% with the same flags, so a drop of more than 17
    points still passes. This is a maintainer decision and a CI workflow change;
    automated roadmap pull requests should leave the workflow untouched.
 
@@ -594,12 +604,12 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,773 |
+| Passed | 1,774 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 1 |
-| Statements | 21,819 |
-| Missed | 414 |
+| Statements | 21,837 |
+| Missed | 415 |
 | Coverage | 98.10% |
 | Floor in `ci.yml` | 81% |
 
@@ -694,8 +704,10 @@ Open pull requests are listed under [Current state](#current-state).
   renderer, and `tests/test_web_app_result_panels.py` executes the
   technical-signal, decision-summary, trading-strategy, and AI-buys result
   panels, `tests/test_web_app_error_pdf.py` executes the error banner and
-  PDF export guards, and `tests/test_web_app_trend_prediction.py` executes the
-  trend prediction renderer. Browser code now executes in Node for the shared
+  PDF export guards, `tests/test_web_app_trend_prediction.py` executes the
+  trend prediction renderer, and `tests/test_web_app_transitions.py` executes
+  the landing and results page transitions and `handleTickerClick`. Browser
+  code now executes in Node for the shared
   scripts and the data pages, including `web/backtest.html`,
   `web/correlation-matrix.html`, `web/dashboard.html`,
   `web/economic-calendar.html`, `web/calendar.html`, `web/correlations.html`,
@@ -713,8 +725,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,773 passing tests
-  (1,783 collected, 10 skipped) and 98.10% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,774 passing tests
+  (1,784 collected, 10 skipped) and 98.10% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg
