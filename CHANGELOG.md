@@ -9,6 +9,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_web_app_compare_loaders.py` executes the `web/app.js` compare
+  data, price-series, and sparkline loaders (`fetchCompareRecord`,
+  `fetchPriceHistorySeries`, `populateSparklineNode`, and
+  `populateSparklineNodes`) in Node. It covers cache hits, URL encoding,
+  HTTP-error, network-error, and malformed-JSON fallbacks, loading states,
+  and disconnected nodes.
 - `tests/test_web_app_compare_controls.py` executes the `web/app.js` compare-set
   controls and ticker mutation helpers (`saveCompareTickers`,
   `addTickerToCompare`, `removeTickerFromCompare`, `clearCompareTickers`,
