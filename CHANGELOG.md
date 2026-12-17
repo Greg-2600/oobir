@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_web_app_section_nav.py` executes the `web/app.js` results section
+  navigation in Node. It covers section-chip clicks that trigger deferred
+  loaders, the 120px scroll offset, active-chip state, missing and empty
+  targets, and `IntersectionObserver` updates for the most visible intersecting
+  section.
 - `tests/test_web_app_deferred_loaders.py` executes the `web/app.js` deferred
   section loader and new-load-session helpers in Node. It covers loader
   registration, one-shot asynchronous triggering, rejection reporting,
