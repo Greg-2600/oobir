@@ -9,6 +9,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_web_app_compare_controls.py` executes the `web/app.js` compare-set
+  controls and ticker mutation helpers (`saveCompareTickers`,
+  `addTickerToCompare`, `removeTickerFromCompare`, `clearCompareTickers`,
+  `renderCompareSetsMarkup`, `wireCompareSetActions`,
+  `normalizeCompareTicker`, and `normalizeCompareSetName`) in Node. It covers
+  normalization, the three-ticker cap and active-ticker exclusion, duplicate
+  move-to-front behavior, escaped saved-set markup, and load/delete click
+  handling.
 - `tests/test_web_app_transitions.py` executes the `web/app.js` landing and
   results page transitions and ticker clicks (`showLandingPage`,
   `showResultsPage`, and `handleTickerClick`) in Node. It covers the view class
