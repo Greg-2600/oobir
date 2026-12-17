@@ -1,6 +1,6 @@
 # OOBIR roadmap (December 2026)
 
-This is the roadmap for `main` at `05b4c4e` (16 December 2026). It replaces the
+This is the roadmap for `main` at `e3f0ab7` (17 December 2026). It replaces the
 10 December snapshot, which replaced the November plan in pull request
 [#75](https://github.com/Greg-2600/oobir/pull/75). That pull request was closed
 on 4 December 2026 without merging. There was no `ROADMAP.md` on `main` before
@@ -60,7 +60,7 @@ workflows, and the Kubernetes manifests do not set that variable.
 The web UI is 26 HTML pages. All 26 load `web/nav.js`. That script builds one
 list of 24 links, with Briefing last, and collapses it under `max-width:
 768px`. It also appends a shared footer that requests `GET /api/version` on the
-page origin, so the existing web proxy forwards the call. `web/app.js` is 3,958
+page origin, so the existing web proxy forwards the call. `web/app.js` is 3,969
 lines.
 
 Compose publishes the UI on host port 2009 and the API on host port 2010.
@@ -97,6 +97,7 @@ Roadmap-relevant pull requests open at the time of writing:
 
 | PR | What it contains | How it compares with `main` |
 | --- | --- | --- |
+| [#350](https://github.com/Greg-2600/oobir/pull/350) | Execute the `web/app.js` error banner and PDF export guards in Node | Adds `tests/test_web_app_error_pdf.py` and updates the README, CHANGELOG, and ROADMAP. Leave that Next item to that branch. |
 | [#262](https://github.com/Greg-2600/oobir/pull/262) | Save portfolio, watchlist, and dividend holdings on the server | Adds `holdings_store.py`, `routers/holdings.py`, `web/holdings-sync.js`, tests, and README/operations updates. Leave it to that branch. |
 | [#73](https://github.com/Greg-2600/oobir/pull/73) | Keep Selenium UI smoke manual only and restrict workflow permissions | Touches `ui-selenium.yml` and two SQLite WAL files. It is unrelated to the roadmap items below. |
 
@@ -233,7 +234,10 @@ A further pass executes `initializeResultsSectionNav` in Node under
 `tests/test_web_app_section_nav.py`. A further pass executes the visited and
 recent ticker helpers (`getVisitedTickers`, `markTickerVisited`,
 `pushRecentTicker`, `getRecentTickers`) and `buildPortfolioContext` in Node
-under `tests/test_web_app_visited_context.py`.
+under `tests/test_web_app_visited_context.py`. A further pass executes the
+news-sentiment loaders (`initializeNewsSentiment`, `loadNewsSentiment`, and
+`loadNewsSentimentBackground`) in Node under
+`tests/test_web_app_news_loaders.py`.
 
 ## Now
 
@@ -468,6 +472,14 @@ local and session storage read and write fallbacks, malformed stored values,
 normalization and deduplication, the 40-entry visited, 10-entry recent, and
 8-peer display limits, and the active-ticker exclusion.
 
+The news-sentiment loaders in `web/app.js` are covered in Node.
+`tests/test_web_app_news_loaders.py` executes `initializeNewsSentiment`,
+`loadNewsSentiment`, and `loadNewsSentimentBackground` with deterministic DOM
+and fetch stubs. It covers the initial button wiring, ticker encoding, loading
+state, escaped success render, HTTP and network failures, the retry button,
+background sentiment application and chart refresh, silent HTTP failure and
+abort paths, missing button or chart guards, and malformed JSON.
+
 The shared `web/app.js` shell is covered in Node.
 `tests/test_web_app_shell.py` executes `getPreferredTheme`, `applyTheme`,
 `toggleTheme`, `initTheme`, and `highlightActiveNavLink` with a deterministic
@@ -507,18 +519,29 @@ repository.
 
 ## Next
 
-The earlier Next items are done or in flight: the README test-path check
-landed in #340, the shared `web/app.js` shell is covered in
-`tests/test_web_app_shell.py`, pull request
-[#346](https://github.com/Greg-2600/oobir/pull/346) extends the test-path check
-to supporting docs, `initializeResultsSectionNav` is covered in
-`tests/test_web_app_section_nav.py`, and the visited and recent ticker helpers
-plus `buildPortfolioContext` are covered in
-`tests/test_web_app_visited_context.py`.
+The earlier Next items are done: the README test-path check landed in #340,
+the shared `web/app.js` shell is covered in `tests/test_web_app_shell.py`,
+the test-path check for supporting docs landed in
+[#346](https://github.com/Greg-2600/oobir/pull/346),
+`initializeResultsSectionNav` is covered in `tests/test_web_app_section_nav.py`,
+the visited and recent ticker helpers plus `buildPortfolioContext` are covered
+in `tests/test_web_app_visited_context.py`, and the news-sentiment loaders are
+covered in `tests/test_web_app_news_loaders.py`.
 
 1. **(S)** Execute the `web/app.js` error banner and PDF export guards
    (`showError`, `hideError`, and `exportResultsToPdf`) in Node, including the
-   missing-library notice.
+   missing-library notice. This item is in flight in pull request
+   [#350](https://github.com/Greg-2600/oobir/pull/350); leave it to that
+   branch.
+2. **(S)** Execute the `web/app.js` compare-set controls and ticker mutation
+   helpers (`saveCompareTickers`, `addTickerToCompare`,
+   `removeTickerFromCompare`, `clearCompareTickers`, `renderCompareSetsMarkup`,
+   `wireCompareSetActions`, `normalizeCompareTicker`, and
+   `normalizeCompareSetName`) in Node, including escaping and click handling.
+3. **(S)** Execute the `web/app.js` compare data, price-series, and sparkline
+   loaders (`fetchCompareRecord`, `fetchPriceHistorySeries`,
+   `populateSparklineNode`, and `populateSparklineNodes`) in Node, covering
+   cache hits, HTTP and network fallbacks, and disconnected nodes.
 
 The remaining browser-script gaps for the three holdings pages that pull
 request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
@@ -544,7 +567,7 @@ Applying `deploy/k8s/` is no longer the production step. The Azure VM now uses
 
 ## Quality and DevOps
 
-Measured on 16 December 2026 from this tree, using a virtualenv installed from
+Measured on 17 December 2026 from this tree, using a virtualenv installed from
 `requirements.txt` and `dev-requirements.txt` on CPython 3.13.5. CI runs this
 suite on 3.13. The command matches the test job, including the coverage floor:
 
@@ -554,12 +577,12 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,769 |
+| Passed | 1,771 |
 | Skipped | 10 |
 | Failed | 0 |
-| Warnings | 0 |
-| Statements | 21,745 |
-| Missed | 411 |
+| Warnings | 1 |
+| Statements | 21,783 |
+| Missed | 412 |
 | Coverage | 98.11% |
 | Floor in `ci.yml` | 81% |
 
@@ -573,9 +596,10 @@ including `ml/backtest.py` (79 statements). `flow_api.py` (921 statements),
 `llm_backends.py`, `market_data_fallback.py`, `ml/config.py`, `ml/explore.py`,
 and `ml/labels.py` are at 100%.
 
-This run reported no warnings. #219 removed the project-originated pandas and
-FastAPI warnings, and #236 closes yfinance's thread-local SQLite caches after
-provider calls.
+This run reported one warning: a third-party `DeprecationWarning` for
+`opentelemetry._logs` in `tests/test_fastapi_telemetry.py`. #219 removed the
+project-originated pandas and FastAPI warnings, and #236 closes yfinance's
+thread-local SQLite caches after provider calls.
 
 `ci.yml` runs Ruff check, Ruff format, ESLint, ShellCheck, Hadolint, yamllint,
 actionlint, markdownlint, SQLFluff, and pytest. markdownlint's glob is
@@ -629,7 +653,7 @@ Open pull requests are listed under [Current state](#current-state).
   small host.
 - Browser coverage in CI is still the two manual Selenium tests in
   `tests/ui/test_ui.py` (the since-last-view badge and the revisit-marker
-  toggle). `web/app.js` is 3,958 lines. The shared mobile nav from #136 has a
+  toggle). `web/app.js` is 3,969 lines. The shared mobile nav from #136 has a
   separate manual Selenium test, `tests/ui/test_nav_mobile.py`, which drives a
   375 by 812 viewport and is not part of `ui-selenium.yml`; the default suite's
   `tests/test_nav_mobile.py` executes the same menu open, Escape, and resize
@@ -670,8 +694,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,769 passing tests
-  (1,779 collected, 10 skipped) and 98.11% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,771 passing tests
+  (1,781 collected, 10 skipped) and 98.11% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg
