@@ -168,6 +168,11 @@ function stubPrices(byTicker) {
 }
 
 (async function main() {
+    assert.strictEqual(
+        page.escapeHtml('<b>"A&B\'</b>'),
+        '&lt;b&gt;&quot;A&amp;B&#39;&lt;/b&gt;'
+    );
+
     // Returns are one value shorter than each close series.
     assert.strictEqual(page.computeReturns([]).length, 0);
     assert.strictEqual(page.computeReturns([{ closes: [] }]).length, 0);
@@ -308,6 +313,19 @@ function stubPrices(byTicker) {
     assert.ok(node('minvol-metrics').innerHTML.indexOf('Assets') !== -1);
     const minVolShare = state.minvol.weights.reduce(function (a, b) { return a + b; }, 0);
     closeTo(minVolShare, 1, 'min vol weights sum');
+
+    // Quote-bearing tickers are escaped in both weight renderers.
+    const originalTickers = Array.from(state.tickers);
+    state.tickers = ['A"<b>', 'MSFT', 'GOOGL'];
+    page.renderOptimalPortfolio();
+    const escapedWeights = node('optimal-weights').innerHTML;
+    assert.ok(escapedWeights.indexOf('A&quot;&lt;b&gt;') !== -1, escapedWeights);
+    assert.strictEqual(escapedWeights.indexOf('<b>'), -1, escapedWeights);
+    page.renderMinVolPortfolio();
+    const escapedMinVol = node('minvol-weights').innerHTML;
+    assert.ok(escapedMinVol.indexOf('A&quot;&lt;b&gt;') !== -1, escapedMinVol);
+    assert.strictEqual(escapedMinVol.indexOf('<b>'), -1, escapedMinVol);
+    state.tickers = originalTickers;
 
     // Failure restores the buttons and shows the error instead of results.
     sandbox.fetch = function () { return Promise.reject(new Error('network down')); };

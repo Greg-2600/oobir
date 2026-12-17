@@ -216,13 +216,16 @@ extended the Market Briefing doc check to the endpoint paths in
 `docs/ML_PREDICTIONS.md` against the GET route snapshot. This pass extends the
 `web/nav.js` link check to every top-level page and the alias map. A further
 pass executed the generic `web/app.js` request helpers in Node under
-`tests/test_web_app_requests.py`. A further pass added an offline check that
-every `tests/...py` path named in `README.md` resolves to an existing file. A
-further pass executes the shared `web/app.js` theme initialization and toggle
-and active-navigation highlighting in Node under
-`tests/test_web_app_shell.py`. A follow-up pass fixed dark on dark text on the
-Economic Calendar page (`web/calendar.html`) in the dark theme, and raised card
-text contrast to WCAG AA in both themes (reported 16 December 2026).
+`tests/test_web_app_requests.py`. A further pass executes the shared
+`web/app.js` theme initialization and toggle and active-navigation
+highlighting in Node under `tests/test_web_app_shell.py`. A further pass added
+an offline check that every `tests/...py` path named in `README.md` resolves
+to an existing file. A follow-up pass fixed dark on dark text on the Economic
+Calendar page (`web/calendar.html`) in the dark theme, and raised card text
+contrast to WCAG AA in both themes (reported 16 December 2026). A further pass
+made `web/app.js` escape quotes and nullish values in `escapeHtml`, and
+escaped the remaining provider-derived recommendation, metric table, calendar,
+and price-chart dates and news-marker titles.
 
 ## Now
 
@@ -424,6 +427,13 @@ HTTP-error, malformed-JSON, and network-error paths, abort handling, card
 hiding with and without an enclosing card, ticker encoding, query
 construction, and snapshot error rejection.
 
+The README test-path check is done. `tests/test_readme_test_paths.py`
+extracts every `tests/...py` path named in `README.md` offline and fails when
+one does not resolve to an existing file in the repository. Paths in commands,
+code spans, labels, and pytest node ids are covered. Companion tests reject
+missing files, directories, and path escapes, and prove the extractor finds
+paths in commands, spans, and labels.
+
 The shared `web/app.js` shell is covered in Node.
 `tests/test_web_app_shell.py` executes `getPreferredTheme`, `applyTheme`,
 `toggleTheme`, `initTheme`, and `highlightActiveNavLink` with a deterministic
@@ -432,12 +442,26 @@ the light fallback without `matchMedia`, an empty saved theme, toggling both
 ways, a page without the toggle button, the `DOMContentLoaded` path, and
 active-link highlighting including the root-path `index.html` fallback.
 
-The README test-path check is done. `tests/test_readme_test_paths.py`
-extracts every `tests/...py` path named in `README.md` offline and fails when
-one does not resolve to an existing file in the repository. Paths in commands,
-code spans, labels, and pytest node ids are covered. Companion tests reject
-missing files, directories, and path escapes, and prove the extractor finds
-paths in commands, spans, and labels.
+The `web/app.js` HTML escaping gap is closed. `escapeHtml` now escapes
+ampersands, angle brackets, double quotes, and single quotes, and returns an
+empty string for nullish input, matching the other page scripts. The
+fundamentals recommendation label, metric-table values, calendar event dates,
+and price-history chart dates and news-marker titles now pass through it
+before markup or attribute insertion. The Node renderer tests pin the escaped
+output.
+
+The remaining inline page scripts were audited for escaping gaps. The
+fundamental screener now escapes provider-derived ticker, company, sector, and
+recommendation values in its table markup, attributes, badge, and fetch error
+text. The optimizer escapes ticker labels in its optimal and minimum-volatility
+weight rows, the volatility page escapes analysis error messages, and the
+backtest trade log and strategy comparison escape provider dates and ticker
+labels. The other remaining inline scripts interpolate only local constants or
+numeric formatting into markup, or write through `textContent`; the three
+holdings pages stay out of this pass until
+[#262](https://github.com/Greg-2600/oobir/pull/262) merges or closes. The
+existing Node tests for the screener, optimizer, volatility, and backtest pages
+now cover quote-bearing and markup-bearing values.
 
 ## Next
 
@@ -445,6 +469,9 @@ paths in commands, spans, and labels.
    (`getPreferredTheme`, `applyTheme`, `initTheme`, and `toggleTheme`) and
    `highlightActiveNavLink` in Node under `tests/test_web_app_shell.py`, with
    stored-theme, preferred-scheme, and active-link fallbacks.
+2. **(S)** Extend the offline test-path check to `docs/*.md`, `DEPLOY.md`, and
+   `tests/ui/README.md`, so documented pytest commands cannot point at renamed
+   files.
 
 The remaining browser-script gaps for the three holdings pages that pull
 request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under

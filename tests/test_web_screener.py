@@ -207,6 +207,10 @@ function sampleRow(overrides) {
 
 (async function main() {
     // ── Formatting helpers ──
+    assert.strictEqual(
+        evalPage('escapeHtml(' + JSON.stringify('<b>"A&B\'</b>') + ')'),
+        '&lt;b&gt;&quot;A&amp;B&#39;&lt;/b&gt;'
+    );
     assert.strictEqual(evalPage('fmtCurrency(null)'), '—');
     assert.strictEqual(evalPage('fmtCurrency(undefined)'), '—');
     assert.strictEqual(evalPage('fmtCurrency(2500000000000)'), '$2.50T');
@@ -241,6 +245,10 @@ function sampleRow(overrides) {
         '<span class="badge badge-hold">HOLD</span>'
     );
     assert.strictEqual(evalPage('recBadge(null)'), '');
+    assert.strictEqual(
+        evalPage('recBadge(' + JSON.stringify('buy<img src=x onerror="alert(1)">') + ')'),
+        '<span class="badge badge-buy">buy&lt;img src=x onerror=&quot;alert(1)&quot;&gt;</span>'
+    );
 
     assert.strictEqual(evalPage('valClass(null, true)'), 'muted');
     assert.strictEqual(evalPage('valClass(1, true)'), 'positive');
@@ -375,6 +383,14 @@ function sampleRow(overrides) {
     );
 
     sandbox.fetch = function () {
+        return Promise.reject(new Error('bad "<script>" & \'quote\''));
+    };
+    await evalPage('fetchData()');
+    const errorHtml = node('table-container').innerHTML;
+    assert.ok(errorHtml.indexOf('bad &quot;&lt;script&gt;&quot; &amp; &#39;quote&#39;') !== -1, errorHtml);
+    assert.strictEqual(errorHtml.indexOf('<script>'), -1, errorHtml);
+
+    sandbox.fetch = function () {
         return Promise.resolve(response({ results: [] }));
     };
     await evalPage('fetchData()');
@@ -391,6 +407,23 @@ function sampleRow(overrides) {
         node('table-container').innerHTML.indexOf('<tr data-ticker="MSFT">') !== -1,
         node('table-container').innerHTML
     );
+
+    evalPage('renderTable(' + JSON.stringify([sampleRow({
+        ticker: 'A"B',
+        short_name: '<b>Quote\'s "Co"</b>',
+        sector: 'Tech & "Media"',
+        recommendation_key: 'buy <img src=x>'
+    })]) + ')');
+    const quotedHtml = node('table-container').innerHTML;
+    assert.ok(quotedHtml.indexOf('data-ticker="A&quot;B"') !== -1, quotedHtml);
+    assert.ok(
+        quotedHtml.indexOf('title="&lt;b&gt;Quote&#39;s &quot;Co&quot;&lt;/b&gt;"') !== -1,
+        quotedHtml
+    );
+    assert.ok(quotedHtml.indexOf('Tech &amp; &quot;Media&quot;') !== -1, quotedHtml);
+    assert.ok(quotedHtml.indexOf('buy &lt;img src=x&gt;') !== -1, quotedHtml);
+    assert.strictEqual(quotedHtml.indexOf('<img'), -1, quotedHtml);
+    assert.strictEqual(quotedHtml.indexOf('<b>'), -1, quotedHtml);
 
     // ── Sector loader and its failure fallback ──
     let sectorUrl = null;
