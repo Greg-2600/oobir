@@ -190,6 +190,10 @@
     const $ = id => document.getElementById(id);
     const API_BASE = window.OOBIR_API_BASE || window.location.origin;
 
+    function escapeHtml(v) {
+      return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\x22/g, '&quot;').replace(/\x27/g, '&#39;');
+    }
+
     function stddev(arr) {
       if (arr.length < 2) return 0;
       const mean = arr.reduce((a, b) => a + b, 0) / arr.length;
@@ -679,7 +683,7 @@
         }, 10);
 
       } catch (err) {
-        $('mainContent').innerHTML = `<div class="error">Error: ${err.message}</div>`;
+        $('mainContent').innerHTML = `<div class="error">Error: ${escapeHtml(err.message)}</div>`;
       }
     }
 

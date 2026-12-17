@@ -618,6 +618,10 @@
 
     function $ (id) { return document.getElementById(id); }
 
+    function escapeHtml(v) {
+        return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\x22/g, '&quot;').replace(/\x27/g, '&#39;');
+    }
+
     // ─── Indicators ─────────────────────────────────────────────────────────
 
     function calcRSI(closes, period = 14) {
@@ -1248,7 +1252,7 @@
             const entry = trades.find(e => e.seq === 1 && trades.indexOf(e) < trades.indexOf(t));
             return `<tr>
                 <td>${i + 1}</td>
-                <td>${(t.exitDate || '').slice(0, 10)}</td>
+                <td>${escapeHtml((t.exitDate || '').slice(0, 10))}</td>
                 <td class="sell">SELL</td>
                 <td>$${t.exitPrice.toFixed(2)}</td>
                 <td>${t.shares}</td>
@@ -1336,7 +1340,7 @@
             const up = m.totalReturn >= 0;
             const fmtSc = (v, dec = 1) => (v == null || isNaN(v)) ? '—' : v.toFixed(dec);
             return `<div class="strat-card ${i === stratResults.length - 1 ? 'selected' : ''}" onclick="loadStrat(${i})">
-                <div class="sc-name">${r.ticker || 'Strategy ' + (i + 1)}</div>
+                <div class="sc-name">${escapeHtml(r.ticker || 'Strategy ' + (i + 1))}</div>
                 <div class="sc-metrics">
                     <div class="sc-m"><div class="v" style="color:${up ? 'var(--green)' : 'var(--red)'}">${fmtSc(m.totalReturn * 100)}%</div><div class="l">Return</div></div>
                     <div class="sc-m"><div class="v">${fmtSc(m.sharpe, 2)}</div><div class="l">Sharpe</div></div>
