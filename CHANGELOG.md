@@ -9,6 +9,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_web_app_visited_context.py` executes the `web/app.js` visited and
+  recent ticker helpers (`getVisitedTickers`, `markTickerVisited`,
+  `pushRecentTicker`, `getRecentTickers`) and `buildPortfolioContext` in Node.
+  It covers local and session storage fallbacks, normalization, deduplication,
+  the 40-entry visited, 10-entry recent, and 8-peer display limits, and the
+  active-ticker exclusion.
 - `tests/test_web_app_section_nav.py` executes the `web/app.js` results section
   navigation in Node. It covers section-chip clicks that trigger deferred
   loaders, the 120px scroll offset, active-chip state, missing and empty
