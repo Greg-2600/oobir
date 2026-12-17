@@ -229,6 +229,9 @@ and price-chart dates and news-marker titles. A further pass executes the
 `web/app.js` deferred section loaders and new-load-session guard in Node under
 `tests/test_web_app_deferred_loaders.py`.
 
+A further pass executes `initializeResultsSectionNav` in Node under
+`tests/test_web_app_section_nav.py`.
+
 ## Now
 
 All five items in the previous Now queue are done:
@@ -446,6 +449,14 @@ rejection reporting, `IntersectionObserver` targeting and cleanup, the
 no-observer fallback, reset behavior, and aborting the previous session while
 ignoring an abort error from it.
 
+The results section navigation is covered in Node.
+`tests/test_web_app_section_nav.py` executes `initializeResultsSectionNav`
+with deterministic DOM and observer stubs. It covers section-chip clicks that
+trigger registered deferred loaders once, the 120px scroll offset, active-chip
+state, chips with missing or empty targets, and intersection updates that follow
+the most visible intersecting section while ignoring non-intersecting entries
+and blank ids.
+
 The shared `web/app.js` shell is covered in Node.
 `tests/test_web_app_shell.py` executes `getPreferredTheme`, `applyTheme`,
 `toggleTheme`, `initTheme`, and `highlightActiveNavLink` with a deterministic
@@ -487,19 +498,16 @@ repository.
 
 The earlier Next items are done or in flight: the README test-path check
 landed in #340, the shared `web/app.js` shell is covered in
-`tests/test_web_app_shell.py`, and pull request
+`tests/test_web_app_shell.py`, pull request
 [#346](https://github.com/Greg-2600/oobir/pull/346) extends the test-path check
-to supporting docs.
+to supporting docs, and `initializeResultsSectionNav` is covered in
+`tests/test_web_app_section_nav.py`.
 
-1. **(S)** Execute `initializeResultsSectionNav` in Node under
-   `tests/test_web_app_section_nav.py`, covering section-chip clicks that
-   trigger deferred loaders, the scroll offset, active-chip state, and
-   intersection updates.
-2. **(S)** Execute the visited and recent ticker helpers (`getVisitedTickers`,
+1. **(S)** Execute the visited and recent ticker helpers (`getVisitedTickers`,
    `markTickerVisited`, `pushRecentTicker`, `getRecentTickers`) and
    `buildPortfolioContext` in Node, covering storage fallbacks, deduplication,
    and display limits.
-3. **(S)** Execute the `web/app.js` error banner and PDF export guards
+2. **(S)** Execute the `web/app.js` error banner and PDF export guards
    (`showError`, `hideError`, and `exportResultsToPdf`) in Node, including the
    missing-library notice.
 
@@ -518,7 +526,7 @@ change there is a maintainer decision.
    in Node once #262 lands. That branch edits all three pages, so a test that
    parses their current inline scripts would conflict with it.
 3. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. The
-   current run measures 98.10% with the same flags, so a drop of more than 17
+   current run measures 98.11% with the same flags, so a drop of more than 17
    points still passes. This is a maintainer decision and a CI workflow change;
    automated roadmap pull requests should leave the workflow untouched.
 
@@ -537,13 +545,13 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,749 |
+| Passed | 1,768 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 21,514 |
-| Missed | 408 |
-| Coverage | 98.10% |
+| Statements | 21,727 |
+| Missed | 410 |
+| Coverage | 98.11% |
 | Floor in `ci.yml` | 81% |
 
 The 10 skips are the whole of `tests/test_postgres_integration.py`. The skip
@@ -653,8 +661,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,749 passing tests
-  (1,759 collected, 10 skipped) and 98.10% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,768 passing tests
+  (1,778 collected, 10 skipped) and 98.11% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg
