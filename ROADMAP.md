@@ -244,12 +244,15 @@ trend prediction renderer (`renderTrendPrediction`) in Node under
 `tests/test_web_app_trend_prediction.py`. A further pass executes the landing
 and results page transitions and ticker clicks (`showLandingPage`,
 `showResultsPage`, and `handleTickerClick`) in Node under
-`tests/test_web_app_transitions.py`. The latest pass executes the compare-set
+`tests/test_web_app_transitions.py`. A further pass executes the compare-set
 controls and ticker mutation helpers (`saveCompareTickers`,
 `addTickerToCompare`, `removeTickerFromCompare`, `clearCompareTickers`,
 `renderCompareSetsMarkup`, `wireCompareSetActions`, `normalizeCompareTicker`,
 and `normalizeCompareSetName`) in Node under
-`tests/test_web_app_compare_controls.py`.
+`tests/test_web_app_compare_controls.py`. The latest pass executes the compare
+data, price-series, and sparkline loaders (`fetchCompareRecord`,
+`fetchPriceHistorySeries`, `populateSparklineNode`, and
+`populateSparklineNodes`) in Node under `tests/test_web_app_compare_loaders.py`.
 
 ## Now
 
@@ -522,6 +525,14 @@ and in-memory storage. It covers normalization, the three-ticker cap,
 active-ticker exclusion, duplicate move-to-front behavior, escaped saved-set
 markup, blank-name guards, and load/delete click handling.
 
+The compare data, price-series, and sparkline loaders in `web/app.js` are
+covered in Node. `tests/test_web_app_compare_loaders.py` executes
+`fetchCompareRecord`, `fetchPriceHistorySeries`, `populateSparklineNode`, and
+`populateSparklineNodes` with a deterministic DOM and fake `fetch`. It covers
+active-ticker data shortcuts, cache hits, URL encoding, HTTP, network, and
+malformed-JSON fallbacks, loading states, the empty-series fallback, and
+disconnected nodes.
+
 The shared `web/app.js` shell is covered in Node.
 `tests/test_web_app_shell.py` executes `getPreferredTheme`, `applyTheme`,
 `toggleTheme`, `initTheme`, and `highlightActiveNavLink` with a deterministic
@@ -572,13 +583,16 @@ covered in `tests/test_web_app_news_loaders.py`, the error banner and PDF
 export guards are covered in `tests/test_web_app_error_pdf.py`, the trend
 prediction renderer is covered in `tests/test_web_app_trend_prediction.py`,
 the landing and results page transitions plus `handleTickerClick` are covered
-in `tests/test_web_app_transitions.py`, and the compare-set controls and ticker
-mutation helpers are covered in `tests/test_web_app_compare_controls.py`.
+in `tests/test_web_app_transitions.py`, the compare-set controls and ticker
+mutation helpers are covered in `tests/test_web_app_compare_controls.py`, and
+the compare data, price-series, and sparkline loaders are covered in
+`tests/test_web_app_compare_loaders.py`.
 
-1. **(S)** Execute the `web/app.js` compare data, price-series, and sparkline
-   loaders (`fetchCompareRecord`, `fetchPriceHistorySeries`,
-   `populateSparklineNode`, and `populateSparklineNodes`) in Node, covering
-   cache hits, HTTP and network fallbacks, and disconnected nodes.
+1. **(S)** Execute the remaining `web/app.js` revisit-marker and compare-state
+   storage helpers (`isRevisitMarkersEnabled`, `getLastViewSnapshots`,
+   `getCompareTickers`, and `saveCompareSets`) in Node, covering defaults,
+   malformed stored JSON, and storage round trips with deterministic DOM and
+   in-memory storage.
 
 The remaining browser-script gaps for the three holdings pages that pull
 request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
@@ -595,7 +609,7 @@ change there is a maintainer decision.
    in Node once #262 lands. That branch edits all three pages, so a test that
    parses their current inline scripts would conflict with it.
 3. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. The
-   current run measures 98.10% with the same flags, so a drop of more than 17
+   current run measures 98.09% with the same flags, so a drop of more than 17
    points still passes. This is a maintainer decision and a CI workflow change;
    automated roadmap pull requests should leave the workflow untouched.
 
@@ -614,13 +628,13 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,775 |
+| Passed | 1,776 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 1 |
-| Statements | 21,855 |
-| Missed | 416 |
-| Coverage | 98.10% |
+| Statements | 21,873 |
+| Missed | 417 |
+| Coverage | 98.09% |
 | Floor in `ci.yml` | 81% |
 
 The 10 skips are the whole of `tests/test_postgres_integration.py`. The skip
@@ -716,9 +730,11 @@ Open pull requests are listed under [Current state](#current-state).
   panels, `tests/test_web_app_error_pdf.py` executes the error banner and
   PDF export guards, `tests/test_web_app_trend_prediction.py` executes the
   trend prediction renderer, `tests/test_web_app_transitions.py` executes the
-  landing and results page transitions and `handleTickerClick`, and
+  landing and results page transitions and `handleTickerClick`,
   `tests/test_web_app_compare_controls.py` executes the compare-set controls
-  and ticker mutation helpers. Browser code now executes in Node for the shared
+  and ticker mutation helpers, and `tests/test_web_app_compare_loaders.py`
+  executes the compare data, price-series, and sparkline loaders. Browser code
+  now executes in Node for the shared
   scripts and the data pages, including `web/backtest.html`,
   `web/correlation-matrix.html`, `web/dashboard.html`,
   `web/economic-calendar.html`, `web/calendar.html`, `web/correlations.html`,
@@ -736,8 +752,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,775 passing tests
-  (1,785 collected, 10 skipped) and 98.10% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,776 passing tests
+  (1,786 collected, 10 skipped) and 98.09% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg
