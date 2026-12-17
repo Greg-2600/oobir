@@ -249,10 +249,13 @@ controls and ticker mutation helpers (`saveCompareTickers`,
 `addTickerToCompare`, `removeTickerFromCompare`, `clearCompareTickers`,
 `renderCompareSetsMarkup`, `wireCompareSetActions`, `normalizeCompareTicker`,
 and `normalizeCompareSetName`) in Node under
-`tests/test_web_app_compare_controls.py`. The latest pass executes the compare
+`tests/test_web_app_compare_controls.py`. A further pass executes the compare
 data, price-series, and sparkline loaders (`fetchCompareRecord`,
 `fetchPriceHistorySeries`, `populateSparklineNode`, and
 `populateSparklineNodes`) in Node under `tests/test_web_app_compare_loaders.py`.
+The latest pass executes the revisit-marker and compare-state storage helpers
+(`isRevisitMarkersEnabled`, `getLastViewSnapshots`, `getCompareTickers`, and
+`saveCompareSets`) in Node under `tests/test_web_app_state_storage.py`.
 
 ## Now
 
@@ -533,6 +536,14 @@ active-ticker data shortcuts, cache hits, URL encoding, HTTP, network, and
 malformed-JSON fallbacks, loading states, the empty-series fallback, and
 disconnected nodes.
 
+The revisit-marker and compare-state storage helpers in `web/app.js` are
+covered in Node. `tests/test_web_app_state_storage.py` executes
+`isRevisitMarkersEnabled`, `getLastViewSnapshots`, `getCompareTickers`, and
+`saveCompareSets` with a deterministic DOM and in-memory storage. It covers
+defaults, local and session storage fallbacks, unrecognized flag values,
+malformed stored JSON, the twelve-set cap, storage read and write failures,
+and storage round trips.
+
 The shared `web/app.js` shell is covered in Node.
 `tests/test_web_app_shell.py` executes `getPreferredTheme`, `applyTheme`,
 `toggleTheme`, `initTheme`, and `highlightActiveNavLink` with a deterministic
@@ -586,13 +597,14 @@ the landing and results page transitions plus `handleTickerClick` are covered
 in `tests/test_web_app_transitions.py`, the compare-set controls and ticker
 mutation helpers are covered in `tests/test_web_app_compare_controls.py`, and
 the compare data, price-series, and sparkline loaders are covered in
-`tests/test_web_app_compare_loaders.py`.
+`tests/test_web_app_compare_loaders.py`, and the revisit-marker and
+compare-state storage helpers are covered in
+`tests/test_web_app_state_storage.py`.
 
-1. **(S)** Execute the remaining `web/app.js` revisit-marker and compare-state
-   storage helpers (`isRevisitMarkersEnabled`, `getLastViewSnapshots`,
-   `getCompareTickers`, and `saveCompareSets`) in Node, covering defaults,
-   malformed stored JSON, and storage round trips with deterministic DOM and
-   in-memory storage.
+1. **(S)** Execute the `web/app.js` search and stock-load helpers
+   (`handleSearch`, `loadAllStocks`, and `loadStockData`) in Node, covering
+   search input validation, landing-page stock loading, results-page rendering,
+   and request-error fallbacks with deterministic DOM and fetch stubs.
 
 The remaining browser-script gaps for the three holdings pages that pull
 request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
@@ -628,12 +640,12 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,776 |
+| Passed | 1,777 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 1 |
-| Statements | 21,873 |
-| Missed | 417 |
+| Statements | 21,891 |
+| Missed | 418 |
 | Coverage | 98.09% |
 | Floor in `ci.yml` | 81% |
 
@@ -732,8 +744,10 @@ Open pull requests are listed under [Current state](#current-state).
   trend prediction renderer, `tests/test_web_app_transitions.py` executes the
   landing and results page transitions and `handleTickerClick`,
   `tests/test_web_app_compare_controls.py` executes the compare-set controls
-  and ticker mutation helpers, and `tests/test_web_app_compare_loaders.py`
-  executes the compare data, price-series, and sparkline loaders. Browser code
+  and ticker mutation helpers, `tests/test_web_app_compare_loaders.py`
+  executes the compare data, price-series, and sparkline loaders, and
+  `tests/test_web_app_state_storage.py` executes the revisit-marker and
+  compare-state storage helpers. Browser code
   now executes in Node for the shared
   scripts and the data pages, including `web/backtest.html`,
   `web/correlation-matrix.html`, `web/dashboard.html`,
@@ -752,8 +766,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,776 passing tests
-  (1,786 collected, 10 skipped) and 98.09% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,777 passing tests
+  (1,787 collected, 10 skipped) and 98.09% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg

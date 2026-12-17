@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_web_app_state_storage.py` executes the `web/app.js`
+  revisit-marker and compare-state storage helpers (`isRevisitMarkersEnabled`,
+  `getLastViewSnapshots`, `getCompareTickers`, and `saveCompareSets`) in Node.
+  It covers defaults, local/session fallbacks, malformed stored JSON, the
+  twelve-set cap, storage failures, and storage round trips.
 - `tests/test_web_app_compare_loaders.py` executes the `web/app.js` compare
   data, price-series, and sparkline loaders (`fetchCompareRecord`,
   `fetchPriceHistorySeries`, `populateSparklineNode`, and
