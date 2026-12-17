@@ -235,6 +235,9 @@ A further pass executes `initializeResultsSectionNav` in Node under
 recent ticker helpers (`getVisitedTickers`, `markTickerVisited`,
 `pushRecentTicker`, `getRecentTickers`) and `buildPortfolioContext` in Node
 under `tests/test_web_app_visited_context.py`. A further pass executes the
+error banner and PDF export guards (`showError`, `hideError`, and
+`exportResultsToPdf`) in Node under `tests/test_web_app_error_pdf.py`. A
+further pass executes the
 news-sentiment loaders (`initializeNewsSentiment`, `loadNewsSentiment`, and
 `loadNewsSentimentBackground`) in Node under
 `tests/test_web_app_news_loaders.py`.
@@ -472,6 +475,13 @@ local and session storage read and write fallbacks, malformed stored values,
 normalization and deduplication, the 40-entry visited, 10-entry recent, and
 8-peer display limits, and the active-ticker exclusion.
 
+The error banner and PDF export guards are covered in Node.
+`tests/test_web_app_error_pdf.py` executes `showError`, `hideError`, and
+`exportResultsToPdf` with deterministic DOM and library stubs. It covers the
+banner text and class state, the missing-library and missing-container notices,
+single- and multi-page PDF rendering, empty AI-card removal, filename
+sanitization, wrapper cleanup, and the failure alert.
+
 The news-sentiment loaders in `web/app.js` are covered in Node.
 `tests/test_web_app_news_loaders.py` executes `initializeNewsSentiment`,
 `loadNewsSentiment`, and `loadNewsSentimentBackground` with deterministic DOM
@@ -525,20 +535,21 @@ the test-path check for supporting docs landed in
 [#346](https://github.com/Greg-2600/oobir/pull/346),
 `initializeResultsSectionNav` is covered in `tests/test_web_app_section_nav.py`,
 the visited and recent ticker helpers plus `buildPortfolioContext` are covered
-in `tests/test_web_app_visited_context.py`, and the news-sentiment loaders are
-covered in `tests/test_web_app_news_loaders.py`.
+in `tests/test_web_app_visited_context.py`, the news-sentiment loaders are
+covered in `tests/test_web_app_news_loaders.py`, and the error banner and PDF
+export guards are covered in `tests/test_web_app_error_pdf.py`.
 
-1. **(S)** Execute the `web/app.js` error banner and PDF export guards
-   (`showError`, `hideError`, and `exportResultsToPdf`) in Node, including the
-   missing-library notice. This item is in flight in pull request
-   [#350](https://github.com/Greg-2600/oobir/pull/350); leave it to that
-   branch.
-2. **(S)** Execute the `web/app.js` compare-set controls and ticker mutation
+1. **(S)** Execute the `web/app.js` trend prediction renderer
+   (`renderTrendPrediction`) in Node, including ML payloads, empty states, and
+   fallback indicators.
+2. **(S)** Execute the `web/app.js` landing and results page transitions
+   (`showLandingPage`, `showResultsPage`, and `handleTickerClick`) in Node.
+3. **(S)** Execute the `web/app.js` compare-set controls and ticker mutation
    helpers (`saveCompareTickers`, `addTickerToCompare`,
    `removeTickerFromCompare`, `clearCompareTickers`, `renderCompareSetsMarkup`,
    `wireCompareSetActions`, `normalizeCompareTicker`, and
    `normalizeCompareSetName`) in Node, including escaping and click handling.
-3. **(S)** Execute the `web/app.js` compare data, price-series, and sparkline
+4. **(S)** Execute the `web/app.js` compare data, price-series, and sparkline
    loaders (`fetchCompareRecord`, `fetchPriceHistorySeries`,
    `populateSparklineNode`, and `populateSparklineNodes`) in Node, covering
    cache hits, HTTP and network fallbacks, and disconnected nodes.
@@ -577,12 +588,12 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,771 |
+| Passed | 1,772 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 1 |
-| Statements | 21,783 |
-| Missed | 412 |
+| Statements | 21,801 |
+| Missed | 413 |
 | Coverage | 98.11% |
 | Floor in `ci.yml` | 81% |
 
@@ -676,7 +687,8 @@ Open pull requests are listed under [Current state](#current-state).
   renderers, and `tests/test_web_app_option_chain.py` executes the option-chain
   renderer, and `tests/test_web_app_result_panels.py` executes the
   technical-signal, decision-summary, trading-strategy, and AI-buys result
-  panels. Browser code now executes in Node for the shared
+  panels, and `tests/test_web_app_error_pdf.py` executes the error banner and
+  PDF export guards. Browser code now executes in Node for the shared
   scripts and the data pages, including `web/backtest.html`,
   `web/correlation-matrix.html`, `web/dashboard.html`,
   `web/economic-calendar.html`, `web/calendar.html`, `web/correlations.html`,
@@ -694,8 +706,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,771 passing tests
-  (1,781 collected, 10 skipped) and 98.11% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,772 passing tests
+  (1,782 collected, 10 skipped) and 98.11% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg
