@@ -230,7 +230,10 @@ and price-chart dates and news-marker titles. A further pass executes the
 `tests/test_web_app_deferred_loaders.py`.
 
 A further pass executes `initializeResultsSectionNav` in Node under
-`tests/test_web_app_section_nav.py`.
+`tests/test_web_app_section_nav.py`. A further pass executes the visited and
+recent ticker helpers (`getVisitedTickers`, `markTickerVisited`,
+`pushRecentTicker`, `getRecentTickers`) and `buildPortfolioContext` in Node
+under `tests/test_web_app_visited_context.py`.
 
 ## Now
 
@@ -457,6 +460,14 @@ state, chips with missing or empty targets, and intersection updates that follow
 the most visible intersecting section while ignoring non-intersecting entries
 and blank ids.
 
+The visited, recent, and portfolio context helpers are covered in Node.
+`tests/test_web_app_visited_context.py` executes `getVisitedTickers`,
+`markTickerVisited`, `pushRecentTicker`, `getRecentTickers`, and
+`buildPortfolioContext` with deterministic DOM and in-memory storage. It covers
+local and session storage read and write fallbacks, malformed stored values,
+normalization and deduplication, the 40-entry visited, 10-entry recent, and
+8-peer display limits, and the active-ticker exclusion.
+
 The shared `web/app.js` shell is covered in Node.
 `tests/test_web_app_shell.py` executes `getPreferredTheme`, `applyTheme`,
 `toggleTheme`, `initTheme`, and `highlightActiveNavLink` with a deterministic
@@ -500,14 +511,12 @@ The earlier Next items are done or in flight: the README test-path check
 landed in #340, the shared `web/app.js` shell is covered in
 `tests/test_web_app_shell.py`, pull request
 [#346](https://github.com/Greg-2600/oobir/pull/346) extends the test-path check
-to supporting docs, and `initializeResultsSectionNav` is covered in
-`tests/test_web_app_section_nav.py`.
+to supporting docs, `initializeResultsSectionNav` is covered in
+`tests/test_web_app_section_nav.py`, and the visited and recent ticker helpers
+plus `buildPortfolioContext` are covered in
+`tests/test_web_app_visited_context.py`.
 
-1. **(S)** Execute the visited and recent ticker helpers (`getVisitedTickers`,
-   `markTickerVisited`, `pushRecentTicker`, `getRecentTickers`) and
-   `buildPortfolioContext` in Node, covering storage fallbacks, deduplication,
-   and display limits.
-2. **(S)** Execute the `web/app.js` error banner and PDF export guards
+1. **(S)** Execute the `web/app.js` error banner and PDF export guards
    (`showError`, `hideError`, and `exportResultsToPdf`) in Node, including the
    missing-library notice.
 
@@ -545,12 +554,12 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,768 |
+| Passed | 1,769 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 21,727 |
-| Missed | 410 |
+| Statements | 21,745 |
+| Missed | 411 |
 | Coverage | 98.11% |
 | Floor in `ci.yml` | 81% |
 
@@ -661,8 +670,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,768 passing tests
-  (1,778 collected, 10 skipped) and 98.11% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,769 passing tests
+  (1,779 collected, 10 skipped) and 98.11% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg
