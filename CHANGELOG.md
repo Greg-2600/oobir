@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_web_app_deferred_loaders.py` executes the `web/app.js` deferred
+  section loader and new-load-session helpers in Node. It covers loader
+  registration, one-shot asynchronous triggering, rejection reporting,
+  `IntersectionObserver` targeting and cleanup, the no-observer fallback,
+  reset behavior, and aborting the previous load session.
 - `tests/test_readme_test_paths.py` checks offline that every `tests/...py`
   path named in `README.md` resolves to an existing file in the repository,
   including paths in commands, code spans, labels, and pytest node ids.

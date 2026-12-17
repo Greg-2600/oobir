@@ -225,7 +225,9 @@ Calendar page (`web/calendar.html`) in the dark theme, and raised card text
 contrast to WCAG AA in both themes (reported 16 December 2026). A further pass
 made `web/app.js` escape quotes and nullish values in `escapeHtml`, and
 escaped the remaining provider-derived recommendation, metric table, calendar,
-and price-chart dates and news-marker titles.
+and price-chart dates and news-marker titles. A further pass executes the
+`web/app.js` deferred section loaders and new-load-session guard in Node under
+`tests/test_web_app_deferred_loaders.py`.
 
 ## Now
 
@@ -434,6 +436,16 @@ code spans, labels, and pytest node ids are covered. Companion tests reject
 missing files, directories, and path escapes, and prove the extractor finds
 paths in commands, spans, and labels.
 
+The `web/app.js` deferred section loading and load-session helpers are covered
+in Node. `tests/test_web_app_deferred_loaders.py` executes
+`beginNewLoadSession`, `registerDeferredSectionLoader`,
+`triggerDeferredSectionLoader`, `initializeDeferredSectionLoading`, and
+`resetDeferredSectionLoaders` with deterministic DOM and observer stubs. It
+covers loader validation and replacement, one-shot asynchronous triggering,
+rejection reporting, `IntersectionObserver` targeting and cleanup, the
+no-observer fallback, reset behavior, and aborting the previous session while
+ignoring an abort error from it.
+
 The shared `web/app.js` shell is covered in Node.
 `tests/test_web_app_shell.py` executes `getPreferredTheme`, `applyTheme`,
 `toggleTheme`, `initTheme`, and `highlightActiveNavLink` with a deterministic
@@ -465,13 +477,23 @@ now cover quote-bearing and markup-bearing values.
 
 ## Next
 
-1. **(S)** Execute the `web/app.js` theme initialization and toggle
-   (`getPreferredTheme`, `applyTheme`, `initTheme`, and `toggleTheme`) and
-   `highlightActiveNavLink` in Node under `tests/test_web_app_shell.py`, with
-   stored-theme, preferred-scheme, and active-link fallbacks.
-2. **(S)** Extend the offline test-path check to `docs/*.md`, `DEPLOY.md`, and
-   `tests/ui/README.md`, so documented pytest commands cannot point at renamed
-   files.
+The earlier Next items are done or in flight: the README test-path check
+landed in #340, the shared `web/app.js` shell is covered in
+`tests/test_web_app_shell.py`, and pull request
+[#346](https://github.com/Greg-2600/oobir/pull/346) extends the test-path check
+to supporting docs.
+
+1. **(S)** Execute `initializeResultsSectionNav` in Node under
+   `tests/test_web_app_section_nav.py`, covering section-chip clicks that
+   trigger deferred loaders, the scroll offset, active-chip state, and
+   intersection updates.
+2. **(S)** Execute the visited and recent ticker helpers (`getVisitedTickers`,
+   `markTickerVisited`, `pushRecentTicker`, `getRecentTickers`) and
+   `buildPortfolioContext` in Node, covering storage fallbacks, deduplication,
+   and display limits.
+3. **(S)** Execute the `web/app.js` error banner and PDF export guards
+   (`showError`, `hideError`, and `exportResultsToPdf`) in Node, including the
+   missing-library notice.
 
 The remaining browser-script gaps for the three holdings pages that pull
 request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
@@ -488,7 +510,7 @@ change there is a maintainer decision.
    in Node once #262 lands. That branch edits all three pages, so a test that
    parses their current inline scripts would conflict with it.
 3. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. The
-   current run measures 98.11% with the same flags, so a drop of more than 17
+   current run measures 98.10% with the same flags, so a drop of more than 17
    points still passes. This is a maintainer decision and a CI workflow change;
    automated roadmap pull requests should leave the workflow untouched.
 
@@ -507,13 +529,13 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,748 |
+| Passed | 1,749 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 0 |
-| Statements | 21,496 |
-| Missed | 407 |
-| Coverage | 98.11% |
+| Statements | 21,514 |
+| Missed | 408 |
+| Coverage | 98.10% |
 | Floor in `ci.yml` | 81% |
 
 The 10 skips are the whole of `tests/test_postgres_integration.py`. The skip
@@ -623,8 +645,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,748 passing tests
-  (1,758 collected, 10 skipped) and 98.11% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,749 passing tests
+  (1,759 collected, 10 skipped) and 98.10% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg
