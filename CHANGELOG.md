@@ -14,6 +14,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   registration, one-shot asynchronous triggering, rejection reporting,
   `IntersectionObserver` targeting and cleanup, the no-observer fallback,
   reset behavior, and aborting the previous load session.
+- `tests/test_doc_test_paths.py` checks offline that every `tests/...py` path
+  named in `docs/*.md`, `DEPLOY.md`, and `tests/ui/README.md` resolves to an
+  existing test file. Commands, code spans, labels, and pytest node ids are
+  covered, placeholders are ignored, and companion tests reject missing files,
+  directories, and path escapes.
 - `tests/test_readme_test_paths.py` checks offline that every `tests/...py`
   path named in `README.md` resolves to an existing file in the repository,
   including paths in commands, code spans, labels, and pytest node ids.

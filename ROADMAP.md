@@ -475,6 +475,14 @@ holdings pages stay out of this pass until
 existing Node tests for the screener, optimizer, volatility, and backtest pages
 now cover quote-bearing and markup-bearing values.
 
+The documentation test-path check is done. `tests/test_doc_test_paths.py`
+extracts every `tests/...py` path named in `docs/*.md`, `DEPLOY.md`, and
+`tests/ui/README.md` offline and fails when one does not resolve to an existing
+test file. Paths in commands, code spans, labels, and pytest node ids are
+covered, while placeholders such as `tests/...py` are ignored. Companion tests
+reject missing files, directories, and paths escaping `tests/` or the
+repository.
+
 ## Next
 
 The earlier Next items are done or in flight: the README test-path check
