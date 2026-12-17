@@ -26,6 +26,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   failures, the retry button, background sentiment application and chart
   refresh, silent HTTP failure and abort paths, missing button or chart guards,
   and malformed JSON.
+- `tests/test_web_app_trend_prediction.py` executes the `web/app.js` trend
+  prediction renderer (`renderTrendPrediction`) in Node. It covers the
+  missing-container and empty-input guards, bullish, bearish, neutral, and
+  no-signal states, the banner copy, colors, signal counts and key-signal list,
+  indicator threshold boundaries, and partial indicator payloads.
 - `tests/test_web_app_visited_context.py` executes the `web/app.js` visited and
   recent ticker helpers (`getVisitedTickers`, `markTickerVisited`,
   `pushRecentTicker`, `getRecentTickers`) and `buildPortfolioContext` in Node.

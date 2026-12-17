@@ -5,7 +5,7 @@
 ![Docker](https://img.shields.io/badge/Cloud_Native-Docker-blue?logo=docker)
 ![AI](https://img.shields.io/badge/AI-Ollama_LLM-purple?logo=ai)
 ![HTML5](https://img.shields.io/badge/Web_UI-HTML5_CSS3_JS-orange?logo=html5)
-![Tests](https://img.shields.io/badge/Tests-1773_Passing-brightgreen)
+![Tests](https://img.shields.io/badge/Tests-1774_Passing-brightgreen)
 ![Status](https://img.shields.io/badge/Status-Production_Ready-success)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23966299.svg)](https://doi.org/10.5281/zenodo.23966299)
 [![CI](https://github.com/Greg-2600/oobir/actions/workflows/ci.yml/badge.svg)](https://github.com/Greg-2600/oobir/actions/workflows/ci.yml)
@@ -962,6 +962,16 @@ and the empty-ticker guard.
 pytest tests/test_web_app_transitions.py -v
 ```
 
+`tests/test_web_app_trend_prediction.py` executes the `web/app.js` trend
+prediction renderer (`renderTrendPrediction`) in Node. It covers the
+missing-container and empty-input guards, bullish, bearish, neutral, and
+no-signal states, the banner copy, colors, signal counts and key-signal list,
+indicator threshold boundaries, and partial indicator payloads.
+
+```bash
+pytest tests/test_web_app_trend_prediction.py -v
+```
+
 ### 🚀 REST API & Platform Features
 
 - **51 Comprehensive Endpoints**: data, AI analysis, trading strategy, ML prediction, batch export, screener, cache management, and health checks
@@ -1788,7 +1798,7 @@ docker compose exec app pytest tests/ -v
 - ✅ **Database caching behavior verified**: Cache hits/misses tested in all endpoints
 - ✅ **Cache behavior verified**: Tests validate `set_cached_data()` is called exactly once per successful request
 - ✅ **Manual browser smoke tests**: The `workflow_dispatch`-only `ui-selenium.yml` workflow runs two targeted Selenium user flows on headless Chrome when an operator triggers it; it is not a CI gate
-- ✅ **Code coverage**: 98.10% overall across 1,773 passing tests (1,783 collected, 10 skipped) — flow_api.py (100%), flow.py (100%), db_timescale.py (100%), scripts/daily_sync.py (100%), ml/config.py (100%), ml/explore.py (100%), ml/labels.py (100%), ml/backtest.py (100%)
+- ✅ **Code coverage**: 98.10% overall across 1,774 passing tests (1,784 collected, 10 skipped) — flow_api.py (100%), flow.py (100%), db_timescale.py (100%), scripts/daily_sync.py (100%), ml/config.py (100%), ml/explore.py (100%), ml/labels.py (100%), ml/backtest.py (100%)
 
 #### Test Files
 
@@ -2008,6 +2018,7 @@ The project includes comprehensive test coverage across multiple layers:
 - **Web Error and PDF Export Tests** (`tests/test_web_app_error_pdf.py`): Offline Node execution of the `web/app.js` error banner and PDF export helpers, covering `showError` and `hideError` state, missing-library and missing-container notices, single- and multi-page rendering, empty AI-card removal, filename sanitization, cleanup, and the failure alert
 - **Web News Loader Tests** (`tests/test_web_app_news_loaders.py`): Offline Node execution of the `web/app.js` news-sentiment loaders, covering button wiring, ticker encoding, loading state, escaped success output, retry handling, background sentiment application and chart refresh, silent failure paths, missing-element guards, and malformed JSON
 - **Web Page Transition Tests** (`tests/test_web_app_transitions.py`): Offline Node execution of the `web/app.js` landing and results page transitions and `handleTickerClick`, covering view class changes, ticker input clearing and focus, loader calls, error banner clearing, and the empty-ticker guard
+- **Web Trend Prediction Tests** (`tests/test_web_app_trend_prediction.py`): Offline Node execution of the `web/app.js` trend prediction renderer, covering missing-container and empty-input guards, bullish, bearish, neutral, and no-signal states, indicator threshold boundaries, and partial indicator payloads
 - **Web Request Helper Tests** (`tests/test_web_app_requests.py`): Offline Node execution of the `web/app.js` generic request helpers, covering `fetchData` success, HTTP, malformed-JSON, network, and abort handling, `hideCardIfEmpty` with and without an enclosing card, `fetchStockSnapshot` URL and error paths, and landing-page request deduplication
 - **Web app shell tests** (`tests/test_web_app_shell.py`): Offline Node execution of the shared `web/app.js` theme initialization, persistence, toggle, and active-navigation highlighting, including stored-theme, system-preference, missing-toggle, loading, and root-path fallbacks
 - **PostgreSQL/TimescaleDB Integration Tests** (`tests/test_postgres_integration.py`): Starts a throwaway local server when the PostgreSQL binaries are installed, applies the real `db/init` schema, and exercises `db_timescale.py` plus the daily sync helpers. Skips automatically when no server is available.
