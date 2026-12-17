@@ -14,6 +14,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   Node. It covers the banner text and class state, the missing-library and
   missing-container notices, single- and multi-page PDF rendering, empty AI-card
   removal, filename sanitization, wrapper cleanup, and the failure alert.
+- `tests/test_web_app_news_loaders.py` executes the `web/app.js` news-sentiment
+  loaders (`initializeNewsSentiment`, `loadNewsSentiment`, and
+  `loadNewsSentimentBackground`) in Node. It covers the initial button wiring,
+  ticker encoding, loading state, escaped success render, HTTP and network
+  failures, the retry button, background sentiment application and chart
+  refresh, silent HTTP failure and abort paths, missing button or chart guards,
+  and malformed JSON.
 - `tests/test_web_app_visited_context.py` executes the `web/app.js` visited and
   recent ticker helpers (`getVisitedTickers`, `markTickerVisited`,
   `pushRecentTicker`, `getRecentTickers`) and `buildPortfolioContext` in Node.
