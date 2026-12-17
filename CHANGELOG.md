@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_web_app_transitions.py` executes the `web/app.js` landing and
+  results page transitions and ticker clicks (`showLandingPage`,
+  `showResultsPage`, and `handleTickerClick`) in Node. It covers the view class
+  changes, ticker input clearing and focus, loader calls, error banner clearing,
+  and the empty-ticker guard.
 - `tests/test_web_app_error_pdf.py` executes the `web/app.js` error banner and
   PDF export helpers (`showError`, `hideError`, and `exportResultsToPdf`) in
   Node. It covers the banner text and class state, the missing-library and
