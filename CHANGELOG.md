@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_web_app_error_pdf.py` executes the `web/app.js` error banner and
+  PDF export helpers (`showError`, `hideError`, and `exportResultsToPdf`) in
+  Node. It covers the banner text and class state, the missing-library and
+  missing-container notices, single- and multi-page PDF rendering, empty AI-card
+  removal, filename sanitization, wrapper cleanup, and the failure alert.
 - `tests/test_web_app_visited_context.py` executes the `web/app.js` visited and
   recent ticker helpers (`getVisitedTickers`, `markTickerVisited`,
   `pushRecentTicker`, `getRecentTickers`) and `buildPortfolioContext` in Node.
