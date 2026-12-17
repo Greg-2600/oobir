@@ -1948,6 +1948,7 @@ The project includes comprehensive test coverage across multiple layers:
 - **Mobile nav script tests** (`tests/test_nav_mobile.py`): Offline Node execution of `web/nav.js` in the default pytest suite. Covers the shared nav links, active page state, narrow-screen menu toggle, Escape focus return, resize back to desktop, and version footer without a browser. Skips only when Node is not installed.
 - **Manual Selenium UI tests** (`tests/ui/test_ui.py`): Selenium-based browser automation tests for frontend interactions. These run locally or through the manual `ui-selenium.yml` workflow, not as a CI gate.
 - **Manual mobile nav UI tests** (`tests/ui/test_nav_mobile.py`): Selenium coverage for the shared mobile nav at a 375 by 812 window. Serves `web/` on localhost, stubs `/api/`, skips when no browser is installed, and stays out of `pytest --ignore=tests/ui`. This is separate from the offline Node test in `tests/test_nav_mobile.py`.
+- **Documentation Test Path Tests** (`tests/test_doc_test_paths.py`): Offline check that every `tests/...py` path named in `docs/*.md`, `DEPLOY.md`, and `tests/ui/README.md` resolves to an existing repository file
 
 ### Running Tests
 

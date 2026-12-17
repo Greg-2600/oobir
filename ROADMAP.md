@@ -463,15 +463,15 @@ holdings pages stay out of this pass until
 existing Node tests for the screener, optimizer, volatility, and backtest pages
 now cover quote-bearing and markup-bearing values.
 
-## Next
+The documentation test-path check is done. `tests/test_doc_test_paths.py`
+extracts every `tests/...py` path named in `docs/*.md`, `DEPLOY.md`, and
+`tests/ui/README.md` offline and fails when one does not resolve to an existing
+test file. Paths in commands, code spans, labels, and pytest node ids are
+covered, while placeholders such as `tests/...py` are ignored. Companion tests
+reject missing files, directories, and paths escaping `tests/` or the
+repository.
 
-1. **(S)** Execute the `web/app.js` theme initialization and toggle
-   (`getPreferredTheme`, `applyTheme`, `initTheme`, and `toggleTheme`) and
-   `highlightActiveNavLink` in Node under `tests/test_web_app_shell.py`, with
-   stored-theme, preferred-scheme, and active-link fallbacks.
-2. **(S)** Extend the offline test-path check to `docs/*.md`, `DEPLOY.md`, and
-   `tests/ui/README.md`, so documented pytest commands cannot point at renamed
-   files.
+## Next
 
 The remaining browser-script gaps for the three holdings pages that pull
 request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
