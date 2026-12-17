@@ -5,7 +5,7 @@
 ![Docker](https://img.shields.io/badge/Cloud_Native-Docker-blue?logo=docker)
 ![AI](https://img.shields.io/badge/AI-Ollama_LLM-purple?logo=ai)
 ![HTML5](https://img.shields.io/badge/Web_UI-HTML5_CSS3_JS-orange?logo=html5)
-![Tests](https://img.shields.io/badge/Tests-1776_Passing-brightgreen)
+![Tests](https://img.shields.io/badge/Tests-1777_Passing-brightgreen)
 ![Status](https://img.shields.io/badge/Status-Production_Ready-success)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23966299.svg)](https://doi.org/10.5281/zenodo.23966299)
 [![CI](https://github.com/Greg-2600/oobir/actions/workflows/ci.yml/badge.svg)](https://github.com/Greg-2600/oobir/actions/workflows/ci.yml)
@@ -986,6 +986,16 @@ disconnected nodes.
 pytest tests/test_web_app_compare_loaders.py -v
 ```
 
+`tests/test_web_app_state_storage.py` executes the `web/app.js`
+revisit-marker and compare-state storage helpers (`isRevisitMarkersEnabled`,
+`getLastViewSnapshots`, `getCompareTickers`, and `saveCompareSets`) in Node. It
+covers defaults, local/session fallbacks, malformed stored JSON, the
+twelve-set cap, storage failures, and storage round trips.
+
+```bash
+pytest tests/test_web_app_state_storage.py -v
+```
+
 `tests/test_web_app_trend_prediction.py` executes the `web/app.js` trend
 prediction renderer (`renderTrendPrediction`) in Node. It covers the
 missing-container and empty-input guards, bullish, bearish, neutral, and
@@ -1822,7 +1832,7 @@ docker compose exec app pytest tests/ -v
 - ✅ **Database caching behavior verified**: Cache hits/misses tested in all endpoints
 - ✅ **Cache behavior verified**: Tests validate `set_cached_data()` is called exactly once per successful request
 - ✅ **Manual browser smoke tests**: The `workflow_dispatch`-only `ui-selenium.yml` workflow runs two targeted Selenium user flows on headless Chrome when an operator triggers it; it is not a CI gate
-- ✅ **Code coverage**: 98.09% overall across 1,776 passing tests (1,786 collected, 10 skipped) — flow_api.py (100%), flow.py (100%), db_timescale.py (100%), scripts/daily_sync.py (100%), ml/config.py (100%), ml/explore.py (100%), ml/labels.py (100%), ml/backtest.py (100%)
+- ✅ **Code coverage**: 98.09% overall across 1,777 passing tests (1,787 collected, 10 skipped) — flow_api.py (100%), flow.py (100%), db_timescale.py (100%), scripts/daily_sync.py (100%), ml/config.py (100%), ml/explore.py (100%), ml/labels.py (100%), ml/backtest.py (100%)
 
 #### Test Files
 
@@ -2043,6 +2053,7 @@ The project includes comprehensive test coverage across multiple layers:
 - **Web News Loader Tests** (`tests/test_web_app_news_loaders.py`): Offline Node execution of the `web/app.js` news-sentiment loaders, covering button wiring, ticker encoding, loading state, escaped success output, retry handling, background sentiment application and chart refresh, silent failure paths, missing-element guards, and malformed JSON
 - **Web Page Transition Tests** (`tests/test_web_app_transitions.py`): Offline Node execution of the `web/app.js` landing and results page transitions and `handleTickerClick`, covering view class changes, ticker input clearing and focus, loader calls, error banner clearing, and the empty-ticker guard
 - **Web Compare Loader Tests** (`tests/test_web_app_compare_loaders.py`): Offline Node execution of the `web/app.js` compare data, price-series, and sparkline loaders, covering cache hits, URL encoding, HTTP and network failures, malformed JSON, loading states, and disconnected nodes
+- **Web State Storage Tests** (`tests/test_web_app_state_storage.py`): Offline Node execution of the `web/app.js` revisit-marker and compare-state storage helpers, covering defaults, local and session fallbacks, malformed stored JSON, the twelve-set cap, storage failures, and storage round trips
 - **Web Compare Set Control Tests** (`tests/test_web_app_compare_controls.py`): Offline Node execution of the `web/app.js` compare-set controls and ticker mutation helpers, covering normalization, storage caps, active-ticker exclusion, duplicate move-to-front, escaped saved-set markup, and load/delete click handling
 - **Web Trend Prediction Tests** (`tests/test_web_app_trend_prediction.py`): Offline Node execution of the `web/app.js` trend prediction renderer, covering missing-container and empty-input guards, bullish, bearish, neutral, and no-signal states, indicator threshold boundaries, and partial indicator payloads
 - **Web Request Helper Tests** (`tests/test_web_app_requests.py`): Offline Node execution of the `web/app.js` generic request helpers, covering `fetchData` success, HTTP, malformed-JSON, network, and abort handling, `hideCardIfEmpty` with and without an enclosing card, `fetchStockSnapshot` URL and error paths, and landing-page request deduplication
