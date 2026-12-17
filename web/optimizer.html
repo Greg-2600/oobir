@@ -314,6 +314,10 @@ const state = {};
 
 function $ (id) { return document.getElementById(id); }
 
+function escapeHtml(v) {
+    return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\x22/g, '&quot;').replace(/\x27/g, '&#39;');
+}
+
 async function runOptimization() {
     const tickers = $('opt-tickers').value.split(',').map(t => t.trim().toUpperCase()).filter(t => t.length > 0);
     const startDate = $('opt-start').value;
@@ -631,7 +635,7 @@ function renderOptimalPortfolio() {
         const color = colors[idx % colors.length];
         return `
             <div class="weight-row">
-                <span class="weight-ticker">${tickers[i]}</span>
+                <span class="weight-ticker">${escapeHtml(tickers[i])}</span>
                 <div class="weight-bar-bg">
                     <div class="weight-bar" style="width:${pct}%;background:${color};"></div>
                 </div>
@@ -688,7 +692,7 @@ function renderMinVolPortfolio() {
         const color = colors[idx % colors.length];
         return `
             <div class="weight-row">
-                <span class="weight-ticker">${tickers[i]}</span>
+                <span class="weight-ticker">${escapeHtml(tickers[i])}</span>
                 <div class="weight-bar-bg">
                     <div class="weight-bar" style="width:${pct}%;background:${color};"></div>
                 </div>

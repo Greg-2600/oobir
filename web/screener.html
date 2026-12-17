@@ -294,6 +294,10 @@
         let currentDir = 'desc';
         let allData = [];
 
+        function escapeHtml(v) {
+            return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\x22/g, '&quot;').replace(/\x27/g, '&#39;');
+        }
+
         // ── Formatting helpers ──
         function fmtCurrency(v) {
             if (v == null) return '—';
@@ -323,7 +327,7 @@
             let cls = 'badge-hold';
             if (lower.includes('buy') || lower === 'strong_buy') cls = 'badge-buy';
             else if (lower.includes('sell') || lower === 'strong_sell') cls = 'badge-sell';
-            return `<span class="badge ${cls}">${rec.replace('_', ' ')}</span>`;
+            return `<span class="badge ${cls}">${escapeHtml(rec.replace('_', ' '))}</span>`;
         }
         function valClass(v, good) {
             if (v == null) return 'muted';
@@ -416,15 +420,15 @@
             html += '</tr></thead><tbody>';
 
             data.forEach(row => {
-                html += `<tr data-ticker="${row.ticker}">`;
+                html += `<tr data-ticker="${escapeHtml(row.ticker)}">`;
                 columns.forEach(c => {
                     const v = row[c.key];
                     if (c.key === 'ticker') {
-                        html += `<td class="ticker-cell">${v || '—'}</td>`;
+                        html += `<td class="ticker-cell">${escapeHtml(v || '—')}</td>`;
                     } else if (c.key === 'short_name') {
-                        html += `<td class="company-cell" title="${v || ''}">${v || '—'}</td>`;
+                        html += `<td class="company-cell" title="${escapeHtml(v || '')}">${escapeHtml(v || '—')}</td>`;
                     } else if (c.key === 'sector') {
-                        html += `<td>${v ? `<span class="badge badge-sector">${v}</span>` : '—'}</td>`;
+                        html += `<td>${v ? `<span class="badge badge-sector">${escapeHtml(v)}</span>` : '—'}</td>`;
                     } else if (c.fmt) {
                         const formatted = c.fmt(v);
                         let cls = c.cls || '';
@@ -434,7 +438,7 @@
                         }
                         html += `<td class="${cls}">${formatted}</td>`;
                     } else {
-                        html += `<td class="${c.cls || ''}">${v != null ? v : '—'}</td>`;
+                        html += `<td class="${c.cls || ''}">${v != null ? escapeHtml(v) : '—'}</td>`;
                     }
                 });
                 html += '</tr>';
@@ -476,7 +480,7 @@
                 const data = await res.json();
                 renderTable(data.results || []);
             } catch (e) {
-                container.innerHTML = `<div class="empty-state"><h3>Error loading data</h3><p>${e.message}</p></div>`;
+                container.innerHTML = `<div class="empty-state"><h3>Error loading data</h3><p>${escapeHtml(e.message)}</p></div>`;
             }
         }
 
