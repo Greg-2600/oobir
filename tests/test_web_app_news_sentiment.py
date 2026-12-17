@@ -307,7 +307,7 @@ function run() {
         assert.strictEqual((html.match(/class="news-title"/g) || []).length, 5);
         assert.strictEqual((html.match(/target="_blank"/g) || []).length, 5);
 
-        assert.ok(html.indexOf('&lt;script&gt; &amp; "Nested"') !== -1);
+        assert.ok(html.indexOf('&lt;script&gt; &amp; &quot;Nested&quot;') !== -1);
         assert.ok(html.indexOf('<script>') === -1);
         assert.ok(html.indexOf('href="https://example.test/a?x=1&amp;y=2"') !== -1);
         assert.ok(html.indexOf('Yahoo Finance') !== -1);

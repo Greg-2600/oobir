@@ -330,6 +330,33 @@ assert.ok(
 );
 assert.strictEqual(node('trade-count-label').textContent, '1 closed trades');
 
+assert.strictEqual(
+    page.escapeHtml('<b>"A&B\'</b>'),
+    '&lt;b&gt;&quot;A&amp;B&#39;&lt;/b&gt;'
+);
+page.renderTradeLog([
+    { type: 'exit', exitDate: '<b>"A&\'>', exitPrice: 110, shares: 10, pnl: 100, pnlPct: 10 }
+]);
+const quotedTradeHtml = node('trade-tbody').innerHTML;
+assert.ok(quotedTradeHtml.indexOf('&lt;b&gt;&quot;A&amp;&#39;&gt;') !== -1, quotedTradeHtml);
+assert.strictEqual(quotedTradeHtml.indexOf('<b>'), -1, quotedTradeHtml);
+
+vm.runInContext(
+    'stratResults = ' + JSON.stringify([{
+        ticker: '<b>"A&B\'</b>',
+        initialCapital: 1000,
+        finalEquity: 1100,
+        equityCurve: [{ equity: 1000 }, { equity: 1100 }],
+        trades: [{ type: 'exit', pnl: 100, pnlPct: 10 }]
+    }]) + ';',
+    sandbox
+);
+page.renderStrategyCompare();
+const compareHtml = node('strat-compare').innerHTML;
+assert.ok(compareHtml.indexOf('&lt;b&gt;&quot;A&amp;B&#39;&lt;/b&gt;') !== -1, compareHtml);
+assert.strictEqual(compareHtml.indexOf('<b>'), -1, compareHtml);
+vm.runInContext('stratResults = [];', sandbox);
+
 setConditions([]);
 const idle = engine([100, 100]);
 assert.deepStrictEqual(Array.from(idle.trades), []);

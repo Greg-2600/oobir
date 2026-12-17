@@ -9,6 +9,15 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_doc_test_paths.py` checks offline that every `tests/...py` path
+  named in `docs/*.md`, `DEPLOY.md`, and `tests/ui/README.md` resolves to an
+  existing test file. Commands, code spans, labels, and pytest node ids are
+  covered, placeholders are ignored, and companion tests reject missing files,
+  directories, and path escapes.
+- `tests/test_readme_test_paths.py` checks offline that every `tests/...py`
+  path named in `README.md` resolves to an existing file in the repository,
+  including paths in commands, code spans, labels, and pytest node ids.
+  Companion tests reject missing files, directories, and path escapes.
 - `tests/test_web_app_requests.py` now executes the generic `web/app.js`
   request helpers in Node. It covers `fetchData` success, HTTP, malformed-JSON,
   network, and abort handling, `hideCardIfEmpty` with and without a card, and
@@ -336,6 +345,23 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- The remaining inline page scripts now escape dynamic values before inserting
+  them into markup or attributes. `web/screener.html` escapes provider-derived
+  ticker, company, sector, and recommendation values plus its fetch error text;
+  `web/optimizer.html` escapes ticker labels in both weight renderers;
+  `web/volatility.html` escapes analysis error messages; and `web/backtest.html`
+  escapes trade dates and strategy ticker labels. The existing Node tests in
+  `tests/test_web_screener.py`, `tests/test_web_optimizer.py`,
+  `tests/test_web_volatility.py`, and `tests/test_web_backtest.py` now cover
+  quote-bearing and markup-bearing values.
+- `web/app.js` now escapes ampersands, angle brackets, double quotes, and
+  single quotes for every value, and treats nullish input as an empty string,
+  matching the other page scripts. The fundamentals recommendation label,
+  metric-table values, calendar event dates, and price-history chart dates and
+  news-marker titles are escaped before insertion into markup or attributes.
+  `tests/test_web_app_fundamentals_related.py`,
+  `tests/test_web_app_price_history_targets_calendar.py`, and
+  `tests/test_web_app_news_sentiment.py` pin the escaped output.
 - The decision summary stale-response guard resolves the ticker from the stock
   header when no current ticker is set, and coerces non-string reason codes
   before escaping. The trading-strategy panel escapes its strategy label and

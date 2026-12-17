@@ -281,6 +281,11 @@ function textCallCount(id) {
         'flat returns have no kurtosis note'
     );
 
+    assert.strictEqual(
+        page.escapeHtml('<b>"A&B\'</b>'),
+        '&lt;b&gt;&quot;A&amp;B&#39;&lt;/b&gt;'
+    );
+
     // Price-history requests use the configured API base and propagate failures.
     let requested = '';
     sandbox.fetch = function (url) {
@@ -331,6 +336,17 @@ function textCallCount(id) {
         main.innerHTML.indexOf('Error: network down') !== -1,
         'fetch errors are shown'
     );
+
+    sandbox.fetch = function () {
+        return Promise.reject(new Error('bad "<img>" & \'quote\''));
+    };
+    await page.runAnalysis();
+    const errorMarkup = main.innerHTML;
+    assert.ok(
+        errorMarkup.indexOf('Error: bad &quot;&lt;img&gt;&quot; &amp; &#39;quote&#39;') !== -1,
+        errorMarkup
+    );
+    assert.strictEqual(errorMarkup.indexOf('<img>'), -1, errorMarkup);
 
     // A pending request leaves the loading state visible until it resolves.
     let resolveRequest;
