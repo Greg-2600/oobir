@@ -94,7 +94,9 @@ def get_batch_calendar_query(request: Request, symbols: str = Query(...)):
 @limiter.limit("10/minute")
 @router.get("/api/batch/predict")
 def get_batch_predict_query(
-    request: Request, symbols: str = Query(...), horizon: int | None = None
+    request: Request,
+    symbols: str = Query(...),
+    horizon: int | None = Query(default=None, ge=1, le=60),
 ):
     """
     Get directional predictions for multiple tickers through the web proxy.

@@ -618,6 +618,14 @@ keeps equal-boundary and open-ended windows working.
 cover invalid formats, impossible calendar dates, reversed bounds, boundary
 dates, and the filtered payload paths.
 
+The ML horizon query-validation item from the Next list is done.
+`GET /api/predict/{symbol}`, `GET /api/predict/{symbol}/backtest`, and
+`GET /api/batch/predict` now bound their optional `horizon` parameter to 1..60
+with FastAPI query validation, returning HTTP 422 for out-of-range and
+non-numeric values before any ML work while preserving the omitted-horizon
+default. `tests/test_ml.py` and `tests/test_api_error_handling.py` cover 0, 61,
+non-numeric values, the 1 and 60 boundaries, and the omitted default.
+
 ## Next
 
 The previous Next queue is complete: its remaining `web/app.js` helpers and
@@ -631,13 +639,7 @@ renderers run in Node through `tests/test_web_app_shell.py`,
 from `main` at `420e462` and leaves the three pages touched by
 [#262](https://github.com/Greg-2600/oobir/pull/262) alone.
 
-1. **(S)** Bound `horizon` on the single-symbol and batch ML routes.
-   `ExploreParams` enforces 1..60, but `GET /api/predict/{symbol}`,
-   `GET /api/predict/{symbol}/backtest`, and `GET /api/batch/predict` accept any
-   integer. Add the same 1..60 query validation so bad values return 422, keep
-   the no-horizon default behavior, and cover 0, 61, non-numeric, and the 1/60
-   boundaries in `tests/test_ml.py` and `tests/test_api_error_handling.py`.
-2. **(M)** Harden `localStorage` and theme access in the browser scripts.
+1. **(M)** Harden `localStorage` and theme access in the browser scripts.
    `web/app.js` (`getPreferredTheme` and `applyTheme`), `web/search.html`'s
    recent-ticker writer, `web/sectors.js`'s theme setup, and the inline theme
    blocks on the non-holdings pages call `localStorage.getItem`/`setItem`
@@ -647,7 +649,7 @@ from `main` at `420e462` and leaves the three pages touched by
    with throwing storage and missing `matchMedia` to the existing shell,
    search, sectors, and page-script tests. Leave `portfolio.html`,
    `watchlist.html`, and `dividends.html` untouched until #262 lands.
-3. **(S)** Make `web/app.js` number and timestamp formatters reject
+2. **(S)** Make `web/app.js` number and timestamp formatters reject
    non-finite or invalid values. `formatCurrency`, `formatNumber`,
    `formatPercent`, and `formatLargeNumber` only check `isNaN`, so `Infinity`
    renders as `$Infinity`, `Infinity%`, or `$InfinityT`; `formatElapsedSince`
@@ -658,7 +660,7 @@ from `main` at `420e462` and leaves the three pages touched by
    `tests/test_web_app_fundamentals_related.py`,
    `tests/test_web_since_last_view.py`, and
    `tests/test_web_app_result_panels.py`.
-4. **(M)** Add stale-response and abort guards to the remaining async result
+3. **(M)** Add stale-response and abort guards to the remaining async result
    panels in `web/app.js`. `renderTradingStrategy` captures no requesting
    ticker and renders a late response after the user switches tickers, while
    `renderDecisionSummary` guards its success path but renders a fallback from
@@ -667,7 +669,7 @@ from `main` at `420e462` and leaves the three pages touched by
    the active load signal where practical, and add deterministic Node cases in
    `tests/test_web_app_result_panels.py` that resolve and reject requests after
    a ticker switch.
-5. **(M)** Finish the heading-order accessibility fix on the remaining
+4. **(M)** Finish the heading-order accessibility fix on the remaining
    non-holdings pages. `web/backtest.html`, `web/compare-sectors.html`,
    `web/correlation-matrix.html`, `web/correlations.html`,
    `web/news-timeline.html`, `web/optimizer.html`, and
@@ -675,13 +677,13 @@ from `main` at `420e462` and leaves the three pages touched by
    headings to `h2` (including dynamic templates), then extend
    `tests/test_web_a11y_heading_order.py` from calendar and options to every
    page except the three holdings pages touched by #262.
-6. **(S)** Extend the duplicate-ID check to every static page.
+5. **(S)** Extend the duplicate-ID check to every static page.
    `tests/test_ui_static_files.py` checks unique `id` values only in
    `index.html`; add an offline `html.parser` check over every `web/*.html`
    page that ignores script and style bodies, with companion tests for
    duplicate, script-only, and unique IDs, so copy/paste markup regressions
    fail before they break section nav, labels, or `document.getElementById`.
-7. **(S)** Guard `web/sectors.js` against flat, zero, and empty price data. When
+6. **(S)** Guard `web/sectors.js` against flat, zero, and empty price data. When
    every sector change is zero, `renderHeatmap` divides by a zero `maxAbs` and
    writes `NaN` into cell backgrounds; `calcChange` and `calcChangesMulti`
    divide by a zero prior close, and `updateMacroStats` can show `NaN%` when no

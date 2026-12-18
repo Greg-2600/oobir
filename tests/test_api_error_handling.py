@@ -294,6 +294,84 @@ class TestClassifiedFailures(unittest.TestCase):
         self.assertNotIn("secret fundamentals", response.text)
 
 
+class TestMlHorizonValidation(unittest.TestCase):
+    """ML horizon query is bounded before any ML work runs."""
+
+    def setUp(self):
+        self.client = TestClient(flow_api.app)
+
+    @staticmethod
+    def _paths(value):
+        return (
+            f"/api/predict/AAPL?horizon={value}",
+            f"/api/predict/AAPL/backtest?horizon={value}",
+            f"/api/batch/predict?symbols=AAPL&horizon={value}",
+        )
+
+    def test_invalid_horizon_is_422_before_ml_work(self):
+        with (
+            patch("flow_api._ml_price_frame") as frame,
+            patch("flow_api._prefetch_ml_price_history") as prefetch,
+            patch("routers.ml.predict_payload") as predict,
+            patch("db.get_cached_data") as cached,
+        ):
+            for value in ("0", "61", "abc"):
+                for path in self._paths(value):
+                    with self.subTest(path=path):
+                        response = self.client.get(path)
+                        self.assertEqual(response.status_code, 422)
+        frame.assert_not_called()
+        prefetch.assert_not_called()
+        predict.assert_not_called()
+        cached.assert_not_called()
+
+    def test_horizon_boundaries_are_accepted(self):
+        with (
+            patch("flow_api._prefetch_ml_price_history"),
+            patch("routers.ml.predict_payload") as predict,
+            patch("db.get_cached_data", return_value=None),
+            patch("db.set_cached_data"),
+            patch("flow_api._ml_price_frame", return_value=MagicMock()),
+            patch("ml.labels.build_labelled_frame", return_value=MagicMock()),
+            patch("ml.backtest.run_backtest", return_value={"accuracy": 0.5}) as run,
+        ):
+            predict.side_effect = lambda symbol, horizon: {
+                "symbol": symbol,
+                "horizon_days": horizon,
+            }
+            for horizon in (1, 60):
+                with self.subTest(horizon=horizon):
+                    single = self.client.get(f"/api/predict/AAPL?horizon={horizon}")
+                    self.assertEqual(single.status_code, 200, single.text)
+                    self.assertEqual(single.json()["horizon_days"], horizon)
+                    batch = self.client.get(
+                        f"/api/batch/predict?symbols=AAPL&horizon={horizon}"
+                    )
+                    self.assertEqual(batch.status_code, 200, batch.text)
+                    self.assertEqual(batch.json()["AAPL"]["horizon_days"], horizon)
+                    backtest = self.client.get(
+                        f"/api/predict/AAPL/backtest?horizon={horizon}"
+                    )
+                    self.assertEqual(backtest.status_code, 200, backtest.text)
+                    self.assertEqual(
+                        run.call_args.kwargs["horizon"],
+                        horizon,
+                    )
+
+    def test_omitted_horizon_keeps_default_behavior(self):
+        with (
+            patch("flow_api._prefetch_ml_price_history"),
+            patch("routers.ml.predict_payload") as predict,
+        ):
+            predict.return_value = {"symbol": "AAPL", "horizon_days": 5}
+            single = self.client.get("/api/predict/AAPL")
+            self.assertEqual(single.status_code, 200)
+            predict.assert_called_with("AAPL", None)
+            batch = self.client.get("/api/batch/predict?symbols=AAPL")
+            self.assertEqual(batch.status_code, 200)
+            predict.assert_called_with("AAPL", None)
+
+
 class TestPriceHistoryWindow(unittest.TestCase):
     """Date filters accept list payloads and empty windows."""
 
