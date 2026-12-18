@@ -442,6 +442,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- Batch and export routes now reject blank, malformed, and repeated
+  `symbols`/`format` query parameters with a classified HTTP 400 from
+  `api_errors`. Blank comma-separated tokens and repeated query keys no longer
+  fall through or get ignored; POST batch bodies report the shared invalid
+  symbol detail. Offline coverage lives in
+  `tests/test_batch_export_params_121816.py`.
 - Provider-supplied website and news links in `web/app.js` and
   `web/news-timeline.html` now pass through a shared `safeExternalUrl` guard
   that accepts only absolute `http://` and `https://` URLs. Missing or unsafe
