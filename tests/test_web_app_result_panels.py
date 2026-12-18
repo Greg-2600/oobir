@@ -522,6 +522,44 @@ async function run() {
         app.page.renderDecisionSummaryFromPayload({ confidence: 1.5 }, container);
         assert.ok(container.innerHTML.indexOf('Confidence: 100%') !== -1);
 
+        app.page.renderDecisionSummaryFromPayload({
+            score: Infinity,
+            confidence: Infinity,
+            component_scores: { momentum: Infinity, valuation: -Infinity }
+        }, container);
+        reduced = container.innerHTML;
+        assert.ok(reduced.indexOf('Score: 0.0') !== -1);
+        assert.ok(reduced.indexOf('Confidence: 0% (LOW)') !== -1);
+        assert.ok(reduced.indexOf('Momentum: 0') !== -1);
+        assert.ok(reduced.indexOf('Valuation: 0') !== -1);
+        assert.strictEqual(reduced.indexOf('Infinity'), -1);
+        assert.strictEqual(reduced.indexOf('NaN'), -1);
+
+        app.page.renderDecisionSummaryFromPayload({
+            score: 'Infinity',
+            confidence: '-Infinity',
+            component_scores: { momentum: 'NaN', valuation: 'not-a-number' }
+        }, container);
+        reduced = container.innerHTML;
+        assert.ok(reduced.indexOf('Score: 0.0') !== -1);
+        assert.ok(reduced.indexOf('Confidence: 0% (LOW)') !== -1);
+        assert.ok(reduced.indexOf('Momentum: 0') !== -1);
+        assert.ok(reduced.indexOf('Valuation: 0') !== -1);
+        assert.strictEqual(reduced.indexOf('Infinity'), -1);
+        assert.strictEqual(reduced.indexOf('NaN'), -1);
+
+        app.page.renderDecisionSummaryFromPayload({
+            score: NaN,
+            confidence: NaN,
+            component_scores: { momentum: NaN, valuation: NaN }
+        }, container);
+        reduced = container.innerHTML;
+        assert.ok(reduced.indexOf('Score: 0.0') !== -1);
+        assert.ok(reduced.indexOf('Confidence: 0% (LOW)') !== -1);
+        assert.ok(reduced.indexOf('Momentum: 0') !== -1);
+        assert.ok(reduced.indexOf('Valuation: 0') !== -1);
+        assert.strictEqual(reduced.indexOf('NaN'), -1);
+
         app.page.renderDecisionSummaryFromPayload(null, container);
         assert.ok(container.innerHTML.indexOf('Action: WAIT') !== -1);
         app.page.renderDecisionSummaryFromPayload('bad', container);

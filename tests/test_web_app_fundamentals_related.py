@@ -311,16 +311,25 @@ async function run() {
         assert.strictEqual(page.formatCurrency(null), 'N/A');
         assert.strictEqual(page.formatCurrency(undefined), 'N/A');
         assert.strictEqual(page.formatCurrency('nope'), 'N/A');
+        assert.strictEqual(page.formatCurrency(NaN), 'N/A');
+        assert.strictEqual(page.formatCurrency(Infinity), 'N/A');
+        assert.strictEqual(page.formatCurrency(-Infinity), 'N/A');
 
         assert.strictEqual(page.formatNumber(3.14159), '3.14');
         assert.strictEqual(page.formatNumber('7'), '7.00');
         assert.strictEqual(page.formatNumber(undefined), 'N/A');
         assert.strictEqual(page.formatNumber(NaN), 'N/A');
+        assert.strictEqual(page.formatNumber(Infinity), 'N/A');
+        assert.strictEqual(page.formatNumber(-Infinity), 'N/A');
+        assert.strictEqual(page.formatNumber('not-a-number'), 'N/A');
 
         assert.strictEqual(page.formatPercent(0.1234), '12.34%');
         assert.strictEqual(page.formatPercent('1'), '100.00%');
         assert.strictEqual(page.formatPercent(null), 'N/A');
         assert.strictEqual(page.formatPercent('bad'), 'N/A');
+        assert.strictEqual(page.formatPercent(NaN), 'N/A');
+        assert.strictEqual(page.formatPercent(Infinity), 'N/A');
+        assert.strictEqual(page.formatPercent(-Infinity), 'N/A');
 
         assert.strictEqual(page.formatLargeNumber(999999), '$999,999');
         assert.strictEqual(page.formatLargeNumber(1000000), '$1.00M');
@@ -329,6 +338,9 @@ async function run() {
         assert.strictEqual(page.formatLargeNumber(0), '$0');
         assert.strictEqual(page.formatLargeNumber(undefined), 'N/A');
         assert.strictEqual(page.formatLargeNumber('x'), 'N/A');
+        assert.strictEqual(page.formatLargeNumber(NaN), 'N/A');
+        assert.strictEqual(page.formatLargeNumber(Infinity), 'N/A');
+        assert.strictEqual(page.formatLargeNumber(-Infinity), 'N/A');
     }
 
     // escapeHtml neutralises markup, attribute-breaking quotes, and nullish
