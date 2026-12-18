@@ -1,6 +1,6 @@
 # OOBIR roadmap (December 2026)
 
-This is the roadmap for `main` at `a629df4` (18 December 2026). It replaces the
+This is the roadmap for `main` at `30542cc` (18 December 2026). It replaces the
 10 December snapshot, which replaced the November plan in pull request
 [#75](https://github.com/Greg-2600/oobir/pull/75). That pull request was closed
 on 4 December 2026 without merging. There was no `ROADMAP.md` on `main` before
@@ -21,7 +21,7 @@ stays off unless `OOBIR_AI_ENABLED` is true. The image (`python:3.13-slim`),
 every CI workflow (`python-version: "3.13"`), and the README (`Python 3.13+`)
 agree on Python 3.13; #90 finished that alignment.
 
-`flow_api.py` is 1,757 lines. Every route group is included from `routers/`:
+`flow_api.py` is 1,760 lines. Every route group is included from `routers/`:
 
 | Router | File | Lines | What it serves |
 | --- | --- | --- | --- |
@@ -60,7 +60,7 @@ workflows, and the Kubernetes manifests do not set that variable.
 The web UI is 26 HTML pages. All 26 load `web/nav.js`. That script builds one
 list of 24 links, with Briefing last, and collapses it under `max-width:
 768px`. It also appends a shared footer that requests `GET /api/version` on the
-page origin, so the existing web proxy forwards the call. `web/app.js` is 4,036
+page origin, so the existing web proxy forwards the call. `web/app.js` is 4,051
 lines.
 
 Compose publishes the UI on host port 2009 and the API on host port 2010.
@@ -689,32 +689,77 @@ same ticker. `tests/test_ml.py`, `tests/test_api_error_handling.py`, and
 `tests/test_batch_export.py` cover invalid `top_n` bounds, the default, and
 duplicate batch lists.
 
+The README test snapshot and validation-bounds item from the 18 December Next
+queue is done in #377. `README.md` now reports 1,817 passing tests (1,827
+collected, 10 skipped) and 98.11% coverage, and its `price-history`, `predict`,
+`predict/backtest`, `predict/features`, and `batch/predict` bullets document
+the date window, the `horizon` 1..60 bound, the `top_n` 1..50 bound, and the
+matching HTTP 422 behaviour. `docs/ML_PREDICTIONS.md` lists the same date,
+`horizon`, and `top_n` validation bounds on its 422 status row, and
+`tests/test_ml_predictions_docs.py` pins both the guide row and the README
+validation bounds. Because #377 added those docs tests after refreshing the
+README, the measured run below records 1,819 passing tests.
+
 ## Next
 
-The previous Next queue is complete: its remaining `web/app.js` helpers and
-renderers run in Node through `tests/test_web_app_shell.py`,
-`tests/test_web_app_visited_context.py`, `tests/test_web_app_news_loaders.py`,
-`tests/test_web_app_error_pdf.py`, `tests/test_web_app_trend_prediction.py`,
-`tests/test_web_app_transitions.py`, `tests/test_web_app_compare_controls.py`,
-`tests/test_web_app_compare_loaders.py`, `tests/test_web_app_state_storage.py`,
-`tests/test_web_app_search_stock_loaders.py`, and
-`tests/test_web_app_decision_summary_fallback.py`; #362 through #369 completed
-the API validation and browser fixes from that queue. The queue below is
-refreshed from `main` at `a629df4` and leaves the three pages touched by
+The previous Next queue is complete: #371 bounded `top_n` and deduplicated batch
+symbols, #372 through #375 finished the remaining non-holdings browser fixes,
+pull request #376 recorded the API validation item as done, and #377 refreshed
+the README test snapshot and validation bounds. The queue below is refreshed
+from `main` at `30542cc` and leaves the three pages touched by
 [#262](https://github.com/Greg-2600/oobir/pull/262) alone. It also avoids
 infrastructure, DNS, CI workflow, Dockerfile, secret, and paid-resource changes.
 
-1. **(S)** Refresh the README test snapshot and document the validation
-   bounds. The README badge and testing paragraph still report 1,779 passing
-   tests (1,789 collected, 10 skipped) and 98.08% coverage, while the 18
-   December run measures 1,803 passing (1,813 collected, 10 skipped) and
-   98.10%. The README `price-history` and `predict` bullets also omit the 422
-   date and horizon bounds from #362 and #363, and `docs/ML_PREDICTIONS.md`
-   lists 422 only for insufficient history. Refresh the counts, document the
-   date window, horizon 1..60, and the `top_n` 1..50 bound, add
-   the missing 422 entries, and extend the docs checks in
-   `tests/test_ml_predictions_docs.py` or
-   `tests/test_ml_predictions_docs_routes.py` to pin the documented bounds.
+1. **(S)** Validate external link schemes before rendering provider URLs.
+   `web/app.js` (`renderFundamentals`, `renderPriceHistory`, and `renderNews`)
+   and `web/news-timeline.html` escape provider-derived website and news links
+   with `escapeHtml`, but do not reject `javascript:`, `data:`, or other
+   non-HTTP schemes. Add a shared helper that accepts only `http://` and
+   `https://` URLs (missing or unsafe values render as plain text or an inert
+   placeholder), apply it to every provider link before it becomes an `href`,
+   and cover safe, missing, and hostile schemes in
+   `tests/test_web_app_fundamentals_related.py`,
+   `tests/test_web_app_price_history_targets_calendar.py`,
+   `tests/test_web_app_news_sentiment.py`, and
+   `tests/test_web_news_timeline.py`. Leave the three holdings pages to #262.
+2. **(S)** Normalize and validate `POST /api/cache-flush` query parameters.
+   `routers/system.py` validates a non-blank `symbol` with
+   `api_errors.is_valid_symbol` only, so `symbol=aapl` passes and reaches
+   `db.clear_cache` in lowercase, clearing nothing while returning HTTP 200.
+   A blank supplied `symbol=` or `endpoint=` also reaches `db.clear_cache` as
+   an empty string, which treats it as omitted and clears the entire cache.
+   Use `api_errors.require_symbol` when a symbol is supplied, trim and
+   normalize the optional `endpoint` name, reject supplied blank values, and
+   add tests for lowercase, whitespace, blank, and invalid endpoint or symbol
+   values in `tests/test_system_router_coverage.py` or
+   `tests/test_flow_api_coverage.py`.
+3. **(S)** Surface SQLite cache failures on cache management endpoints.
+   `db.get_cache_stats` returns `{"error": ...}` and `db.clear_cache` /
+   `db.clear_expired_cache` return `0` when SQLite fails, so
+   `GET /api/cache-info`, `GET /api/cache/stats`, `POST /api/cache-flush`, and
+   the two cache `DELETE` routes can report HTTP 200 with zero counts or raw
+   error text instead of a classified 503. Add a strict error path while
+   keeping `check_cache_health` degraded reporting intact, map failures through
+   `api_errors.raise_for_unexpected` without leaking exception text, and cover
+   database outages in `tests/test_db_coverage.py`,
+   `tests/test_cache_layer.py`, `tests/test_system_router_coverage.py`, and
+   `tests/test_flow_api_coverage.py`.
+4. **(S)** Extend the offline docs test-path check to the remaining tracked
+   Markdown files. `tests/test_doc_test_paths.py` covers `docs/*.md`,
+   `DEPLOY.md`, and `tests/ui/README.md`, while `tests/test_readme_test_paths.py`
+   covers `README.md`; `ROADMAP.md`, `CHANGELOG.md`, and `AGENTS.md` are not
+   checked, so a renamed test file could leave their `tests/...py` references
+   stale. Reuse the extractor and path-escape checks for those files (or fold
+   them into one shared helper), add companion tests for missing paths and
+   placeholders, and keep placeholder notation ignored.
+5. **(S)** Refresh the README test snapshot after #377's new docs tests.
+   `README.md` still reports 1,817 passing tests (1,827 collected, 10 skipped)
+   while the 18 December run below measures 1,819 passing tests (1,829
+   collected, 10 skipped) and 98.11% coverage, because #377 added its
+   `tests/test_ml_predictions_docs.py` cases after updating the badge and
+   quality paragraph. Update the badge and the code-coverage bullet to 1,819
+   passing and 1,829 collected, keeping 98.11% coverage, and leave
+   `tests/test_readme_public_counts.py` as the understated-snapshot contract.
 
 The remaining browser-script gaps for the three holdings pages that pull
 request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
@@ -732,7 +777,7 @@ change there is a maintainer decision.
    updates then. That branch edits all three pages, so a test or edit that
    parses their current inline scripts would conflict with it.
 3. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. The
-   current run measures 98.10% with the same flags, so a drop of more than 17
+   current run measures 98.11% with the same flags, so a drop of more than 17
    points still passes. This is a maintainer decision and a CI workflow change;
    automated roadmap pull requests should leave the workflow untouched.
 
@@ -751,28 +796,30 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,803 |
+| Passed | 1,819 |
 | Skipped | 10 |
 | Failed | 0 |
-| Warnings | 1 |
-| Statements | 22,192 |
-| Missed | 421 |
-| Coverage | 98.10% |
+| Warnings | 2 |
+| Statements | 22,362 |
+| Missed | 422 |
+| Coverage | 98.11% |
 | Floor in `ci.yml` | 81% |
 
 The 10 skips are the whole of `tests/test_postgres_integration.py`. The skip
 reason is that PostgreSQL server binaries are not installed
 (`OOBIR_TEST_PG_BINDIR` was unset). Every application module is at 100%,
-including `ml/backtest.py` (79 statements). `flow_api.py` (921 statements),
+including `ml/backtest.py` (79 statements). `flow_api.py` (924 statements),
 `flow.py` (1,138 statements), `db_timescale.py` (139 statements),
 `scripts/daily_sync.py` (491 statements),
 `routers/market_data.py`, `routers/ml.py`, `routers/screener.py`,
 `llm_backends.py`, `market_data_fallback.py`, `ml/config.py`, `ml/explore.py`,
 and `ml/labels.py` are at 100%.
 
-This run reported one warning: a third-party `DeprecationWarning` for
-`opentelemetry._logs` in `tests/test_fastapi_telemetry.py`. #219 removed the
-project-originated pandas and FastAPI warnings, and #236 closes yfinance's
+This run reported two third-party `DeprecationWarning`s: yfinance's
+`Ticker.fast_info` deprecation in
+`tests/test_batch_export.py::TestHealthEndpoints::test_health_deps_endpoint`,
+and `opentelemetry._logs` in `tests/test_fastapi_telemetry.py`. #219 removed
+the project-originated pandas and FastAPI warnings, and #236 closes yfinance's
 thread-local SQLite caches after provider calls.
 
 `ci.yml` runs Ruff check, Ruff format, ESLint, ShellCheck, Hadolint, yamllint,
@@ -827,7 +874,7 @@ Open pull requests are listed under [Current state](#current-state).
   small host.
 - Browser coverage in CI is still the two manual Selenium tests in
   `tests/ui/test_ui.py` (the since-last-view badge and the revisit-marker
-  toggle). `web/app.js` is 4,036 lines. The shared mobile nav from #136 has a
+  toggle). `web/app.js` is 4,051 lines. The shared mobile nav from #136 has a
   separate manual Selenium test, `tests/ui/test_nav_mobile.py`, which drives a
   375 by 812 viewport and is not part of `ui-selenium.yml`; the default suite's
   `tests/test_nav_mobile.py` executes the same menu open, Escape, and resize
@@ -880,9 +927,9 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph report 1,779 passing tests
-  (1,789 collected, 10 skipped) and 98.08% coverage, while the 18 December run
-  measures 1,803 passing tests (1,813 collected, 10 skipped) and 98.10%
+- The README's badge and testing paragraph report 1,817 passing tests
+  (1,827 collected, 10 skipped) and 98.11% coverage, while the 18 December run
+  measures 1,819 passing tests (1,829 collected, 10 skipped) and 98.11%
   coverage. The figures are a snapshot, not a live lock;
   `tests/test_readme_public_counts.py` only rejects an overstated suite. The
   coverage floor in `ci.yml` is still 81%.
