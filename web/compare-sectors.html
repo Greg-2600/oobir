@@ -21,7 +21,7 @@
         .sector-picker .chip:hover { border-color: #1a73e8; color: #1a73e8; }
         .sector-picker .chip.selected { background: #1a73e8; border-color: #1a73e8; color: white; }
         .compare-chart { background: white; border: 1.5px solid #e5e7eb; border-radius: 14px; padding: 20px; margin-bottom: 20px; }
-        .compare-chart h3 { font-size: 0.9rem; font-weight: 700; color: #1f2937; margin-bottom: 14px; }
+        .compare-chart h2 { font-size: 0.9rem; font-weight: 700; color: #1f2937; margin-bottom: 14px; }
         .compare-canvas { width: 100%; height: 300px; }
         .compare-table { width: 100%; border-collapse: collapse; background: white; border: 1.5px solid #e5e7eb; border-radius: 14px; overflow: hidden; margin-bottom: 20px; }
         .compare-table th { background: #f8fafc; padding: 10px 14px; text-align: left; font-size: 0.72rem; font-weight: 700; color: #64748b; text-transform: uppercase; }
@@ -64,14 +64,14 @@
         <div class="sector-picker" id="sector-picker"></div>
         <div id="compare-results" style="display:none">
             <div class="compare-chart">
-                <h3>📈 Normalized Performance (From Start Date)</h3>
+                <h2>📈 Normalized Performance (From Start Date)</h2>
                 <canvas id="compare-canvas" class="compare-canvas" role="img" aria-label="Sector comparison chart"></canvas>
             </div>
             <div class="compare-section-title">📋 Comparison Metrics</div>
             <table class="compare-table" id="compare-table"></table>
         </div>
         <div id="compare-placeholder" class="empty-state" style="padding:60px">
-            <h3>Select sectors above to compare them</h3>
+            <h2>Select sectors above to compare them</h2>
         </div>
     </div>
 
