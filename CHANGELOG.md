@@ -331,6 +331,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- `ROADMAP.md` is refreshed from `main` at `a629df4` (18 December 2026). The
+  remaining six items from the previous Next queue (#364 through #369) are
+  recorded as done, the merged #354 row is removed from the open-PR table, and
+  the new Next queue lists six small or medium items covering remaining query and batch
+  validation, non-finite inline formatters, request-queue abort handling,
+  stale-response guards in inline loaders, generated `target="_blank"` link
+  hardening, and README/route validation documentation.
 - `ROADMAP.md` is refreshed from `main` at `420e462` (17 December 2026). The
   previous Next queue is marked complete, the open-PR table includes #354, and
   the new Next queue lists eight small or medium items covering price-history
