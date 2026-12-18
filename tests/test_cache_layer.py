@@ -5,6 +5,7 @@ Tests cover cache operations, market state detection, and expiration behavior.
 """
 
 import os
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -261,6 +262,51 @@ class TestCacheStats(unittest.TestCase):
 
         self.assertEqual(endpoints.get("fundamentals"), 2)
         self.assertEqual(endpoints.get("news"), 1)
+
+
+class TestCacheDatabaseOutage(unittest.TestCase):
+    """Strict cache operations surface real SQLite failures."""
+
+    def setUp(self):
+        """Point db.py at a temporary database whose cache table is missing."""
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".db") as test_db:
+            self.db_path = test_db.name
+        self.db_patcher = patch.object(db, "DB_FILE", Path(self.db_path))
+        self.db_patcher.start()
+        if db._conn is not None:
+            db._conn.close()
+        db._conn = None
+        db.init_db()
+        with db.get_db_connection() as conn:
+            conn.execute("DROP TABLE cache")
+
+    def tearDown(self):
+        """Close the connection and remove the temporary database."""
+        if db._conn is not None:
+            db._conn.close()
+            db._conn = None
+        self.db_patcher.stop()
+        if os.path.exists(self.db_path):
+            os.remove(self.db_path)
+
+    def test_strict_operations_raise_on_sqlite_outage(self):
+        operations = (
+            ("get_cache_stats", lambda: db.get_cache_stats(strict=True)),
+            ("clear_cache", lambda: db.clear_cache(strict=True)),
+            ("clear_symbol_cache", lambda: db.clear_symbol_cache("AAPL", strict=True)),
+            ("clear_expired_cache", lambda: db.clear_expired_cache(strict=True)),
+        )
+        for name, operation in operations:
+            with (
+                self.subTest(operation=name),
+                self.assertRaises(sqlite3.OperationalError),
+            ):
+                operation()
+
+    def test_non_strict_operations_keep_fallbacks(self):
+        self.assertEqual(db.get_cache_stats(), {"error": "no such table: cache"})
+        self.assertEqual(db.clear_cache(), 0)
+        self.assertEqual(db.clear_expired_cache(), 0)
 
 
 class TestDataSerialization(unittest.TestCase):
