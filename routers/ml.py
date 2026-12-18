@@ -5,7 +5,7 @@ import math
 import numbers
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, field_validator
 
@@ -235,7 +235,7 @@ def predict_payload(symbol: str, horizon: int | None = None) -> dict:
 
 
 @router.get("/api/predict/{symbol}")
-def predict_symbol(symbol: str, horizon: int | None = None):
+def predict_symbol(symbol: str, horizon: int | None = Query(default=None, ge=1, le=60)):
     """Return a trained ML directional prediction for a symbol."""
     symbol = symbol.upper()
     logger.info("ML predict requested for %s", symbol)
@@ -252,7 +252,9 @@ def predict_symbol(symbol: str, horizon: int | None = None):
 
 
 @router.get("/api/predict/{symbol}/backtest")
-def predict_backtest(symbol: str, horizon: int | None = None):
+def predict_backtest(
+    symbol: str, horizon: int | None = Query(default=None, ge=1, le=60)
+):
     """Run a walk-forward backtest for a single symbol and report metrics.
 
     Backtests refit several models and are comparatively expensive, so results

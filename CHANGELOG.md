@@ -422,6 +422,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- `GET /api/predict/{symbol}`, `GET /api/predict/{symbol}/backtest`, and
+  `GET /api/batch/predict` now bound their optional `horizon` query parameter
+  to 1..60, matching `ExploreParams`. Out-of-range and non-numeric values return
+  HTTP 422 before any ML work runs, while omitting `horizon` keeps the existing
+  default behavior. `tests/test_ml.py` and `tests/test_api_error_handling.py`
+  cover 0, 61, non-numeric values, the 1 and 60 boundaries, and the omitted
+  default.
 - `GET /api/price-history/{symbol}` now validates optional `start` and `end`
   query bounds as strict `YYYY-MM-DD` calendar dates and rejects reversed
   windows (`start > end`) with HTTP 422 before calling the data provider.
