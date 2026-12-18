@@ -442,6 +442,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- `market_data_fallback.py` now treats provider exceptions, invalid provider
+  entries, malformed CSV payloads, and malformed provider row lists as misses
+  so the next provider in the chain can run. Failure warnings log only the
+  exception type instead of exception details or payload contents. Offline
+  tests in `tests/test_market_data_fallback_121816.py` cover these paths.
 - Provider-supplied website and news links in `web/app.js` and
   `web/news-timeline.html` now pass through a shared `safeExternalUrl` guard
   that accepts only absolute `http://` and `https://` URLs. Missing or unsafe
