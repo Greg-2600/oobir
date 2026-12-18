@@ -120,6 +120,7 @@ class FakeDate extends HostDate {
 }
 
 const sandbox = {
+    AbortController: AbortController,
     console: console,
     Date: FakeDate,
     localStorage: {
@@ -161,6 +162,32 @@ function emptyFetch() {
     return function () {
         return Promise.resolve(response({ earnings: [], data: [] }));
     };
+}
+
+function defer() {
+    let resolve;
+    let reject;
+    const promise = new Promise(function (res, rej) {
+        resolve = res;
+        reject = rej;
+    });
+    return { promise: promise, resolve: resolve, reject: reject };
+}
+
+function abortError() {
+    const err = new Error('aborted');
+    err.name = 'AbortError';
+    return err;
+}
+
+function settle(rounds) {
+    let ready = Promise.resolve();
+    for (let i = 0; i < (rounds || 8); i += 1) {
+        ready = ready.then(function () {
+            return new Promise(function (resolve) { setImmediate(resolve); });
+        });
+    }
+    return ready;
 }
 
 (async function main() {
@@ -407,6 +434,220 @@ function emptyFetch() {
     await page.loadCalendar();
     assert.ok(requested[0].endsWith('/api/calendar/SPY'), requested[0]);
     assert.ok(requested[1].endsWith('/api/price-history/SPY?days=365'), requested[1]);
+
+    // A later earnings ticker wins. The earlier payload and its error must
+    // not replace the list, and an abort must not show the failure state.
+    const loadingEarnings = '<div class="empty-state" style="padding:20px">' +
+        '<h2>Loading earnings calendar...</h2></div>';
+    let slots = [];
+    sandbox.fetch = function (url, init) {
+        const slot = defer();
+        slot.url = url;
+        slot.signal = init && init.signal;
+        slots.push(slot);
+        return slot.promise;
+    };
+    node('earnings-events').innerHTML = loadingEarnings;
+    let oldEarn = page.fetchEarnings('AAPL');
+    let newEarn = page.fetchEarnings('MSFT');
+    assert.strictEqual(slots.length, 2);
+    assert.ok(slots[0].url.endsWith('/api/calendar/AAPL'), slots[0].url);
+    assert.ok(slots[1].url.endsWith('/api/calendar/MSFT'), slots[1].url);
+    assert.strictEqual(slots[0].signal.aborted, true);
+    assert.strictEqual(slots[1].signal.aborted, false);
+    slots[1].resolve(response({
+        earnings: [{ date: '2024-01-20', ticker: 'MSFT', time: 'AM' }]
+    }));
+    await newEarn;
+    const msftEarnings = node('earnings-events').innerHTML;
+    assert.ok(msftEarnings.indexOf('MSFT Earnings') !== -1, msftEarnings);
+    assert.strictEqual(msftEarnings.indexOf('AAPL'), -1, msftEarnings);
+    slots[0].resolve(response({
+        earnings: [{ date: '2024-01-18', ticker: 'AAPL', time: 'PM' }]
+    }));
+    await oldEarn;
+    await settle();
+    assert.strictEqual(node('earnings-events').innerHTML, msftEarnings);
+
+    slots = [];
+    node('earnings-events').innerHTML = loadingEarnings;
+    const staleEarnError = page.fetchEarnings('AAPL');
+    const freshEarn = page.fetchEarnings('MSFT');
+    slots[1].resolve(response({
+        earnings: [{ date: '2024-01-20', ticker: 'MSFT', time: 'AM' }]
+    }));
+    await freshEarn;
+    const keptEarnings = node('earnings-events').innerHTML;
+    slots[0].reject(new Error('down'));
+    await staleEarnError;
+    await settle();
+    assert.strictEqual(node('earnings-events').innerHTML, keptEarnings);
+    assert.strictEqual(keptEarnings.indexOf('Could not load earnings'), -1);
+
+    slots = [];
+    sandbox.fetch = function (_url, init) {
+        const slot = defer();
+        slot.signal = init && init.signal;
+        slots.push(slot);
+        if (init && init.signal) {
+            init.signal.addEventListener('abort', function () {
+                slot.reject(abortError());
+            });
+        }
+        return slot.promise;
+    };
+    node('earnings-events').innerHTML = loadingEarnings;
+    const abortedEarn = page.fetchEarnings('AAPL');
+    const liveEarn = page.fetchEarnings('MSFT');
+    await settle();
+    assert.strictEqual(node('earnings-events').innerHTML, loadingEarnings);
+    slots[1].resolve(response({
+        earnings: [{ date: '2024-01-20', ticker: 'MSFT', time: 'AM' }]
+    }));
+    await Promise.all([abortedEarn, liveEarn]);
+    assert.ok(node('earnings-events').innerHTML.indexOf('MSFT Earnings') !== -1);
+    assert.strictEqual(node('earnings-events').innerHTML.indexOf('Could not load earnings'), -1);
+    assert.strictEqual(slots[0].signal.aborted, true);
+
+    node('earnings-events').innerHTML = loadingEarnings;
+    sandbox.fetch = function () {
+        return Promise.reject(abortError());
+    };
+    await page.fetchEarnings('AAPL');
+    assert.strictEqual(node('earnings-events').innerHTML, loadingEarnings);
+
+    // A later chart ticker wins. The earlier series must not replace spyData,
+    // and an abort must leave the newer series in place.
+    slots = [];
+    sandbox.fetch = function (url, init) {
+        const slot = defer();
+        slot.url = url;
+        slot.signal = init && init.signal;
+        slots.push(slot);
+        return slot.promise;
+    };
+    evalPage('spyData = [{ Date: "2024-01-01", Close: 7 }]');
+    let oldChart = page.loadSpyChart('SPY');
+    let newChart = page.loadSpyChart('QQQ');
+    assert.strictEqual(slots.length, 2);
+    assert.ok(slots[0].url.indexOf('/api/price-history/SPY?days=365') !== -1, slots[0].url);
+    assert.ok(slots[1].url.indexOf('/api/price-history/QQQ?days=365') !== -1, slots[1].url);
+    assert.strictEqual(slots[0].signal.aborted, true);
+    slots[1].resolve(response({
+        data: [
+            { Date: '2024-02-01', Close: 50 },
+            { Date: '2024-02-02', Close: 55 }
+        ]
+    }));
+    await newChart;
+    assert.strictEqual(evalPage('spyData.length'), 2);
+    assert.strictEqual(evalPage('spyData[0].Close'), 50);
+    slots[0].resolve(response({
+        data: [
+            { Date: '2024-01-04', Close: 9 },
+            { Date: '2024-01-05', Close: 8 },
+            { Date: '2024-01-06', Close: 7 }
+        ]
+    }));
+    await oldChart;
+    await settle();
+    assert.strictEqual(evalPage('spyData.length'), 2);
+    assert.strictEqual(evalPage('spyData[0].Close'), 50);
+
+    slots = [];
+    sandbox.fetch = function (_url, init) {
+        const slot = defer();
+        slot.signal = init && init.signal;
+        slots.push(slot);
+        if (init && init.signal) {
+            init.signal.addEventListener('abort', function () {
+                slot.reject(abortError());
+            });
+        }
+        return slot.promise;
+    };
+    evalPage('spyData = [{ Date: "2024-01-01", Close: 7 }]');
+    const abortedChart = page.loadSpyChart('SPY');
+    const liveChart = page.loadSpyChart('QQQ');
+    await settle();
+    assert.strictEqual(evalPage('spyData[0].Close'), 7);
+    slots[1].resolve(response({
+        data: [
+            { Date: '2024-02-01', Close: 40 },
+            { Date: '2024-02-02', Close: 42 }
+        ]
+    }));
+    await Promise.all([abortedChart, liveChart]);
+    assert.strictEqual(evalPage('spyData.length'), 2);
+    assert.strictEqual(evalPage('spyData[0].Close'), 40);
+    assert.strictEqual(slots[0].signal.aborted, true);
+
+    sandbox.fetch = function () {
+        return Promise.reject(abortError());
+    };
+    await page.loadSpyChart('SPY');
+    assert.strictEqual(evalPage('spyData[0].Close'), 40);
+
+    // Loading a new ticker aborts both in-flight calls. The older calendar
+    // and price payload must not overwrite the newer ones.
+    slots = [];
+    sandbox.fetch = function (url, init) {
+        const slot = defer();
+        slot.url = url;
+        slot.signal = init && init.signal;
+        slots.push(slot);
+        return slot.promise;
+    };
+    node('cal-ticker').value = 'AAPL';
+    const firstCal = page.loadCalendar();
+    node('cal-ticker').value = 'MSFT';
+    const secondCal = page.loadCalendar();
+    assert.strictEqual(slots.length, 4);
+    const aaplEarn = slots.filter(function (slot) {
+        return slot.url.indexOf('/api/calendar/AAPL') !== -1;
+    })[0];
+    const aaplPrice = slots.filter(function (slot) {
+        return slot.url.indexOf('/api/price-history/AAPL') !== -1;
+    })[0];
+    const msftEarn = slots.filter(function (slot) {
+        return slot.url.indexOf('/api/calendar/MSFT') !== -1;
+    })[0];
+    const msftPrice = slots.filter(function (slot) {
+        return slot.url.indexOf('/api/price-history/MSFT') !== -1;
+    })[0];
+    assert.ok(aaplEarn && aaplPrice && msftEarn && msftPrice);
+    assert.strictEqual(aaplEarn.signal.aborted, true);
+    assert.strictEqual(aaplPrice.signal.aborted, true);
+    assert.strictEqual(msftEarn.signal.aborted, false);
+    assert.strictEqual(msftPrice.signal.aborted, false);
+    msftEarn.resolve(response({
+        earnings: [{ date: '2024-01-20', ticker: 'MSFT', time: 'AM' }]
+    }));
+    msftPrice.resolve(response({
+        data: [
+            { Date: '2024-02-01', Close: 40 },
+            { Date: '2024-02-02', Close: 42 }
+        ]
+    }));
+    await secondCal;
+    await settle();
+    aaplEarn.resolve(response({
+        earnings: [{ date: '2024-01-18', ticker: 'AAPL', time: 'PM' }]
+    }));
+    aaplPrice.resolve(response({
+        data: [
+            { Date: '2024-01-04', Close: 9 },
+            { Date: '2024-01-05', Close: 8 },
+            { Date: '2024-01-06', Close: 1 }
+        ]
+    }));
+    await firstCal;
+    await settle();
+    assert.ok(node('earnings-events').innerHTML.indexOf('MSFT Earnings') !== -1);
+    assert.strictEqual(node('earnings-events').innerHTML.indexOf('AAPL'), -1);
+    assert.strictEqual(node('earnings-events').innerHTML.indexOf('Could not load earnings'), -1);
+    assert.strictEqual(evalPage('spyData.length'), 2);
+    assert.strictEqual(evalPage('spyData[0].Close'), 40);
 
     // The modal fills the known reaction, marks unknown names, and toggles the
     // hidden class. Escape closes it and other keys do not.

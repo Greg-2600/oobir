@@ -95,6 +95,39 @@
 
     let selectedSectors = new Set();
     let sectorPrices = {};
+    let compareRequestId = 0;
+    let compareController = null;
+
+    function beginCompareRequest() {
+        compareRequestId += 1;
+        if (compareController) {
+            try {
+                compareController.abort();
+            } catch (_error) {
+                // Ignore abort errors from a completed controller.
+            }
+        }
+        compareController = new AbortController();
+        return { id: compareRequestId, signal: compareController.signal };
+    }
+
+    function cancelCompareRequest() {
+        compareRequestId += 1;
+        if (compareController) {
+            try {
+                compareController.abort();
+            } catch (_error) {
+                // Ignore abort errors from a completed controller.
+            }
+        }
+        compareController = null;
+    }
+
+    function isCurrentCompareRequest(request) {
+        return Boolean(request)
+            && request.id === compareRequestId
+            && !(request.signal && request.signal.aborted);
+    }
 
     function init() {
         renderPicker();
@@ -139,24 +172,36 @@
         document.getElementById('chip-' + ticker).classList.toggle('selected', selectedSectors.has(ticker));
         if (selectedSectors.size >= 2) loadAndCompare();
         else {
+            cancelCompareRequest();
             document.getElementById('compare-results').style.display = 'none';
             document.getElementById('compare-placeholder').style.display = '';
         }
     }
 
     async function loadAndCompare() {
+        const request = beginCompareRequest();
+        const tickers = [...selectedSectors];
         document.getElementById('compare-placeholder').style.display = 'none';
         document.getElementById('compare-results').style.display = '';
-        await Promise.all([...selectedSectors].map(t => fetchSector(t)));
+        await Promise.all(tickers.map(t => fetchSector(t, request)));
+        if (!isCurrentCompareRequest(request)) return;
         drawCompareChart();
         renderCompareTable();
     }
 
-    async function fetchSector(ticker) {
+    async function fetchSector(ticker, request) {
+        const signal = request && request.signal;
         try {
-            const res = await fetch(`${API}/api/price-history/${ticker}?days=365`);
+            const res = await fetch(
+                `${API}/api/price-history/${ticker}?days=365`,
+                signal ? { signal: signal } : undefined
+            );
+            if (request && !isCurrentCompareRequest(request)) return;
+            if (request && !selectedSectors.has(ticker)) return;
             if (!res.ok) return;
             const json = await res.json();
+            if (request && !isCurrentCompareRequest(request)) return;
+            if (request && !selectedSectors.has(ticker)) return;
             const data = json.data ? json.data : json;
             if (!data || !data.length) return;
             const closes = data.map(d => d.Close);
@@ -172,13 +217,18 @@
             const change1y = closes.length > 252 ? (closes[closes.length-1] - closes[252]) / closes[252] * 100 : closes.length > 22 ? (closes[closes.length-1] - closes[0]) / closes[0] * 100 : null;
             const avgVol = volumes.slice(-20).reduce((a, b) => a + b, 0) / Math.min(20, volumes.length);
             const todayVol = volumes[volumes.length - 1];
+            if (request && !isCurrentCompareRequest(request)) return;
+            if (request && !selectedSectors.has(ticker)) return;
             sectorPrices[ticker] = {
                 data, normalized, closes, latest, change1m, change3m, change6m, change1y,
                 high52w: Math.max(...highs), low52w: Math.min(...lows),
                 pct52w: ((latest - Math.min(...lows)) / (Math.max(...highs) - Math.min(...lows) || 1)) * 100,
                 avgVol, todayVol, volRatio: todayVol / avgVol,
             };
-        } catch {}
+        } catch (err) {
+            if (request && !isCurrentCompareRequest(request)) return;
+            if (err && err.name === 'AbortError') return;
+        }
     }
 
     function drawCompareChart() {

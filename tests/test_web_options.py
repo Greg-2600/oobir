@@ -80,6 +80,51 @@ function response(body) {
     };
 }
 
+function defer() {
+    let resolve;
+    let reject;
+    const promise = new Promise(function (res, rej) {
+        resolve = res;
+        reject = rej;
+    });
+    return { promise: promise, resolve: resolve, reject: reject };
+}
+
+function abortError() {
+    const err = new Error('aborted');
+    err.name = 'AbortError';
+    return err;
+}
+
+function settle(rounds) {
+    let ready = Promise.resolve();
+    for (let i = 0; i < (rounds || 8); i += 1) {
+        ready = ready.then(function () {
+            return new Promise(function (resolve) { setImmediate(resolve); });
+        });
+    }
+    return ready;
+}
+
+function snapFor(price) {
+    return response({ fundamentals: { currentPrice: price } });
+}
+
+function chainFor(strike) {
+    return response({
+        calls: [{
+            strike: strike,
+            lastPrice: 1,
+            impliedVolatility: 0.2,
+            bid: 1,
+            ask: 1,
+            volume: 1,
+            openInterest: 1,
+            expirationDate: '2026-06-18'
+        }]
+    });
+}
+
 const storage = {};
 const resizeListeners = [];
 const documentElement = { attributes: {}, setAttribute: function (name, value) {
@@ -87,6 +132,7 @@ const documentElement = { attributes: {}, setAttribute: function (name, value) {
 } };
 
 const sandbox = {
+    AbortController: AbortController,
     console: console,
     document: {
         getElementById: node,
@@ -567,6 +613,124 @@ sandbox.fetch = function (url) {
         'Failed to load options for FAIL. Try again.'
     );
     assert.strictEqual(node('opt-content').style.display, 'none');
+
+    // A newer ticker wins across both requests. The earlier snapshot and
+    // chain must not replace the price, the chain, or the failure text.
+    let slots = [];
+    sandbox.fetch = function (url, init) {
+        const slot = defer();
+        slot.url = url;
+        slot.signal = init && init.signal;
+        slots.push(slot);
+        return slot.promise;
+    };
+    node('opt-ticker-input').value = 'AAPL';
+    let oldChain = page.loadOptionChain();
+    node('opt-ticker-input').value = 'MSFT';
+    let newChain = page.loadOptionChain();
+    assert.strictEqual(slots.length, 4);
+    assert.ok(slots[0].url.indexOf('/api/stock-snapshot/AAPL') !== -1, slots[0].url);
+    assert.ok(slots[1].url.indexOf('/api/option-chain/AAPL') !== -1, slots[1].url);
+    assert.ok(slots[2].url.indexOf('/api/stock-snapshot/MSFT') !== -1, slots[2].url);
+    assert.ok(slots[3].url.indexOf('/api/option-chain/MSFT') !== -1, slots[3].url);
+    assert.strictEqual(slots[0].signal, slots[1].signal);
+    assert.notStrictEqual(slots[0].signal, slots[2].signal);
+    assert.strictEqual(slots[0].signal.aborted, true);
+    assert.strictEqual(slots[2].signal.aborted, false);
+    slots[2].resolve(snapFor(410));
+    slots[3].resolve(chainFor(410));
+    await newChain;
+    assert.strictEqual(vm.runInContext('currentStockPrice', sandbox), 410);
+    assert.strictEqual(vm.runInContext('currentTicker', sandbox), 'MSFT');
+    assert.ok(node('chain-body').innerHTML.indexOf('$410.00') !== -1);
+    const chainHtml = node('chain-body').innerHTML;
+    const contentDisplay = node('opt-content').style.display;
+    slots[0].resolve(snapFor(111));
+    slots[1].resolve(chainFor(111));
+    await oldChain;
+    await settle();
+    assert.strictEqual(vm.runInContext('currentStockPrice', sandbox), 410);
+    assert.strictEqual(vm.runInContext('currentTicker', sandbox), 'MSFT');
+    assert.strictEqual(node('chain-body').innerHTML, chainHtml);
+    assert.strictEqual(node('opt-content').style.display, contentDisplay);
+    assert.strictEqual(node('chain-body').innerHTML.indexOf('$111.00'), -1);
+    assert.strictEqual(node('prob-s').value, '410.00');
+    assert.strictEqual(node('greek-s').value, '410.00');
+
+    // Reloading the same ticker still drops the earlier pair. A ticker check
+    // alone would let that pair through.
+    slots = [];
+    node('opt-ticker-input').value = 'AAPL';
+    const firstAapl = page.loadOptionChain();
+    const secondAapl = page.loadOptionChain();
+    assert.strictEqual(slots[0].signal.aborted, true);
+    slots[2].resolve(snapFor(222));
+    slots[3].resolve(chainFor(220));
+    await secondAapl;
+    slots[0].resolve(snapFor(111));
+    slots[1].resolve(chainFor(110));
+    await firstAapl;
+    await settle();
+    assert.strictEqual(vm.runInContext('currentStockPrice', sandbox), 222);
+    assert.strictEqual(vm.runInContext('currentTicker', sandbox), 'AAPL');
+    assert.ok(node('chain-body').innerHTML.indexOf('$220.00') !== -1);
+    assert.strictEqual(node('chain-body').innerHTML.indexOf('$110.00'), -1);
+
+    // A stale rejection must not replace the newer chain with an error.
+    slots = [];
+    node('opt-loading').textContent = 'loading options';
+    node('opt-ticker-input').value = 'AAPL';
+    const oldFail = page.loadOptionChain();
+    node('opt-ticker-input').value = 'MSFT';
+    const newOk = page.loadOptionChain();
+    slots[2].resolve(snapFor(410));
+    slots[3].resolve(chainFor(410));
+    await newOk;
+    slots[0].reject(new Error('offline'));
+    slots[1].reject(new Error('offline'));
+    await oldFail;
+    await settle();
+    assert.strictEqual(node('opt-loading').textContent, 'loading options');
+    assert.strictEqual(vm.runInContext('currentStockPrice', sandbox), 410);
+    assert.strictEqual(vm.runInContext('currentTicker', sandbox), 'MSFT');
+
+    // Aborting the previous pair must not flash the failure message while
+    // the newer load is still in flight, or after it renders.
+    slots = [];
+    sandbox.fetch = function (_url, init) {
+        const slot = defer();
+        slots.push(slot);
+        if (init && init.signal) {
+            init.signal.addEventListener('abort', function () {
+                slot.reject(abortError());
+            });
+        }
+        return slot.promise;
+    };
+    node('opt-loading').textContent = 'loading options';
+    node('opt-ticker-input').value = 'AAPL';
+    const abortedOpts = page.loadOptionChain();
+    node('opt-ticker-input').value = 'MSFT';
+    const liveOpts = page.loadOptionChain();
+    await settle();
+    assert.strictEqual(node('opt-loading').textContent, 'loading options');
+    slots[2].resolve(snapFor(410));
+    slots[3].resolve(chainFor(410));
+    await Promise.all([abortedOpts, liveOpts]);
+    assert.strictEqual(node('opt-loading').textContent, 'loading options');
+    assert.strictEqual(vm.runInContext('currentTicker', sandbox), 'MSFT');
+    assert.strictEqual(node('opt-content').style.display, '');
+    assert.ok(node('chain-body').innerHTML.indexOf('$410.00') !== -1);
+
+    sandbox.fetch = function () {
+        return Promise.reject(abortError());
+    };
+    node('opt-loading').textContent = 'loading options';
+    node('opt-ticker-input').value = 'QQQ';
+    await page.loadOptionChain();
+    assert.strictEqual(node('opt-loading').textContent, 'loading options');
+    assert.strictEqual(node('opt-content').style.display, 'none');
+    assert.strictEqual(vm.runInContext('currentTicker', sandbox), 'QQQ');
 
     // ─── Theme ──────────────────────────────────────────────────────────────
 

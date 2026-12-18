@@ -119,6 +119,7 @@ function node(id) {
 
 let pageError = null;
 const sandbox = {
+    AbortController: AbortController,
     URLSearchParams: URLSearchParams,
     console: {
         log: function () {},
@@ -184,6 +185,22 @@ function settle(rounds) {
         });
     }
     return ready;
+}
+
+function defer() {
+    let resolve;
+    let reject;
+    const promise = new Promise(function (res, rej) {
+        resolve = res;
+        reject = rej;
+    });
+    return { promise: promise, resolve: resolve, reject: reject };
+}
+
+function abortError() {
+    const err = new Error('aborted');
+    err.name = 'AbortError';
+    return err;
 }
 
 function sampleRow(overrides) {
@@ -407,6 +424,83 @@ function sampleRow(overrides) {
         node('table-container').innerHTML.indexOf('<tr data-ticker="MSFT">') !== -1,
         node('table-container').innerHTML
     );
+
+    // A later search wins. The earlier payload and its error must not replace
+    // the table, and aborting that earlier search must not show an error.
+    let slots = [];
+    sandbox.fetch = function (_url, init) {
+        const slot = defer();
+        slot.signal = init && init.signal;
+        slots.push(slot);
+        return slot.promise;
+    };
+    let olderTable = evalPage('fetchData()');
+    let newerTable = evalPage('fetchData()');
+    assert.strictEqual(slots.length, 2);
+    assert.strictEqual(slots[0].signal.aborted, true);
+    assert.strictEqual(slots[1].signal.aborted, false);
+    slots[1].resolve(response({ results: [sampleRow({ ticker: 'NEW' })] }));
+    await newerTable;
+    assert.ok(
+        node('table-container').innerHTML.indexOf('data-ticker="NEW"') !== -1,
+        node('table-container').innerHTML
+    );
+    slots[0].resolve(response({ results: [sampleRow({ ticker: 'OLD' })] }));
+    await olderTable;
+    await settle();
+    assert.ok(
+        node('table-container').innerHTML.indexOf('data-ticker="NEW"') !== -1,
+        node('table-container').innerHTML
+    );
+    assert.strictEqual(node('table-container').innerHTML.indexOf('data-ticker="OLD"'), -1);
+
+    slots = [];
+    const staleError = evalPage('fetchData()');
+    const freshTable = evalPage('fetchData()');
+    slots[1].resolve(response({ results: [sampleRow({ ticker: 'KEEP' })] }));
+    await freshTable;
+    const keptHtml = node('table-container').innerHTML;
+    slots[0].reject(new Error('stale boom'));
+    await staleError;
+    await settle();
+    assert.strictEqual(node('table-container').innerHTML, keptHtml);
+    assert.strictEqual(keptHtml.indexOf('stale boom'), -1);
+    assert.strictEqual(keptHtml.indexOf('Error loading data'), -1);
+
+    slots = [];
+    sandbox.fetch = function (_url, init) {
+        const slot = defer();
+        slot.signal = init && init.signal;
+        slots.push(slot);
+        if (init && init.signal) {
+            init.signal.addEventListener('abort', function () {
+                slot.reject(abortError());
+            });
+        }
+        return slot.promise;
+    };
+    const abortedTable = evalPage('fetchData()');
+    const liveTable = evalPage('fetchData()');
+    await settle();
+    assert.ok(node('table-container').innerHTML.indexOf('Searching...') !== -1);
+    assert.strictEqual(node('table-container').innerHTML.indexOf('Error loading data'), -1);
+    slots[1].resolve(response({ results: [sampleRow({ ticker: 'LIVE' })] }));
+    await Promise.all([abortedTable, liveTable]);
+    await settle();
+    assert.ok(
+        node('table-container').innerHTML.indexOf('data-ticker="LIVE"') !== -1,
+        node('table-container').innerHTML
+    );
+    assert.strictEqual(node('table-container').innerHTML.indexOf('Error loading data'), -1);
+    assert.strictEqual(node('table-container').innerHTML.indexOf('aborted'), -1);
+    assert.strictEqual(slots[0].signal.aborted, true);
+
+    sandbox.fetch = function () {
+        return Promise.reject(abortError());
+    };
+    await evalPage('fetchData()');
+    assert.ok(node('table-container').innerHTML.indexOf('Searching...') !== -1);
+    assert.strictEqual(node('table-container').innerHTML.indexOf('Error loading data'), -1);
 
     evalPage('renderTable(' + JSON.stringify([sampleRow({
         ticker: 'A"B',

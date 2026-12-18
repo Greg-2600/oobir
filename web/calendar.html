@@ -243,8 +243,30 @@
     };
 
     let spyData = [];
+    const earningsLoad = { id: 0, controller: null, ticker: '' };
+    const chartLoad = { id: 0, controller: null, ticker: '' };
 
     function $(id) { return document.getElementById(id); }
+
+    function beginTrackedRequest(state, ticker) {
+        state.id += 1;
+        state.ticker = ticker;
+        if (state.controller) {
+            try {
+                state.controller.abort();
+            } catch (_error) {
+                // Ignore abort errors from a completed controller.
+            }
+        }
+        state.controller = new AbortController();
+        return { id: state.id, signal: state.controller.signal, ticker: ticker };
+    }
+
+    function isCurrentTrackedRequest(state, request) {
+        return request.id === state.id
+            && state.ticker === request.ticker
+            && !request.signal.aborted;
+    }
 
     async function loadCalendar() {
         const ticker = $('cal-ticker').value.trim().toUpperCase() || 'SPY';
@@ -312,10 +334,13 @@
     }
 
     async function fetchEarnings(ticker) {
+        const request = beginTrackedRequest(earningsLoad, ticker);
         try {
-            const res = await fetch(`${API}/api/calendar/${ticker}`);
+            const res = await fetch(`${API}/api/calendar/${ticker}`, { signal: request.signal });
+            if (!isCurrentTrackedRequest(earningsLoad, request)) return;
             if (!res.ok) throw new Error();
             const data = await res.json();
+            if (!isCurrentTrackedRequest(earningsLoad, request)) return;
             const events = Array.isArray(data) ? data : (data.earnings || []);
             const now = new Date();
             const sixty = new Date(now.getTime() + 60 * 24 * 60 * 60 * 1000);
@@ -336,19 +361,29 @@
                     </div>`;
                 }).join('')
                 : '<div class="empty-state" style="padding:20px"><h2>No earnings in next 60 days</h2></div>';
-        } catch {
+        } catch (err) {
+            if (!isCurrentTrackedRequest(earningsLoad, request)) return;
+            if (err && err.name === 'AbortError') return;
             $('earnings-events').innerHTML = '<div class="empty-state" style="padding:20px"><h2>Could not load earnings</h2></div>';
         }
     }
 
     async function loadSpyChart(ticker) {
+        const request = beginTrackedRequest(chartLoad, ticker);
         try {
-            const res = await fetch(`${API}/api/price-history/${ticker}?days=365`);
+            const res = await fetch(`${API}/api/price-history/${ticker}?days=365`, {
+                signal: request.signal
+            });
+            if (!isCurrentTrackedRequest(chartLoad, request)) return;
             if (!res.ok) return;
             const json = await res.json();
+            if (!isCurrentTrackedRequest(chartLoad, request)) return;
             spyData = json.data || json;
             drawCalChart();
-        } catch {}
+        } catch (err) {
+            if (!isCurrentTrackedRequest(chartLoad, request)) return;
+            if (err && err.name === 'AbortError') return;
+        }
     }
 
     function drawCalChart() {
