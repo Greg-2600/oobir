@@ -298,8 +298,9 @@ function getLastViewSnapshot(ticker) {
 }
 
 function formatElapsedSince(timestampMs) {
-    if (!timestampMs) return 'recently';
-    const diffMs = Math.max(0, Date.now() - Number(timestampMs));
+    const parsed = Number(timestampMs);
+    if (!timestampMs || !Number.isFinite(parsed)) return 'recently';
+    const diffMs = Math.max(0, Date.now() - parsed);
     const minute = 60 * 1000;
     const hour = 60 * minute;
     const day = 24 * hour;
@@ -317,8 +318,12 @@ function formatElapsedSince(timestampMs) {
 
 function formatSnapshotTimestamp(timestampMs) {
     if (!timestampMs) return 'unknown time';
+    const parsed = Number(timestampMs);
+    if (!Number.isFinite(parsed)) return 'unknown time';
+    const date = new Date(parsed);
+    if (Number.isNaN(date.getTime())) return 'unknown time';
     try {
-        return new Date(Number(timestampMs)).toLocaleString();
+        return date.toLocaleString();
     } catch {
         return 'unknown time';
     }
@@ -3379,13 +3384,19 @@ function renderDecisionSummaryFromPayload(payload, container) {
         return;
     }
 
-    const score = Number(payload.score || 0);
-    const confidence = Number(payload.confidence || 0);
+    const toFiniteNumber = function (value) {
+        const parsed = Number(value || 0);
+        return Number.isFinite(parsed) ? parsed : 0;
+    };
+    const score = toFiniteNumber(payload.score);
+    const confidence = toFiniteNumber(payload.confidence);
     const confidencePct = Math.max(0, Math.min(100, Math.round(confidence * 100)));
     const actionLabel = payload.action_label || payload.action || 'WAIT';
     const confidenceLabel = payload.confidence_label || 'LOW';
     const reasonCodes = Array.isArray(payload.reason_codes) ? payload.reason_codes : [];
     const componentScores = payload.component_scores || {};
+    const momentum = toFiniteNumber(componentScores.momentum);
+    const valuation = toFiniteNumber(componentScores.valuation);
     const riskNotes = Array.isArray(payload.risk_notes) ? payload.risk_notes : [];
     const riskGates = payload.risk_gates || {};
 
@@ -3415,8 +3426,8 @@ function renderDecisionSummaryFromPayload(payload, container) {
             <div class="decision-metrics">
                 <span class="decision-pill decision-pill-neutral">Score: ${score.toFixed(1)}</span>
                 <span class="decision-pill decision-pill-neutral">Confidence: ${confidencePct}% (${escapeHtml(confidenceLabel)})</span>
-                <span class="decision-pill decision-pill-bullish">Momentum: ${Number(componentScores.momentum || 0).toFixed(0)}</span>
-                <span class="decision-pill decision-pill-neutral">Valuation: ${Number(componentScores.valuation || 0).toFixed(0)}</span>
+                <span class="decision-pill decision-pill-bullish">Momentum: ${momentum.toFixed(0)}</span>
+                <span class="decision-pill decision-pill-neutral">Valuation: ${valuation.toFixed(0)}</span>
                 ${gatePills}
             </div>
             <div class="decision-action" style="color: ${actionColor};">Action: ${escapeHtml(actionLabel)}</div>
@@ -3763,23 +3774,30 @@ function renderTechnicalSignals(_data, container) {
 }
 
 function formatCurrency(value) {
-    if (value === null || value === undefined || isNaN(value)) return 'N/A';
-    return '$' + Number(value).toFixed(2);
+    if (value === null || value === undefined) return 'N/A';
+    const num = Number(value);
+    if (!Number.isFinite(num)) return 'N/A';
+    return '$' + num.toFixed(2);
 }
 
 function formatNumber(value) {
-    if (value === null || value === undefined || isNaN(value)) return 'N/A';
-    return Number(value).toFixed(2);
+    if (value === null || value === undefined) return 'N/A';
+    const num = Number(value);
+    if (!Number.isFinite(num)) return 'N/A';
+    return num.toFixed(2);
 }
 
 function formatPercent(value) {
-    if (value === null || value === undefined || isNaN(value)) return 'N/A';
-    return (Number(value) * 100).toFixed(2) + '%';
+    if (value === null || value === undefined) return 'N/A';
+    const num = Number(value);
+    if (!Number.isFinite(num)) return 'N/A';
+    return (num * 100).toFixed(2) + '%';
 }
 
 function formatLargeNumber(value) {
-    if (value === null || value === undefined || isNaN(value)) return 'N/A';
+    if (value === null || value === undefined) return 'N/A';
     const num = Number(value);
+    if (!Number.isFinite(num)) return 'N/A';
     if (num >= 1e12) return '$' + (num / 1e12).toFixed(2) + 'T';
     if (num >= 1e9) return '$' + (num / 1e9).toFixed(2) + 'B';
     if (num >= 1e6) return '$' + (num / 1e6).toFixed(2) + 'M';

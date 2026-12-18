@@ -208,9 +208,20 @@ function boot() {
     assert.strictEqual(app.page.formatElapsedSince(NOW - 24 * 60 * 60 * 1000), '1d ago');
     assert.strictEqual(app.page.formatElapsedSince(NOW - 3 * 24 * 60 * 60 * 1000), '3d ago');
     assert.strictEqual(app.page.formatElapsedSince(NOW + 60 * 1000), '1m ago');
+    assert.strictEqual(app.page.formatElapsedSince(undefined), 'recently');
+    assert.strictEqual(app.page.formatElapsedSince(NaN), 'recently');
+    assert.strictEqual(app.page.formatElapsedSince(Infinity), 'recently');
+    assert.strictEqual(app.page.formatElapsedSince(-Infinity), 'recently');
+    assert.strictEqual(app.page.formatElapsedSince('not-a-timestamp'), 'recently');
 
     assert.strictEqual(app.page.formatSnapshotTimestamp(0), 'unknown time');
     assert.strictEqual(app.page.formatSnapshotTimestamp(null), 'unknown time');
+    assert.strictEqual(app.page.formatSnapshotTimestamp(undefined), 'unknown time');
+    assert.strictEqual(app.page.formatSnapshotTimestamp(NaN), 'unknown time');
+    assert.strictEqual(app.page.formatSnapshotTimestamp(Infinity), 'unknown time');
+    assert.strictEqual(app.page.formatSnapshotTimestamp(-Infinity), 'unknown time');
+    assert.strictEqual(app.page.formatSnapshotTimestamp('not-a-timestamp'), 'unknown time');
+    assert.strictEqual(app.page.formatSnapshotTimestamp(8.64e15 + 1), 'unknown time');
     assert.notStrictEqual(app.page.formatSnapshotTimestamp(NOW), 'unknown time');
 }
 
