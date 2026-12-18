@@ -5,7 +5,9 @@
 response made 41 requests on load. Both endpoints have GET batch forms.
 
 These tests run the page's inline script in Node with a deterministic DOM so
-the request count is measured instead of guessed. They are fully offline.
+the request count is measured instead of guessed. They also pin the page
+formatters so non-finite inputs stay on the ``N/A`` fallback. They are fully
+offline.
 """
 
 import shutil
@@ -246,6 +248,51 @@ function loadPage(options) {
 }
 
 async function main() {
+    // Currency, percent, and large-number formatters keep finite scales and
+    // fall back to N/A for null, non-numeric, and non-finite input. Percent
+    // values on this page are ratios, so 0.01234 is +1.23%.
+    const formats = loadPage({ screen: [] });
+    const formatCurrency = formats.sandbox.formatCurrency;
+    const formatPercent = formats.sandbox.formatPercent;
+    const formatLargeNumber = formats.sandbox.formatLargeNumber;
+    assert.strictEqual(typeof formatCurrency, 'function');
+    assert.strictEqual(formatCurrency(null), 'N/A');
+    assert.strictEqual(formatCurrency(undefined), 'N/A');
+    assert.strictEqual(formatCurrency(12.3), '$12.30');
+    assert.strictEqual(formatCurrency('4.5'), '$4.50');
+    assert.strictEqual(formatPercent(null), 'N/A');
+    assert.strictEqual(formatPercent(undefined), 'N/A');
+    assert.strictEqual(formatPercent(0.01234), '+1.23%');
+    assert.strictEqual(formatPercent(0), '+0.00%');
+    assert.strictEqual(formatPercent(-0.015), '-1.50%');
+    assert.strictEqual(formatLargeNumber(null), 'N/A');
+    assert.strictEqual(formatLargeNumber(undefined), 'N/A');
+    assert.strictEqual(formatLargeNumber(1500000000000), '$1.50T');
+    assert.strictEqual(formatLargeNumber(2500000000), '$2.50B');
+    assert.strictEqual(formatLargeNumber(1250000), '$1.25M');
+    assert.strictEqual(formatLargeNumber(1234), '$1234.00');
+    assert.strictEqual(formatLargeNumber(999.5), '$999.50');
+    [NaN, Infinity, -Infinity, 'Infinity', 'NaN', 'nope'].forEach(function (input) {
+        assert.strictEqual(formatCurrency(input), 'N/A', String(input));
+        assert.strictEqual(formatLargeNumber(input), 'N/A', String(input));
+        assert.strictEqual(formatPercent(input), 'N/A', String(input));
+    });
+
+    const badCard = formats.sandbox.createStockCard('ZZZ', {
+        fundamentals: {
+            currentPrice: Infinity,
+            marketCap: 'NaN',
+            trailingPE: null,
+            dividendYield: null,
+            fiftyTwoWeekLow: -Infinity,
+            fiftyTwoWeekHigh: 'nope'
+        },
+        priceHistory: { data: [{ Close: 10 }, { Close: Infinity }] }
+    });
+    assert.strictEqual(badCard.innerHTML.indexOf('Infinity'), -1, badCard.innerHTML);
+    assert.strictEqual(badCard.innerHTML.indexOf('NaN'), -1, badCard.innerHTML);
+    assert.ok(badCard.innerHTML.indexOf('N/A') !== -1, badCard.innerHTML);
+
     // A screener response with a duplicate ticker yields one request per
     // endpoint, and duplicate tickers are only fetched once.
     const page = loadPage({ screen: ['AAPL', 'MSFT', 'AAPL', 'NVDA'] });

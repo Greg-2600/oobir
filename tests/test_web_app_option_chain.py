@@ -5,8 +5,9 @@ assertions in ``tests/test_ui_static_files.py``. These tests run the real
 script in a small deterministic DOM with in-memory storage, a fixed clock, and
 a fake ``fetch``. They cover the empty and malformed payload fallbacks, the
 columns-to-rows conversion, call and put merging, side labels, the per-side
-summary statistics and quality indicators, table formatting, and the 15-row cap
-per side. No browser or network is used.
+summary statistics and quality indicators, table formatting, the 15-row cap
+per side, and non-finite option number formatting. No browser or network is
+used.
 """
 
 import shutil
@@ -230,6 +231,23 @@ function metricRow(html, label) {
 
 function hasValue(markup, value) {
     return markup.indexOf('>' + value + '<') !== -1;
+}
+
+function loadOptionFormatters() {
+    const start = source.indexOf('const formatNum =');
+    const end = source.indexOf('const rows = normalize(data)');
+    assert.ok(start !== -1 && end > start, 'option-chain formatters were not found');
+    const box = {};
+    vm.createContext(box);
+    vm.runInContext(
+        source.slice(start, end)
+            + '\nthis.formatNum = formatNum;\nthis.formatInt = formatInt;\nthis.formatIV = formatIV;',
+        box
+    );
+    assert.strictEqual(typeof box.formatNum, 'function');
+    assert.strictEqual(typeof box.formatInt, 'function');
+    assert.strictEqual(typeof box.formatIV, 'function');
+    return box;
 }
 
 function run() {
@@ -522,6 +540,61 @@ function run() {
         const puts = sideBlock(html, '📍 Put Options');
         assert.ok(hasValue(metricRow(calls, 'Avg Implied Vol'), '25.0%'));
         assert.ok(hasValue(metricRow(puts, 'Avg Implied Vol'), '25.0%'));
+    }
+
+    // The local helpers reject null, non-numeric, and non-finite values.
+    // Implied volatility above 5 is already a percent and stays unscaled.
+    {
+        const fmt = loadOptionFormatters();
+        assert.strictEqual(fmt.formatNum(1.2), '1.20');
+        assert.strictEqual(fmt.formatNum('3.5', 1), '3.5');
+        assert.strictEqual(fmt.formatInt(13500), (13500).toLocaleString());
+        assert.strictEqual(fmt.formatInt('42'), (42).toLocaleString());
+        assert.strictEqual(fmt.formatInt(0), (0).toLocaleString());
+        assert.strictEqual(fmt.formatIV(0.2), '20.0%');
+        assert.strictEqual(fmt.formatIV(0), '0.0%');
+        assert.strictEqual(fmt.formatIV(5), '500.0%');
+        assert.strictEqual(fmt.formatIV(6), '6.00');
+        [null, undefined, NaN, Infinity, -Infinity, 'nope', 'NaN', 'Infinity'].forEach(function (input) {
+            assert.strictEqual(fmt.formatNum(input), '—', 'formatNum ' + String(input));
+            assert.strictEqual(fmt.formatInt(input), '—', 'formatInt ' + String(input));
+            assert.strictEqual(fmt.formatIV(input), '—', 'formatIV ' + String(input));
+        });
+    }
+
+    // A chain whose totals are non-finite renders the em-dash fallback and a
+    // neutral indicator, never Infinity, NaN, or the infinity glyph.
+    {
+        const app = boot();
+        const container = node(app, 'option-chain-data');
+        withCard(container);
+        app.renderOptionChain({
+            calls: [
+                {
+                    contractSymbol: 'INF',
+                    strike: 100,
+                    bid: Infinity,
+                    ask: NaN,
+                    lastPrice: -Infinity,
+                    volume: Infinity,
+                    openInterest: -Infinity,
+                    impliedVolatility: Infinity,
+                    inTheMoney: true
+                }
+            ]
+        }, container);
+        const html = container.innerHTML;
+        assert.strictEqual(html.indexOf('Infinity'), -1, html);
+        assert.strictEqual(html.indexOf('NaN'), -1, html);
+        assert.strictEqual(html.indexOf('∞'), -1, html);
+        const calls = sideBlock(html, '📞 Call Options');
+        ['Total Volume', 'Open Interest', 'Avg Implied Vol'].forEach(function (label) {
+            const row = metricRow(calls, label);
+            assert.ok(hasValue(row, '—'), label + ' ' + row);
+            assert.ok(row.indexOf('background-color: transparent;') !== -1, label);
+            assert.ok(row.indexOf('◯') !== -1, label);
+            assert.ok(row.indexOf('#4b5563') !== -1, label);
+        });
     }
 
     console.log('app.js option-chain tests passed');

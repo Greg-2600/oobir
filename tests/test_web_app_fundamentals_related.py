@@ -497,6 +497,83 @@ async function run() {
         assert.ok(table.innerHTML.indexOf('&lt;img src=x onerror=alert(1)&gt;') !== -1);
     }
 
+    // The header formatter keeps finite scales, including a zero beta, and
+    // falls back instead of painting Infinity or NaN into the stat bar.
+    {
+        const app = boot();
+        const page = app.page;
+        const stats = node(app, 'stock-key-stats');
+
+        page.renderFundamentals({
+            shortName: 'Low Beta',
+            beta: 0.5
+        }, node(app, 'fundamentals-beta-low'));
+        assert.ok(stats.innerHTML.indexOf('Beta:') !== -1);
+        assert.ok(stats.innerHTML.indexOf('0.50') !== -1);
+        assert.ok(stats.innerHTML.indexOf('color:#047857') !== -1);
+
+        page.renderFundamentals({
+            shortName: 'Zero Beta',
+            beta: 0
+        }, node(app, 'fundamentals-beta-zero'));
+        assert.ok(stats.innerHTML.indexOf('0.00') !== -1);
+        assert.ok(stats.innerHTML.indexOf('color:#047857') !== -1);
+
+        page.renderFundamentals({
+            shortName: 'Flat Beta',
+            beta: 1
+        }, node(app, 'fundamentals-beta-flat'));
+        assert.ok(stats.innerHTML.indexOf('1.00') !== -1);
+        assert.strictEqual(stats.innerHTML.indexOf('color:#'), -1);
+
+        page.renderFundamentals({
+            shortName: 'String Beta',
+            beta: '1.25',
+            averageVolume: 2500,
+            marketCap: 1500,
+            averageDailyVolume10Day: 900
+        }, node(app, 'fundamentals-beta-string'));
+        assert.ok(stats.innerHTML.indexOf('1.25') !== -1);
+        assert.ok(stats.innerHTML.indexOf('color:#b91c1c') !== -1);
+        assert.ok(stats.innerHTML.indexOf('2.5K') !== -1);
+        assert.ok(stats.innerHTML.indexOf('1.5K') !== -1);
+        assert.ok(stats.innerHTML.indexOf('>900<') !== -1);
+
+        page.renderFundamentals({
+            shortName: 'Non Finite',
+            regularMarketPrice: Infinity,
+            fiftyTwoWeekHigh: 120,
+            fiftyTwoWeekLow: 90,
+            beta: Infinity,
+            averageVolume: Infinity,
+            marketCap: 'NaN',
+            averageDailyVolume10Day: -Infinity
+        }, node(app, 'fundamentals-nonfinite'));
+        const nonFinite = stats.innerHTML;
+        assert.strictEqual(nonFinite.indexOf('Infinity'), -1, nonFinite);
+        assert.strictEqual(nonFinite.indexOf('NaN'), -1, nonFinite);
+        assert.strictEqual(nonFinite.indexOf('52w Range:'), -1, nonFinite);
+        assert.strictEqual(nonFinite.indexOf('Beta:'), -1, nonFinite);
+        assert.ok(nonFinite.indexOf('Vol:') !== -1, nonFinite);
+        assert.ok(nonFinite.indexOf('Mkt Cap:') !== -1, nonFinite);
+        assert.ok(nonFinite.indexOf('10d Avg:') !== -1, nonFinite);
+        assert.ok(nonFinite.indexOf('—') !== -1, nonFinite);
+
+        page.renderFundamentals({
+            shortName: 'Flat Range',
+            regularMarketPrice: 10,
+            fiftyTwoWeekHigh: 10,
+            fiftyTwoWeekLow: 10,
+            beta: 'nope'
+        }, node(app, 'fundamentals-flat-range'));
+        const flat = stats.innerHTML;
+        assert.strictEqual(flat.indexOf('52w Range:'), -1, flat);
+        assert.strictEqual(flat.indexOf('Beta:'), -1, flat);
+        assert.strictEqual(flat.indexOf('Infinity'), -1, flat);
+        assert.strictEqual(flat.indexOf('NaN'), -1, flat);
+        assert.strictEqual(flat.indexOf('nope'), -1, flat);
+    }
+
     // Related stocks render pills, escape free text, explain the fallback
     // reason, and expose working open and compare actions.
     {

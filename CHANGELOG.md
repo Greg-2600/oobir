@@ -331,6 +331,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- `ROADMAP.md` marks the non-finite formatter guards done. The Next queue
+  keeps the remaining four items.
 - `ROADMAP.md` marks the inline page-loader stale-response guards done. The
   Next queue keeps the remaining five items.
 - `ROADMAP.md` is refreshed from `main` at `a629df4` (18 December 2026). The
@@ -431,6 +433,19 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- Money-flow, stocks, and screener number formatters, and the `web/app.js`
+  fundamentals-header and option-chain helpers, now ignore non-finite and
+  non-numeric values. `formatCurrency`, `formatLargeNumber`, `formatPercent`,
+  `fmtCurrency`, `fmtNum`, `fmtPct`, `fmtPrice`, `formatLarge`, beta,
+  `formatNum`, `formatInt`, and `formatIV` use `Number.isFinite(Number(value))`
+  and keep their existing `N/A` or `—` fallbacks, so those inputs no longer
+  render `$Infinity`, `$NaN`, or `NaN%`. The fundamentals 52-week position is
+  omitted when the price or either bound is non-finite, including a flat range
+  that would divide by zero. Node tests in `tests/test_web_money_flow.py`,
+  `tests/test_web_stocks_requests.py`, `tests/test_web_screener.py`,
+  `tests/test_web_app_fundamentals_related.py`, and
+  `tests/test_web_app_option_chain.py` cover the finite scales and the
+  non-finite fallbacks.
 - The screener, options, sector-compare, calendar, and economic-calendar
   loaders ignore superseded responses. `fetchData`, `loadOptionChain`,
   `loadAndCompare`, `fetchEarnings`, `loadSpyChart`, and `loadEarnings` abort
