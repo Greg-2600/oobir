@@ -2,8 +2,10 @@
 
 import os
 import sys
+import tempfile
 import time
 import unittest
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
@@ -13,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import db
 import db_timescale
 import flow_api
+import ml
 
 
 def _fake_conn():
@@ -166,6 +169,78 @@ class TestHealthDepsEndpoint(unittest.TestCase):
         self.assertEqual(body["dependencies"]["timescale"]["status"], "unconfigured")
         self.assertIn("ollama", body["dependencies"])
         self.assertIn("yfinance", body["dependencies"])
+
+    def test_missing_ml_model_reports_the_baseline_without_failing(self):
+        with (
+            tempfile.TemporaryDirectory() as model_dir,
+            self._healthy_ollama(),
+            self._healthy_yfinance(),
+            patch(
+                "db.check_cache_health",
+                return_value={"status": "ok", "stats": {}},
+            ),
+            patch(
+                "db_timescale.check_health",
+                return_value={"status": "unconfigured"},
+            ),
+            patch.object(ml.config, "MODEL_DIR", model_dir),
+        ):
+            response = self.client.get("/health/deps")
+
+        body = response.json()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(body["status"], "healthy")
+        self.assertEqual(body["ml_model"]["status"], "missing")
+        self.assertIn("baseline", body["ml_model"]["note"])
+
+    def test_saved_ml_model_reports_its_registry_version(self):
+        with tempfile.TemporaryDirectory() as model_dir:
+            Path(model_dir, "model.joblib").write_bytes(b"artifact")
+            with (
+                self._healthy_ollama(),
+                self._healthy_yfinance(),
+                patch(
+                    "db.check_cache_health",
+                    return_value={"status": "ok", "stats": {}},
+                ),
+                patch(
+                    "db_timescale.check_health",
+                    return_value={"status": "unconfigured"},
+                ),
+                patch.object(ml.config, "MODEL_DIR", model_dir),
+                patch(
+                    "ml.registry.latest_model",
+                    return_value={"version": "9.9.9"},
+                ),
+            ):
+                response = self.client.get("/health/deps")
+
+        self.assertEqual(
+            response.json()["ml_model"], {"status": "ready", "version": "9.9.9"}
+        )
+
+    def test_saved_ml_model_without_a_registry_entry_reports_no_version(self):
+        with tempfile.TemporaryDirectory() as model_dir:
+            Path(model_dir, "model.joblib").write_bytes(b"artifact")
+            with (
+                self._healthy_ollama(),
+                self._healthy_yfinance(),
+                patch(
+                    "db.check_cache_health",
+                    return_value={"status": "ok", "stats": {}},
+                ),
+                patch(
+                    "db_timescale.check_health",
+                    return_value={"status": "unconfigured"},
+                ),
+                patch.object(ml.config, "MODEL_DIR", model_dir),
+                patch("ml.registry.latest_model", return_value=None),
+            ):
+                response = self.client.get("/health/deps")
+
+        self.assertEqual(
+            response.json()["ml_model"], {"status": "ready", "version": None}
+        )
 
     def test_slow_yfinance_probe_times_out_as_degraded(self):
         def slow_probe():

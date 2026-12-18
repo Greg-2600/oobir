@@ -11,6 +11,7 @@ OpenTelemetry builds that still accept the positional call, stay unchanged.
 from __future__ import annotations
 
 import inspect
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import FastAPI
@@ -26,13 +27,18 @@ def build_fastapi(**kwargs: Any) -> FastAPI:
 def _disable_native_telemetry() -> bool:
     if "telemetry" not in inspect.signature(FastAPI).parameters:
         return False
+    get_logger: Callable[..., Any]
     try:
         # ``opentelemetry.logs`` replaced the deprecated ``_logs`` module in
         # OpenTelemetry 1.46; fall back for older releases.
-        from opentelemetry.logs import get_logger
+        from opentelemetry.logs import get_logger as logs_get_logger
+
+        get_logger = logs_get_logger
     except ImportError:
         try:
-            from opentelemetry._logs import get_logger
+            from opentelemetry._logs import get_logger as legacy_get_logger
+
+            get_logger = legacy_get_logger
         except ImportError:
             return False
     # The positional call is the probe. OpenTelemetry 1.46 types it as keyword-only.

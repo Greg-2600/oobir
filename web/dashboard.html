@@ -646,7 +646,9 @@
             const rows = validCloseRows(d).slice(-5);
             if (rows.length > 1) {
                 const rets = rows.map((r,i) => i>0 ? Math.abs(Math.log(r.Close/rows[i-1].Close)) : 0);
-                const avg = rets.slice(1).reduce((a,b)=>a+b,0)/rets.length;
+                // rets[0] is a placeholder for the first row, which has no
+                // previous close; average only the real returns.
+                const avg = rets.slice(1).reduce((a,b)=>a+b,0)/(rets.length - 1);
                 const vix = Math.round(avg * 100 * 16);
                 if (Number.isFinite(vix)) $('fg-vix').textContent = vix;
             }
@@ -897,10 +899,21 @@
     (function() {
         const btn = $('theme-toggle');
         const KEY = 'oobir_theme';
-        function getPreferredTheme() { return localStorage.getItem(KEY) || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }
+        function getPreferredTheme() {
+            var saved = null;
+            try {
+                saved = localStorage.getItem(KEY);
+            } catch (_error) {
+                saved = null;
+            }
+            if (saved) return saved;
+            return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
         function applyTheme(theme) {
             document.documentElement.setAttribute('data-theme', theme);
-            localStorage.setItem(KEY, theme);
+            try {
+                localStorage.setItem(KEY, theme);
+            } catch (_error) {}
             if (btn) btn.textContent = theme === 'dark' ? '☀️' : '🌙';
         }
         if (btn) btn.addEventListener('click', () => applyTheme(getPreferredTheme() === 'dark' ? 'light' : 'dark'));

@@ -350,13 +350,14 @@
         }
 
         function formatCurrency(value) {
-            if (value === null || value === undefined) return 'N/A';
-            return '$' + parseFloat(value).toFixed(2);
+            const num = Number(value);
+            if (value === null || value === undefined || !Number.isFinite(num)) return 'N/A';
+            return '$' + num.toFixed(2);
         }
 
         function formatLargeNumber(value) {
-            if (value === null || value === undefined) return 'N/A';
-            const num = parseFloat(value);
+            const num = Number(value);
+            if (value === null || value === undefined || !Number.isFinite(num)) return 'N/A';
             if (num >= 1e12) return '$' + (num / 1e12).toFixed(2) + 'T';
             if (num >= 1e9) return '$' + (num / 1e9).toFixed(2) + 'B';
             if (num >= 1e6) return '$' + (num / 1e6).toFixed(2) + 'M';
@@ -365,10 +366,9 @@
         }
 
         function formatPercent(value) {
-            if (value === null || value === undefined) return 'N/A';
-            const num = parseFloat(value);
-            const formatted = (num >= 0 ? '+' : '') + num.toFixed(2) + '%';
-            return formatted;
+            const num = Number(value);
+            if (value === null || value === undefined || !Number.isFinite(num)) return 'N/A';
+            return (num >= 0 ? '+' : '') + num.toFixed(2) + '%';
         }
 
         function viewStock(ticker) {
@@ -498,12 +498,20 @@
             var themeToggle = document.getElementById('theme-toggle');
             var THEME_KEY = 'oobir_theme';
             function getPreferredTheme() {
-                return localStorage.getItem(THEME_KEY) ||
-                    (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+                var saved = null;
+                try {
+                    saved = localStorage.getItem(THEME_KEY);
+                } catch (_error) {
+                    saved = null;
+                }
+                if (saved) return saved;
+                return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
             }
             function applyTheme(theme) {
                 document.documentElement.setAttribute('data-theme', theme);
-                localStorage.setItem(THEME_KEY, theme);
+                try {
+                    localStorage.setItem(THEME_KEY, theme);
+                } catch (_error) {}
                 if (themeToggle) themeToggle.textContent = theme === 'dark' ? '☀️' : '🌙';
             }
             function toggleTheme() {

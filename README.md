@@ -5,7 +5,7 @@
 ![Docker](https://img.shields.io/badge/Cloud_Native-Docker-blue?logo=docker)
 ![AI](https://img.shields.io/badge/AI-Ollama_LLM-purple?logo=ai)
 ![HTML5](https://img.shields.io/badge/Web_UI-HTML5_CSS3_JS-orange?logo=html5)
-![Tests](https://img.shields.io/badge/Tests-1456_Passing-brightgreen)
+![Tests](https://img.shields.io/badge/Tests-1817_Passing-brightgreen)
 ![Status](https://img.shields.io/badge/Status-Production_Ready-success)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23966299.svg)](https://doi.org/10.5281/zenodo.23966299)
 [![CI](https://github.com/Greg-2600/oobir/actions/workflows/ci.yml/badge.svg)](https://github.com/Greg-2600/oobir/actions/workflows/ci.yml)
@@ -32,7 +32,9 @@
 - [Quick Start](#-quick-start-2-minutes)
 - [Bootstrapping Historical Data](#bootstrapping-historical-data)
 - [Operations Guide](docs/OPERATIONS.md)
-- [Azure k3s Deployment](docs/AZURE_K3S.md)
+- [Deployment Guide](DEPLOY.md)
+- [Azure Compose Deployment](deploy/azure-compose/README.md)
+- [Azure k3s Rollback](docs/AZURE_K3S.md)
 - [API Versioning and Deprecation Policy](docs/API_VERSIONING.md)
 - [Changelog](CHANGELOG.md)
 - [Key Features](#-key-features)
@@ -51,7 +53,7 @@
 | **ML** | scikit-learn | Gradient-boosted price-direction model + backtesting |
 | **Frontend** | HTML5/CSS3/JavaScript | Interactive Web dashboard |
 | **Containers** | Docker & Docker Compose | Cloud-native deployment |
-| **Data Source** | yfinance (Stooq fallback for price history) | Real-time market data |
+| **Data Source** | yfinance (Stooq fallback for UI and ML price history) | Real-time market data |
 | **Time-Series DB** | TimescaleDB | Price history & technical indicator storage |
 
 ### Analysis Capabilities
@@ -758,8 +760,10 @@ ruff check .
 ruff format --check .
 
 # Type check (configured in mypy.ini). Local only; not a workflow job.
-# Scope is routers/ and app_version.py. Third-party imports without stubs
-# use ignore_missing_imports. Requires dev-requirements.txt.
+# Scope is routers/, ml/, scripts/, app_version.py, request_metrics.py,
+# db.py, flow_api.py, flow.py, and the other helpers.
+# Third-party imports without stubs use ignore_missing_imports.
+# Requires dev-requirements.txt.
 python -m mypy
 
 # JavaScript (configured in eslint.config.cjs)
@@ -785,17 +789,26 @@ bandit -q -r . -x ./.git,./tests,./node_modules
 pytest --ignore=tests/ui --cov=. --cov-fail-under=81
 ```
 
-`python -m mypy` reads `mypy.ini`. That file checks `routers/` and
-`app_version.py`, including bodies of functions that have no annotations,
-and sets `ignore_missing_imports` for third-party libraries. It is a local
-command: no workflow runs mypy as its own step. `tests/test_mypy_routers.py`
-runs the same scope when mypy is installed and skips when it is not.
+`python -m mypy` reads `mypy.ini`. That file checks `routers/`, `ml/`,
+`scripts/`, and `app_version.py`, plus `request_metrics.py`, `fastapi_app.py`,
+`api_errors.py`, `lazy_import.py`, `rate_limit.py`, `runtime_env.py`,
+`job_lock.py`, `sp500_universe.py`, `market_data_fallback.py`,
+`llm_backends.py`, `db_timescale.py`, `db.py`, `flow_api.py`, and `flow.py`.
+It includes bodies of functions that have no annotations, and sets
+`ignore_missing_imports` for
+third-party libraries. It is a local command: no workflow runs mypy as its own
+step. `tests/test_mypy_routers.py` runs the configured scope when mypy is
+installed and skips when it is not, and it checks that the scope listed here
+names every entry in `mypy.ini` without stale extras. It also fails offline if
+any path listed in `mypy.ini` is missing from the tree.
 
 CI also runs Hadolint on the `Dockerfile`, Actionlint on the workflows, and
 CodeQL/Gitleaks security scans. Selenium tests under `tests/ui/` need a
-browser, so the default pytest command excludes that directory. The manual
-`ui-selenium.yml` workflow runs two smoke tests in `tests/ui/test_ui.py`.
-The shared mobile nav browser test is local only. See [Testing](#testing).
+browser, so the default pytest command excludes that directory. The manual,
+`workflow_dispatch`-only `ui-selenium.yml` workflow runs two smoke tests in
+`tests/ui/test_ui.py`; it is not part of the CI gate. The shared mobile nav
+browser test is local only, while the offline Node mobile nav test in
+`tests/test_nav_mobile.py` runs in the default suite. See [Testing](#testing).
 
 `tests/test_web_a11y_dom.py` checks every `web/*.html` page offline. It
 parses the static document with the standard-library `html.parser` and does
@@ -819,6 +832,198 @@ must have:
 
 ```bash
 pytest tests/test_web_a11y_dom.py -v
+```
+
+`tests/test_web_static_assets.py` also parses every `web/*.html` page offline.
+Every local `src` and `href` must point to an existing file under `web/` or a
+registered GET route; external URLs, protocol-relative URLs, non-HTTP schemes,
+and in-page fragments are ignored.
+
+```bash
+pytest tests/test_web_static_assets.py -v
+```
+
+`tests/test_web_nav_links.py` reads the `NAV_LINKS` array and `ALIASES` object
+from `web/nav.js` offline and fails when a target is missing, duplicated,
+external, or not a top-level `web/*.html` page, when an alias does not name a
+real page and a `NAV_LINKS` target, or when a top-level `web/*.html` page is
+unreachable from both.
+
+```bash
+pytest tests/test_web_nav_links.py -v
+```
+
+`tests/test_api_docs_routes.py` parses every route bullet in the README's API
+Endpoints section and requires each method and path to match
+`tests/snapshots/flow_api_routes.json`, ignoring query strings and fragments.
+Renamed, stale, or duplicated route bullets fail offline.
+
+```bash
+pytest tests/test_api_docs_routes.py -v
+```
+
+`tests/test_markdown_local_links.py` parses every relative inline link, image,
+and reference definition in all tracked Markdown files offline. Each target
+must resolve to an existing file in the repository; external URLs,
+protocol-relative URLs, in-page anchors, and code blocks are ignored.
+
+```bash
+pytest tests/test_markdown_local_links.py -v
+```
+
+`tests/test_market_briefing_docs_routes.py` parses the "Endpoints Used by the
+Market Briefing" table in `README.md` offline and requires every documented
+method and path to match a GET route in `tests/snapshots/flow_api_routes.json`,
+ignoring query strings and fragments. Non-GET, stale, duplicate, and malformed
+rows fail offline. It also extracts every `/api/...` endpoint path from
+`docs/MARKET_BRIEFING.md` and requires each one to be a GET route in the same
+snapshot, skipping the `/api/...` placeholder and external URLs.
+
+```bash
+pytest tests/test_market_briefing_docs_routes.py -v
+```
+
+`tests/test_ml_predictions_docs_routes.py` parses the `Method`/`Path` table in
+the API reference section of `docs/ML_PREDICTIONS.md` offline and requires every
+documented route to be a GET route in `tests/snapshots/flow_api_routes.json`,
+ignoring query strings and fragments. Stale, wrong-method, duplicate, and
+malformed rows fail offline.
+
+```bash
+pytest tests/test_ml_predictions_docs_routes.py -v
+```
+
+`tests/test_readme_test_paths.py` extracts every `tests/...py` path named in
+`README.md` offline and fails when one does not resolve to an existing file in
+the repository. Paths in commands, code spans, labels, and pytest node ids are
+covered.
+
+```bash
+pytest tests/test_readme_test_paths.py -v
+```
+
+`tests/test_web_app_deferred_loaders.py` executes the shared `web/app.js`
+deferred section loader and new-load-session helpers in Node. It covers loader
+registration, one-shot asynchronous triggering, rejection reporting,
+`IntersectionObserver` targeting and cleanup, the no-observer fallback, reset
+behavior, and aborting the previous load session.
+
+```bash
+pytest tests/test_web_app_deferred_loaders.py -v
+```
+
+`tests/test_web_app_section_nav.py` executes the `web/app.js` results section
+navigation in Node. It covers section-chip clicks that trigger deferred
+loaders, the scroll offset, active-chip state, missing and empty targets, and
+`IntersectionObserver` updates for the most visible intersecting section.
+
+```bash
+pytest tests/test_web_app_section_nav.py -v
+```
+
+`tests/test_web_app_visited_context.py` executes the `web/app.js` visited and
+recent ticker helpers and `buildPortfolioContext` in Node. It covers local and
+session storage read and write fallbacks, normalization, deduplication, the
+visited and recent display limits, and the active-ticker exclusion.
+
+```bash
+pytest tests/test_web_app_visited_context.py -v
+```
+
+`tests/test_web_app_error_pdf.py` executes the `web/app.js` error banner and
+PDF export helpers in Node. It covers the `showError` and `hideError` banner
+state, the missing-library and missing-container notices, single- and
+multi-page PDF rendering, empty AI-card removal, filename sanitization,
+wrapper cleanup, and the failure alert.
+
+```bash
+pytest tests/test_web_app_error_pdf.py -v
+```
+
+`tests/test_web_app_news_loaders.py` executes the `web/app.js` news-sentiment
+loaders (`initializeNewsSentiment`, `loadNewsSentiment`, and
+`loadNewsSentimentBackground`) in Node. It covers the initial button wiring,
+ticker encoding, loading state, escaped success render, HTTP and network
+failures, the retry button, background sentiment application and chart
+refresh, silent HTTP failure and abort paths, missing button or chart guards,
+and malformed JSON.
+
+```bash
+pytest tests/test_web_app_news_loaders.py -v
+```
+
+`tests/test_web_app_transitions.py` executes the `web/app.js` page transition
+and ticker-click helpers (`showLandingPage`, `showResultsPage`, and
+`handleTickerClick`) in Node. It covers the landing and results class changes,
+ticker input clearing and focus, the stock loader calls, error banner clearing,
+and the empty-ticker guard.
+
+```bash
+pytest tests/test_web_app_transitions.py -v
+```
+
+`tests/test_web_app_compare_controls.py` executes the `web/app.js` compare-set
+controls and ticker mutation helpers (`saveCompareTickers`,
+`addTickerToCompare`, `removeTickerFromCompare`, `clearCompareTickers`,
+`renderCompareSetsMarkup`, `wireCompareSetActions`,
+`normalizeCompareTicker`, and `normalizeCompareSetName`) in Node. It covers
+normalization, the three-ticker cap, active-ticker exclusion, duplicate
+move-to-front behavior, escaped saved-set markup, blank-name guards, and
+load/delete click handling.
+
+```bash
+pytest tests/test_web_app_compare_controls.py -v
+```
+
+`tests/test_web_app_compare_loaders.py` executes the `web/app.js` compare
+data, price-series, and sparkline loaders (`fetchCompareRecord`,
+`fetchPriceHistorySeries`, `populateSparklineNode`, and
+`populateSparklineNodes`) in Node. It covers cache hits, URL encoding,
+HTTP-error, network-error, and malformed-JSON fallbacks, loading states, and
+disconnected nodes.
+
+```bash
+pytest tests/test_web_app_compare_loaders.py -v
+```
+
+`tests/test_web_app_state_storage.py` executes the `web/app.js`
+revisit-marker and compare-state storage helpers (`isRevisitMarkersEnabled`,
+`getLastViewSnapshots`, `getCompareTickers`, and `saveCompareSets`) in Node. It
+covers defaults, local/session fallbacks, malformed stored JSON, the
+twelve-set cap, storage failures, and storage round trips.
+
+```bash
+pytest tests/test_web_app_state_storage.py -v
+```
+
+`tests/test_web_app_search_stock_loaders.py` executes the `web/app.js` search
+and stock-load helpers (`handleSearch`, `loadAllStocks`, and `loadStockData`)
+in Node. It covers search validation, landing-page ticker extraction and caps,
+results-page rendering, deferred section loaders, snapshot fallbacks, HTTP
+failures, and aborted loads.
+
+```bash
+pytest tests/test_web_app_search_stock_loaders.py -v
+```
+
+`tests/test_web_app_decision_summary_fallback.py` executes the standalone
+`web/app.js` decision-summary fallback (`renderDecisionSummaryFallback`) in
+Node. It covers the missing-container guard, the RSI, MACD, moving-average, and
+P/E thresholds, bullish, bearish, and neutral action labels, the note cap, and
+malformed indicator and fundamentals payloads.
+
+```bash
+pytest tests/test_web_app_decision_summary_fallback.py -v
+```
+
+`tests/test_web_app_trend_prediction.py` executes the `web/app.js` trend
+prediction renderer (`renderTrendPrediction`) in Node. It covers the
+missing-container and empty-input guards, bullish, bearish, neutral, and
+no-signal states, the banner copy, colors, signal counts and key-signal list,
+indicator threshold boundaries, and partial indicator payloads.
+
+```bash
+pytest tests/test_web_app_trend_prediction.py -v
 ```
 
 ### 🚀 REST API & Platform Features
@@ -1100,7 +1305,7 @@ run that does not need authentication. See
 - `GET /api/health` - Application health check with `status`, `service`, `ai_enabled`, `ai_backend` (`none` when off), and `ollama_status`. AI being off or Ollama being unreachable does not fail this endpoint.
 - `GET /health` - Lightweight unversioned health check returning `status`, `service`, `ollama_configured`, and the same AI status fields. It is exempt from `X-API-Key` like the other health routes.
 - `GET /health/ollama` - Ollama service health check
-- `GET /health/deps` - Dependency health for the selected AI backend, yfinance, the SQLite cache, and PostgreSQL/TimescaleDB. When AI is off, Ollama is reported as `disabled` and is not required. The cache check opens SQLite and runs a trivial query; the database check runs only when PostgreSQL is configured, uses a short timeout, and reports `ok`, `degraded`, or `unconfigured` without exposing connection details. Degraded required dependencies return HTTP 503; an unconfigured database and disabled AI do not.
+- `GET /health/deps` - Dependency health for the selected AI backend, yfinance, the SQLite cache, and PostgreSQL/TimescaleDB. When AI is off, Ollama is reported as `disabled` and is not required. The cache check opens SQLite and runs a trivial query; the database check runs only when PostgreSQL is configured, uses a short timeout, and reports `ok`, `degraded`, or `unconfigured` without exposing connection details. Degraded required dependencies return HTTP 503; an unconfigured database and disabled AI do not. A top-level `ml_model` field reports `ready` with its registry version, or `missing` when predictions still use the trend baseline; a missing artifact does not fail the check.
 
 **Build identity:**
 
@@ -1108,12 +1313,12 @@ run that does not need authentication. See
 
 **Observability:**
 
-- `GET /metrics` - In-process request counts, error counts by status class, and latency summaries in Prometheus text format. Uses route templates for bounded labels and requires `X-API-Key` like other non-health endpoints. See [OPERATIONS.md](docs/OPERATIONS.md) for scrape configuration, dashboard panels, and starter alerts.
+- `GET /metrics` - In-process request counts, error counts by status class, latency summaries, the FastAPI native-telemetry guard state, and per-dependency health in Prometheus text format. Dependency gauges, updated by `GET /health/deps`, are `oobir_dependency_up` (1 up, 0 down), `oobir_dependency_last_check_latency_seconds`, and `oobir_dependency_last_success_timestamp_seconds`. Uses route templates for bounded labels and requires `X-API-Key` like other non-health endpoints. See [OPERATIONS.md](docs/OPERATIONS.md) for scrape configuration, dashboard panels, and starter alerts.
 
 **Data Endpoints (16):**
 
 - `GET /api/fundamentals/{symbol}` - Company fundamentals
-- `GET /api/price-history/{symbol}` - Historical price data; optional `start` and `end` query parameters (`YYYY-MM-DD`) filter the returned rows
+- `GET /api/price-history/{symbol}` - Historical price data; optional `start` and `end` query parameters (`YYYY-MM-DD`) filter the returned rows. Supplied bounds must be valid calendar dates with `start` on or before `end`; malformed, impossible, or reversed dates return HTTP 422 before any market-data call.
 - `GET /api/analyst-targets/{symbol}` - Analyst consensus
 - `GET /api/calendar/{symbol}` - Earnings/events calendar
 - `GET /api/income-stmt/{symbol}` - Quarterly income statement
@@ -1127,7 +1332,7 @@ run that does not need authentication. See
 - `GET /api/batch/price-history?symbols=AAPL,MSFT` - Bulk price history for browser callers (comma-separated query, up to 500 symbols)
 - `POST /api/batch/price-history` - Bulk price history for multiple tickers (body: JSON array, e.g. `["AAPL","MSFT"]`; up to 500 symbols per request)
 - `GET /api/batch/calendar?symbols=AAPL,MSFT` - Bulk earnings calendars (comma-separated query); returns a dict keyed by symbol, and a provider failure for one symbol is isolated to that entry
-- `GET /api/batch/predict?symbols=AAPL,MSFT&horizon=5` - Bulk ML directional predictions (comma-separated query, up to 500 symbols; optional `horizon`); returns a dict keyed by symbol, with per-symbol `error` and `detail` fields when one prediction fails
+- `GET /api/batch/predict?symbols=AAPL,MSFT&horizon=5` - Bulk ML directional predictions (comma-separated query, up to 500 symbols; optional `horizon` accepts `1..60` and returns HTTP 422 outside that range or when non-numeric); returns a dict keyed by symbol, with per-symbol `error` and `detail` fields when one prediction fails
 
 **Ownership & Analyst Data Endpoints (4):**
 
@@ -1164,9 +1369,9 @@ run that does not need authentication. See
 
 **Machine Learning Prediction Endpoints** (scikit-learn, no LLM in the request path):
 
-- `GET /api/predict/{symbol}?horizon=5` - ML directional forecast (direction + up/flat/down probabilities); when no model artifact exists it falls back to a transparent trend baseline with `baseline` set to `true`
-- `GET /api/predict/{symbol}/backtest?horizon=5` - Walk-forward backtest metrics for a single symbol
-- `GET /api/predict/{symbol}/features?top_n=5` - Top model feature contributions
+- `GET /api/predict/{symbol}?horizon=5` - ML directional forecast (direction + up/flat/down probabilities); optional `horizon` accepts `1..60` and returns HTTP 422 outside that range or when non-numeric; when no model artifact exists it falls back to a transparent trend baseline with `baseline` set to `true`
+- `GET /api/predict/{symbol}/backtest?horizon=5` - Walk-forward backtest metrics for a single symbol; optional `horizon` accepts `1..60` and returns HTTP 422 outside that range or when non-numeric
+- `GET /api/predict/{symbol}/features?top_n=5` - Top model feature contributions; optional `top_n` defaults to `5`, accepts `1..50`, and returns HTTP 422 outside that range before the model loads
 - `GET /api/predict/{symbol}/explore` - Interactive model-lab experiment (see knobs below)
 - `GET /api/ml/options` - Selectable models, feature groups, defaults, and bounds for the lab
 
@@ -1368,16 +1573,27 @@ One-click presets (**Baseline**, **Trend**, **Long-horizon**) are included. Iden
 
 See the [Operations Guide](docs/OPERATIONS.md) for ports, environment variables, health checks, metrics dashboards and alerts, cache and data paths, and the `daily-sync` container.
 
-### Kubernetes (Azure k3s)
+### Deployment paths
 
-Unapplied manifests for the existing Azure k3s cluster live under `deploy/k8s/`
-and are documented in [docs/AZURE_K3S.md](docs/AZURE_K3S.md). They pin every pod
-to the amd64 `netweather` node, use `ClusterIP` Services, omit Ollama, and expect
-the existing Traefik `letsencrypt` resolver for `oobir.westcountytech.com`. DNS,
-image publishing, and `kubectl apply` remain separate operator-approved steps;
-this change does not make the stack live.
+AWS is the default production target. [DEPLOY.md](DEPLOY.md) covers the
+Lightsail host, the GitHub OIDC deploy workflow, and the host layout, and
+[docs/AWS_CUTOVER.md](docs/AWS_CUTOVER.md) is the ordered Azure-to-AWS runbook.
+The host scripts live under `deploy/aws/`.
 
-Images for the Azure k3s host are published to `ghcr.io/greg-2600/oobir` for
+Azure production runs the Docker Compose stack in
+[deploy/azure-compose/README.md](deploy/azure-compose/README.md) on the 2 GiB
+`netweather` VM. That README records the memory budget and the first-time
+cutover from k3s. Select it with `DEPLOY_TARGET=azure` or `target=azure` on the
+deploy workflow.
+
+`deploy/k8s/` is rollback material, not the current production path. The
+manifests pin every pod to the amd64 `netweather` node, use `ClusterIP`
+Services, omit Ollama, and expect the existing Traefik `letsencrypt` resolver
+for `oobir.westcountytech.com`. [docs/AZURE_K3S.md](docs/AZURE_K3S.md)
+describes them. DNS, image publishing, and `kubectl apply` remain separate
+operator-approved steps; this repository does not apply them.
+
+Images for both hosts are published to `ghcr.io/greg-2600/oobir` for
 `linux/amd64` only. Publishing is handled by the
 `.github/workflows/publish-image.yml` workflow and waits for operator approval of
 that workflow; feature-branch pushes do not publish. Once approved, the workflow
@@ -1585,7 +1801,7 @@ Ollama.
 
 #### Testing & Quality
 
-- **Test Framework**: pytest with API, integration, static-contract, and Selenium UI coverage
+- **Test Framework**: pytest with API, integration, static-contract, offline Node script, and manual Selenium UI coverage
 - **Mocking**: unittest.mock (external dependency isolation)
 - **Code Quality**: Type hints, docstrings, PEP 8 compliance
 
@@ -1599,7 +1815,7 @@ Ollama.
 
 ### Comprehensive Test Coverage
 
-OOBIR employs a rigorous testing strategy across API, cache, and UI layers, with fast local checks and targeted browser smoke tests in CI.
+OOBIR employs a rigorous testing strategy across API, cache, and UI layers, with fast offline checks and a manual browser smoke workflow.
 
 #### Test Architecture
 
@@ -1619,7 +1835,7 @@ OOBIR employs a rigorous testing strategy across API, cache, and UI layers, with
 | Technical Indicators | Indicator calculations and integration hooks |
 | ML Prediction | Features, labels, models, backtest, explore orchestration, and prediction/options/explore endpoints |
 | Web UI Integration | Frontend-backend contracts, payload shape, and behavior |
-| Selenium UI | End-to-end browser flows and key user journeys |
+| Manual Selenium UI | End-to-end browser flows and key user journeys, run locally or by manual workflow dispatch |
 
 #### Test Execution
 
@@ -1646,8 +1862,8 @@ docker compose exec app pytest tests/ -v
 - ✅ **Proper mocking of external dependencies**: Ollama, yfinance, SQLite cache properly mocked
 - ✅ **Database caching behavior verified**: Cache hits/misses tested in all endpoints
 - ✅ **Cache behavior verified**: Tests validate `set_cached_data()` is called exactly once per successful request
-- ✅ **CI browser smoke tests**: GitHub Actions validates critical Selenium user flows on headless Chrome
-- ✅ **Code coverage**: 97.94% overall across 1,456 passing tests (1,466 collected, 10 skipped) — ml/config.py (100%), db_timescale.py (99%), ml/explore.py (100%), ml/labels.py (100%), flow_api.py (100%)
+- ✅ **Manual browser smoke tests**: The `workflow_dispatch`-only `ui-selenium.yml` workflow runs two targeted Selenium user flows on headless Chrome when an operator triggers it; it is not a CI gate
+- ✅ **Code coverage**: 98.11% overall across 1,817 passing tests (1,827 collected, 10 skipped) — flow_api.py (100%), flow.py (100%), db_timescale.py (100%), scripts/daily_sync.py (100%), ml/config.py (100%), ml/explore.py (100%), ml/labels.py (100%), ml/backtest.py (100%)
 
 #### Test Files
 
@@ -1758,7 +1974,7 @@ docker compose exec app pytest tests/ -v
 
 ### Test Coverage
 
-- ✅ **Comprehensive multi-layer test suite** (API, cache, ML, integration, and Selenium UI)
+- ✅ **Comprehensive multi-layer test suite** (API, cache, ML, integration, offline Node web-script tests, and manual Selenium UI)
 - ✅ All 53 API endpoints covered, including ownership/analyst data, ML prediction, batch export, screener, and model-lab routes
 - ✅ Web UI integration validated
 - ✅ Success and error paths verified
@@ -1767,11 +1983,11 @@ docker compose exec app pytest tests/ -v
 - ✅ Cache mocks return `None` to simulate cache misses and test full data flow
 - ✅ Tests verify `set_cached_data()` is called exactly once per successful request
 
-### CI Smoke Workflow
+### Manual Browser Smoke Workflow
 
 - GitHub Actions workflow: `.github/workflows/ui-selenium.yml`
-- Runs on push to `main` and pull requests
-- Boots API + web services, then runs targeted Selenium smoke coverage for:
+- Manual trigger only (`workflow_dispatch`); it does not run on push or pull requests and is not a CI gate
+- Boots API + web services, then runs two targeted Selenium smoke flows:
   - since-last-view revisit badge flow
   - revisit marker toggle hide/show flow
 
@@ -1815,6 +2031,10 @@ pytest tests/ --cov=. --cov-report=term-missing  # Check coverage
 
 ## Deployment
 
+AWS is the default target, and Azure production runs the Compose stack under
+`deploy/azure-compose/`. See [DEPLOY.md](DEPLOY.md) for the full AWS and Azure
+paths before using the remote script below.
+
 ### Quick Deploy
 
 ```bash
@@ -1850,9 +2070,32 @@ The project includes comprehensive test coverage across multiple layers:
 - **Flow Helper Tests** (`tests/test_flow_helpers.py`): Tests for the `flow.py` data-fetch helpers, including the ownership and analyst endpoints
 - **Dashboard UI Tests** (`tests/test_dashboard_ui.py`): Static contract tests for the Market Briefing page — section ids, loading states, company-name wiring, tooltip system, the API routes it calls, and discoverability (nav link on every page, landing-page promo, search quick link)
 - **Static UI Contract Tests** (`tests/test_ui_static_files.py`): HTML/JS structure contracts for every page
+- **Static Asset Reference Tests** (`tests/test_web_static_assets.py`): Offline check that every local `src` and `href` in `web/*.html` resolves to a file under `web/` or a registered GET route
+- **Navigation Link Tests** (`tests/test_web_nav_links.py`): Offline check that every link in `web/nav.js` resolves to an existing top-level `web/*.html` page, that every top-level `web/*.html` page is reachable from `NAV_LINKS` or `ALIASES`, and that aliases point to real pages and nav links
+- **API Route Documentation Tests** (`tests/test_api_docs_routes.py`): Offline check that every route bullet in the README API Endpoints section matches a method and path in the route snapshot
+- **Markdown Link Tests** (`tests/test_markdown_local_links.py`): Offline check that every relative Markdown link, image, and reference definition in every tracked Markdown file resolves to an existing repository file
+- **Market Briefing Route Documentation Tests** (`tests/test_market_briefing_docs_routes.py`): Offline check that every route in the README "Endpoints Used by the Market Briefing" table and every `/api/...` endpoint path in `docs/MARKET_BRIEFING.md` matches a GET route in the route snapshot
+- **ML Predictions Route Documentation Tests** (`tests/test_ml_predictions_docs_routes.py`): Offline check that every `Method`/`Path` row in the `docs/ML_PREDICTIONS.md` API reference table matches a GET route in the route snapshot
+- **README Test Path Tests** (`tests/test_readme_test_paths.py`): Offline check that every `tests/...py` path named in `README.md` resolves to an existing repository file
+- **Web Deferred Loader Tests** (`tests/test_web_app_deferred_loaders.py`): Offline Node execution of the `web/app.js` deferred section loader and new-load-session helpers, covering registration, one-shot triggering, rejection reporting, observer targeting and cleanup, the no-observer fallback, reset, and previous-session aborts
+- **Web Section Nav Tests** (`tests/test_web_app_section_nav.py`): Offline Node execution of the `web/app.js` results section navigation, covering chip clicks that trigger deferred loaders, the scroll offset, active-chip state, missing and empty targets, and intersection updates
+- **Web Visited Ticker Tests** (`tests/test_web_app_visited_context.py`): Offline Node execution of the `web/app.js` visited and recent ticker helpers and `buildPortfolioContext`, covering local and session storage fallbacks, normalization, deduplication, display limits, and active-ticker exclusion
+- **Web Error and PDF Export Tests** (`tests/test_web_app_error_pdf.py`): Offline Node execution of the `web/app.js` error banner and PDF export helpers, covering `showError` and `hideError` state, missing-library and missing-container notices, single- and multi-page rendering, empty AI-card removal, filename sanitization, cleanup, and the failure alert
+- **Web News Loader Tests** (`tests/test_web_app_news_loaders.py`): Offline Node execution of the `web/app.js` news-sentiment loaders, covering button wiring, ticker encoding, loading state, escaped success output, retry handling, background sentiment application and chart refresh, silent failure paths, missing-element guards, and malformed JSON
+- **Web Page Transition Tests** (`tests/test_web_app_transitions.py`): Offline Node execution of the `web/app.js` landing and results page transitions and `handleTickerClick`, covering view class changes, ticker input clearing and focus, loader calls, error banner clearing, and the empty-ticker guard
+- **Web Compare Loader Tests** (`tests/test_web_app_compare_loaders.py`): Offline Node execution of the `web/app.js` compare data, price-series, and sparkline loaders, covering cache hits, URL encoding, HTTP and network failures, malformed JSON, loading states, and disconnected nodes
+- **Web State Storage Tests** (`tests/test_web_app_state_storage.py`): Offline Node execution of the `web/app.js` revisit-marker and compare-state storage helpers, covering defaults, local and session fallbacks, malformed stored JSON, the twelve-set cap, storage failures, and storage round trips
+- **Web Search and Stock Loader Tests** (`tests/test_web_app_search_stock_loaders.py`): Offline Node execution of the `web/app.js` search and stock-load helpers, covering search input validation, landing-page ticker extraction and caps, results-page rendering, deferred section loaders, snapshot fallbacks, HTTP failures, and aborted loads
+- **Web Decision Summary Fallback Tests** (`tests/test_web_app_decision_summary_fallback.py`): Offline Node execution of the standalone `web/app.js` decision-summary fallback, covering the missing-container guard, RSI, MACD, moving-average, and P/E thresholds, bullish, bearish, and neutral action labels, the note cap, and malformed indicator and fundamentals payloads
+- **Web Compare Set Control Tests** (`tests/test_web_app_compare_controls.py`): Offline Node execution of the `web/app.js` compare-set controls and ticker mutation helpers, covering normalization, storage caps, active-ticker exclusion, duplicate move-to-front, escaped saved-set markup, and load/delete click handling
+- **Web Trend Prediction Tests** (`tests/test_web_app_trend_prediction.py`): Offline Node execution of the `web/app.js` trend prediction renderer, covering missing-container and empty-input guards, bullish, bearish, neutral, and no-signal states, indicator threshold boundaries, and partial indicator payloads
+- **Web Request Helper Tests** (`tests/test_web_app_requests.py`): Offline Node execution of the `web/app.js` generic request helpers, covering `fetchData` success, HTTP, malformed-JSON, network, and abort handling, `hideCardIfEmpty` with and without an enclosing card, `fetchStockSnapshot` URL and error paths, and landing-page request deduplication
+- **Web app shell tests** (`tests/test_web_app_shell.py`): Offline Node execution of the shared `web/app.js` theme initialization, persistence, toggle, and active-navigation highlighting, including stored-theme, system-preference, missing-toggle, loading, and root-path fallbacks
 - **PostgreSQL/TimescaleDB Integration Tests** (`tests/test_postgres_integration.py`): Starts a throwaway local server when the PostgreSQL binaries are installed, applies the real `db/init` schema, and exercises `db_timescale.py` plus the daily sync helpers. Skips automatically when no server is available.
-- **UI Tests** (`tests/ui/test_ui.py`): Selenium-based browser automation tests for frontend interactions
-- **Mobile nav UI tests** (`tests/ui/test_nav_mobile.py`): Selenium coverage for the shared mobile nav at a 375 by 812 window. Serves `web/` on localhost, stubs `/api/`, skips when no browser is installed, and stays out of `pytest --ignore=tests/ui`
+- **Mobile nav script tests** (`tests/test_nav_mobile.py`): Offline Node execution of `web/nav.js` in the default pytest suite. Covers the shared nav links, active page state, narrow-screen menu toggle, Escape focus return, resize back to desktop, and version footer without a browser. Skips only when Node is not installed.
+- **Manual Selenium UI tests** (`tests/ui/test_ui.py`): Selenium-based browser automation tests for frontend interactions. These run locally or through the manual `ui-selenium.yml` workflow, not as a CI gate.
+- **Manual mobile nav UI tests** (`tests/ui/test_nav_mobile.py`): Selenium coverage for the shared mobile nav at a 375 by 812 window. Serves `web/` on localhost, stubs `/api/`, skips when no browser is installed, and stays out of `pytest --ignore=tests/ui`. This is separate from the offline Node test in `tests/test_nav_mobile.py`.
+- **Documentation Test Path Tests** (`tests/test_doc_test_paths.py`): Offline check that every `tests/...py` path named in `docs/*.md`, `DEPLOY.md`, and `tests/ui/README.md` resolves to an existing repository file
 
 ### Running Tests
 
@@ -1884,7 +2127,14 @@ Run UI tests:
 ./scripts/test_ui.sh
 ```
 
-Run the shared mobile nav browser test:
+Run the offline mobile nav script test (part of the default suite; no browser needed):
+
+```bash
+# Executes web/nav.js in Node. Skips only when Node is not installed.
+python -m pytest tests/test_nav_mobile.py -v
+```
+
+Run the manual shared mobile nav browser test:
 
 ```bash
 # Serves web/ on localhost and stubs /api/. No API process or live market data.

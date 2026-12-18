@@ -297,14 +297,14 @@ def clear_cache(endpoint: str | None = None, symbol: str | None = None) -> int:
             if endpoint and symbol:
                 cursor = conn.execute(
                     "DELETE FROM cache WHERE endpoint = ? AND symbol = ?",
-                    (endpoint, symbol),  # type: ignore[arg-type]
+                    (endpoint, symbol),
                 )
             elif endpoint:
                 cursor = conn.execute(
                     "DELETE FROM cache WHERE endpoint = ?", (endpoint,)
-                )  # type: ignore[arg-type]
+                )
             elif symbol:
-                cursor = conn.execute("DELETE FROM cache WHERE symbol = ?", (symbol,))  # type: ignore[arg-type]
+                cursor = conn.execute("DELETE FROM cache WHERE symbol = ?", (symbol,))
             else:
                 cursor = conn.execute("DELETE FROM cache")
             count = cursor.rowcount

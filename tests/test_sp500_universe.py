@@ -98,6 +98,25 @@ class TestParsing(unittest.TestCase):
         wikitext = '{| id="constituents"\n|-\n|| {{NyseSymbol|MMM}}'
         self.assertEqual(universe.parse_constituents(wikitext), [])
 
+    def test_rows_without_a_usable_symbol_are_skipped(self):
+        unusable_cells = (
+            "not a symbol!",
+            "<!-- removed -->",
+            "{{NyseSymbol|BAD SYMBOL}}",
+            "[[Not A Symbol]]",
+            "",
+        )
+        for cell in unusable_cells:
+            with self.subTest(cell=cell):
+                wikitext = (
+                    '{| class="wikitable" id="constituents"\n'
+                    "|-\n|| {{NyseSymbol|MMM}}\n|| 3M\n"
+                    f"|-\n|| {cell}\n|| Not a company\n"
+                    "|-\n|| {{NasdaqSymbol|AAPL}}\n|| Apple Inc.\n"
+                    "|}\n"
+                )
+                self.assertEqual(universe.parse_constituents(wikitext), ["AAPL", "MMM"])
+
 
 class TestFetch(unittest.TestCase):
     def test_fetch_uses_wikitext_endpoint_and_user_agent(self):

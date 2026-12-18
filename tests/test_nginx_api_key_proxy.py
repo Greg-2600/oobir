@@ -24,6 +24,7 @@ LEGACY_TEST_KEY = "test-api-key-12345"
 
 COMPOSE_SERVICE = re.compile(r"^  ([A-Za-z0-9_.-]+):\s*$")
 PROXY_TARGET = re.compile(r"proxy_pass\s+http://([^/:\s;]+)(?::(\d+))?")
+UPSTREAM_VAR = re.compile(r"set\s+(\$[A-Za-z_][A-Za-z0-9_]*)\s+([A-Za-z0-9_.-]+);")
 IPV4 = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
 
 
@@ -120,7 +121,7 @@ class TestNginxTemplates(unittest.TestCase):
         compose = _render_with_dummy_key(_read(TEMPLATE))
         self.assertIn("location ^~ /api/holdings/", compose)
         self.assertIn("if ($request_method !~ ^(GET|HEAD|PUT)$)", compose)
-        self.assertIn("proxy_pass http://app:2009/api/holdings/;", compose)
+        self.assertIn("proxy_pass http://$oobir_upstream:2009$request_uri;", compose)
         holdings = re.search(
             r"location \^~ /api/holdings/ \{(.*?)(?=\n    location )",
             compose,
@@ -272,11 +273,20 @@ class TestComposeUpstreamWiring(unittest.TestCase):
         services = _compose_services(_read(COMPOSE))
         self.assertIn("app", services)
 
-        matches = PROXY_TARGET.findall(_read(TEMPLATE))
+        template = _read(TEMPLATE)
+        upstream_vars = dict(UPSTREAM_VAR.findall(template))
+        matches = PROXY_TARGET.findall(template)
         self.assertTrue(matches, "the template should proxy at least one route")
 
         for host, port in matches:
             with self.subTest(host=host, port=port):
+                if host.startswith("$"):
+                    self.assertIn(
+                        host,
+                        upstream_vars,
+                        f"{host} has no set directive",
+                    )
+                    host = upstream_vars[host]
                 self.assertFalse(
                     IPV4.match(host),
                     f"{host} is a fixed address, not a Compose service name",
@@ -284,10 +294,19 @@ class TestComposeUpstreamWiring(unittest.TestCase):
                 self.assertIn(host, services)
                 self.assertEqual(port, "2009")
 
+    def test_compose_template_resolves_app_at_request_time(self):
+        template = _read(TEMPLATE)
+        self.assertIn("resolver 127.0.0.11 valid=10s ipv6=off;", template)
+        self.assertIn("set $oobir_upstream app;", template)
+        self.assertNotRegex(template, r"proxy_pass\s+http://app:2009")
+        rendered = _render_with_dummy_key(template)
+        self.assertIn("set $oobir_upstream app;", rendered)
+        self.assertIn("proxy_pass http://$oobir_upstream:2009", rendered)
+
     def test_compose_app_publishes_the_proxied_container_port(self):
         text = _read(COMPOSE)
         self.assertIn('"2010:2009"', text)
-        self.assertIn("proxy_pass http://app:2009", _read(TEMPLATE))
+        self.assertIn("proxy_pass http://$oobir_upstream:2009", _read(TEMPLATE))
 
 
 class TestWebAssetsDoNotCarryTheProxyKey(unittest.TestCase):

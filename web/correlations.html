@@ -87,7 +87,7 @@
         .modal-overlay { position: fixed; inset: 0; background: rgba(15,23,42,.5); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; z-index: 1000; }
         .modal-overlay.hidden { display: none; }
         .modal-card { background: white; border-radius: 18px; padding: 24px; width: 580px; max-width: 90vw; max-height: 85vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(15,23,42,.2); }
-        .modal-card h3 { font-size: 1rem; font-weight: 800; color: #1f2937; margin-bottom: 4px; }
+        .modal-card h2 { font-size: 1rem; font-weight: 800; color: #1f2937; margin-bottom: 4px; }
         .modal-card .modal-sub { font-size: 0.78rem; color: #64748b; margin-bottom: 16px; }
         .scatter-canvas { width: 100%; height: 240px; border-radius: 10px; background: #f8fafc; }
         .modal-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
@@ -164,7 +164,7 @@
     <!-- Pair Detail Modal -->
     <div id="pair-modal" class="modal-overlay hidden" onclick="if(event.target===this)closePairModal()">
         <div class="modal-card">
-            <h3 id="modal-title">Pair Analysis</h3>
+            <h2 id="modal-title">Pair Analysis</h2>
             <div class="modal-sub" id="modal-sub"></div>
             <canvas id="scatter-canvas" class="scatter-canvas" role="img" aria-label="Correlation scatter plot"></canvas>
             <div class="modal-metrics" id="modal-metrics"></div>
@@ -320,7 +320,7 @@
         const why = getWhyCorrelated(p.a, p.b);
 
         return `
-            <div class="pair-card ${type}" onclick="openPairModal('${p.a}','${p.b}',${p.corr},${type})">
+            <div class="pair-card ${type}" onclick="openPairModal('${p.a}','${p.b}',${p.corr},'${type}')">
                 <div class="pair-header">
                     <div class="pair-tickers">
                         <span class="pair-ticker">${p.a}</span>
@@ -433,12 +433,20 @@
         var themeToggle = document.getElementById('theme-toggle');
         var THEME_KEY = 'oobir_theme';
         function getPreferredTheme() {
-            return localStorage.getItem(THEME_KEY) ||
-                (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+            var saved = null;
+            try {
+                saved = localStorage.getItem(THEME_KEY);
+            } catch (_error) {
+                saved = null;
+            }
+            if (saved) return saved;
+            return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
         }
         function applyTheme(theme) {
             document.documentElement.setAttribute('data-theme', theme);
-            localStorage.setItem(THEME_KEY, theme);
+            try {
+                localStorage.setItem(THEME_KEY, theme);
+            } catch (_error) {}
             if (themeToggle) themeToggle.textContent = theme === 'dark' ? '☀️' : '🌙';
         }
         function toggleTheme() {

@@ -200,6 +200,442 @@ async function main() {
             'http://example.test/api/price-history/POL28321-USD?days=30'
         );
     }
+
+    // A retryable status without Retry-After uses exponential backoff with
+    // jitter; attempt 0 waits one second and attempt 1 waits two.
+    {
+        const clock = makeClock(0);
+        clock.random = function () { return 0.5; };
+        const callTimes = [];
+        let calls = 0;
+        const api = load(source, function () {
+            callTimes.push(clock.current);
+            calls += 1;
+            return Promise.resolve(response(calls < 3 ? 503 : 200, {}));
+        }, clock);
+        const res = await api.fetchWithRetry('http://example.test/backoff');
+        assert.strictEqual(res.status, 200);
+        assert.deepStrictEqual(callTimes, [0, 1125, 3375]);
+        assert.deepStrictEqual(clock.sleeps, [1125, 2250]);
+    }
+
+    // Retry-After may be an HTTP date instead of a number of seconds.
+    {
+        const base = Date.parse('Wed, 21 Oct 2015 07:28:00 GMT');
+        const clock = makeClock(base);
+        let calls = 0;
+        const api = load(source, function () {
+            calls += 1;
+            if (calls === 1) {
+                return Promise.resolve(response(429, {}, {
+                    'Retry-After': new Date(base + 2000).toUTCString()
+                }));
+            }
+            return Promise.resolve(response(200, {}));
+        }, clock);
+        const res = await api.fetchWithRetry('http://example.test/http-date');
+        assert.strictEqual(res.status, 200);
+        assert.deepStrictEqual(clock.sleeps, [2000]);
+    }
+
+    // An HTTP date in the past clamps to zero instead of sleeping negatively.
+    {
+        const base = Date.parse('Wed, 21 Oct 2015 07:28:00 GMT');
+        const clock = makeClock(base);
+        let calls = 0;
+        const api = load(source, function () {
+            calls += 1;
+            if (calls === 1) {
+                return Promise.resolve(response(503, {}, {
+                    'Retry-After': new Date(base - 2000).toUTCString()
+                }));
+            }
+            return Promise.resolve(response(200, {}));
+        }, clock);
+        await api.fetchWithRetry('http://example.test/past-date');
+        assert.deepStrictEqual(clock.sleeps, [0]);
+    }
+
+    // An unparseable Retry-After falls back to the computed backoff delay.
+    {
+        const clock = makeClock(0);
+        let calls = 0;
+        const api = load(source, function () {
+            calls += 1;
+            if (calls === 1) {
+                return Promise.resolve(response(429, {}, {
+                    'Retry-After': 'not-a-date'
+                }));
+            }
+            return Promise.resolve(response(200, {}));
+        }, clock);
+        await api.fetchWithRetry('http://example.test/bad-header');
+        assert.deepStrictEqual(clock.sleeps, [1000]);
+    }
+
+    // A retryable response with no headers object also falls back to backoff.
+    {
+        const clock = makeClock(0);
+        let calls = 0;
+        const api = load(source, function () {
+            calls += 1;
+            if (calls === 1) {
+                return Promise.resolve({
+                    ok: false,
+                    status: 503,
+                    json: function () { return Promise.resolve({}); }
+                });
+            }
+            return Promise.resolve(response(200, {}));
+        }, clock);
+        await api.fetchWithRetry('http://example.test/no-headers');
+        assert.deepStrictEqual(clock.sleeps, [1000]);
+    }
+
+    // A network rejection is retried with backoff and then succeeds.
+    {
+        const clock = makeClock(0);
+        let calls = 0;
+        const api = load(source, function () {
+            calls += 1;
+            if (calls === 1) return Promise.reject(new Error('offline'));
+            return Promise.resolve(response(200, {}));
+        }, clock);
+        const res = await api.fetchWithRetry('http://example.test/network');
+        assert.strictEqual(res.status, 200);
+        assert.deepStrictEqual(clock.sleeps, [1000]);
+    }
+
+    // A network rejection that never clears is rethrown after six attempts.
+    {
+        const clock = makeClock(0);
+        let calls = 0;
+        const failure = new Error('still offline');
+        const api = load(source, function () {
+            calls += 1;
+            return Promise.reject(failure);
+        }, clock);
+        await assert.rejects(
+            api.fetchWithRetry('http://example.test/offline'),
+            function (err) { return err === failure; }
+        );
+        assert.strictEqual(calls, 6);
+        assert.deepStrictEqual(clock.sleeps, [1000, 2000, 4000, 8000, 8000]);
+    }
+
+    // Retryable statuses stop after the retry cap and return the last response.
+    {
+        const clock = makeClock(0);
+        let calls = 0;
+        const api = load(source, function () {
+            calls += 1;
+            return Promise.resolve(response(503, { detail: 'down' }));
+        }, clock);
+        const res = await api.fetchWithRetry('http://example.test/cap');
+        assert.strictEqual(res.status, 503);
+        assert.strictEqual(calls, 6);
+        assert.deepStrictEqual(clock.sleeps, [1000, 2000, 4000, 8000, 8000]);
+    }
+
+    // A non-retryable status is returned immediately without sleeping.
+    {
+        const clock = makeClock(0);
+        let calls = 0;
+        const api = load(source, function () {
+            calls += 1;
+            return Promise.resolve(response(404, { detail: 'missing' }));
+        }, clock);
+        const res = await api.fetchWithRetry('http://example.test/not-found');
+        assert.strictEqual(res.status, 404);
+        assert.strictEqual(calls, 1);
+        assert.deepStrictEqual(clock.sleeps, []);
+    }
+
+    // Batch payloads accept the rows key and map missing or null entries to [].
+    {
+        const clock = makeClock(0);
+        const api = load(source, function () {
+            return Promise.resolve(response(200, {
+                AAPL: { rows: [{ Close: 1 }] },
+                MSFT: null,
+                TSLA: 'not rows',
+                GOOG: { unexpected: [] }
+            }));
+        }, clock);
+        const rows = await api.fetchPriceHistoryBatch(
+            'http://example.test', ['AAPL', 'MSFT', 'TSLA', 'GOOG', 'MISSING']
+        );
+        assert.deepStrictEqual(rows.AAPL, [{ Close: 1 }]);
+        assert.strictEqual(rows.MSFT.length, 0);
+        assert.strictEqual(rows.TSLA.length, 0);
+        assert.strictEqual(rows.GOOG.length, 0);
+        assert.strictEqual(rows.MISSING.length, 0);
+    }
+
+    // Empty and non-string tickers are dropped before any request is made.
+    {
+        const clock = makeClock(0);
+        let calls = 0;
+        const api = load(source, function () {
+            calls += 1;
+            return Promise.resolve(response(200, {}));
+        }, clock);
+        const rows = await api.fetchPriceHistoryBatch(
+            'http://example.test', ['', null, 42]
+        );
+        assert.strictEqual(Object.keys(rows).length, 0);
+        assert.strictEqual(calls, 0);
+    }
+
+    // A batch response that is not valid JSON falls back to per-symbol calls.
+    {
+        const clock = makeClock(0);
+        const urls = [];
+        const api = load(source, function (url) {
+            urls.push(url);
+            if (url.indexOf('/api/batch/price-history') !== -1) {
+                const broken = response(200, {});
+                broken.json = function () {
+                    return Promise.reject(new Error('bad json'));
+                };
+                return Promise.resolve(broken);
+            }
+            return Promise.resolve(response(200, [{ Close: 7 }]));
+        }, clock);
+        const rows = await api.fetchPriceHistoryBatch(
+            'http://example.test', ['AAPL']
+        );
+        assert.deepStrictEqual(rows.AAPL, [{ Close: 7 }]);
+        assert.strictEqual(urls.length, 2);
+    }
+
+    // Per-symbol fallback failures become empty rows instead of rejecting.
+    {
+        const clock = makeClock(0);
+        const api = load(source, function (url) {
+            if (url.indexOf('/api/batch/price-history') !== -1) {
+                return Promise.resolve(response(500, { detail: 'nope' }));
+            }
+            if (url.indexOf('/AAPL?') !== -1) {
+                return Promise.resolve(response(500, { detail: 'no price' }));
+            }
+            if (url.indexOf('/MSFT?') !== -1) {
+                const broken = response(200, {});
+                broken.json = function () {
+                    return Promise.reject(new Error('bad json'));
+                };
+                return Promise.resolve(broken);
+            }
+            return Promise.reject(new Error('offline'));
+        }, clock);
+        const rows = await api.fetchPriceHistoryBatch(
+            'http://example.test', ['AAPL', 'MSFT', 'TSLA']
+        );
+        assert.strictEqual(rows.AAPL.length, 0);
+        assert.strictEqual(rows.MSFT.length, 0);
+        assert.strictEqual(rows.TSLA.length, 0);
+    }
+
+    // A signal that is already aborted never reaches fetch and does not sleep.
+    {
+        const clock = makeClock(0);
+        let calls = 0;
+        const controller = new AbortController();
+        controller.abort();
+        const api = load(source, function () {
+            calls += 1;
+            return Promise.resolve(response(200, {}));
+        }, clock);
+        await assert.rejects(
+            api.fetchWithRetry('http://example.test/pre-abort', {
+                signal: controller.signal
+            }),
+            function (err) { return err && err.name === 'AbortError'; }
+        );
+        assert.strictEqual(calls, 0);
+        assert.deepStrictEqual(clock.sleeps, []);
+    }
+
+    // An AbortError from fetch is rethrown on the first attempt.
+    {
+        const clock = makeClock(0);
+        let calls = 0;
+        const failure = new Error('The operation was aborted.');
+        failure.name = 'AbortError';
+        const api = load(source, function () {
+            calls += 1;
+            return Promise.reject(failure);
+        }, clock);
+        await assert.rejects(
+            api.fetchWithRetry('http://example.test/abort-error'),
+            function (err) { return err === failure; }
+        );
+        assert.strictEqual(calls, 1);
+        assert.deepStrictEqual(clock.sleeps, []);
+    }
+
+    // Aborting during a retry sleep stops the loop before the next attempt.
+    {
+        const clock = makeClock(0);
+        const controller = new AbortController();
+        let calls = 0;
+        const baseSleep = clock.sleep;
+        clock.sleep = function (ms) {
+            const pending = baseSleep(ms);
+            controller.abort();
+            return pending;
+        };
+        const api = load(source, function () {
+            calls += 1;
+            return Promise.resolve(response(503, { detail: 'down' }));
+        }, clock);
+        await assert.rejects(
+            api.fetchWithRetry('http://example.test/abort-sleep', {
+                signal: controller.signal
+            }),
+            function (err) { return err && err.name === 'AbortError'; }
+        );
+        assert.strictEqual(calls, 1);
+        assert.deepStrictEqual(clock.sleeps, [1000]);
+    }
+
+    // An aborted batch request does not fall back to per-symbol calls.
+    {
+        const clock = makeClock(0);
+        const urls = [];
+        const controller = new AbortController();
+        const failure = new Error('The operation was aborted.');
+        failure.name = 'AbortError';
+        const api = load(source, function (url, options) {
+            urls.push(url);
+            assert.strictEqual(options && options.signal, controller.signal);
+            return Promise.reject(failure);
+        }, clock);
+        await assert.rejects(
+            api.fetchPriceHistoryBatch('http://example.test', ['AAPL', 'MSFT'], {
+                signal: controller.signal
+            }),
+            function (err) { return err === failure; }
+        );
+        assert.deepStrictEqual(urls, [
+            'http://example.test/api/batch/price-history?symbols=AAPL,MSFT'
+        ]);
+    }
+
+    // A pre-aborted batch signal does not fetch the batch or any symbol.
+    {
+        const clock = makeClock(0);
+        let calls = 0;
+        const controller = new AbortController();
+        controller.abort();
+        const api = load(source, function () {
+            calls += 1;
+            return Promise.resolve(response(500, { detail: 'nope' }));
+        }, clock);
+        await assert.rejects(
+            api.fetchPriceHistoryBatch('http://example.test', ['AAPL', 'MSFT'], {
+                signal: controller.signal
+            }),
+            function (err) { return err && err.name === 'AbortError'; }
+        );
+        assert.strictEqual(calls, 0);
+        assert.deepStrictEqual(clock.sleeps, []);
+    }
+
+    // A live signal is forwarded on the batch call and on per-symbol fallback.
+    {
+        const clock = makeClock(0);
+        const seen = [];
+        const controller = new AbortController();
+        const api = load(source, function (url, options) {
+            seen.push({ url: url, signal: options && options.signal });
+            if (url.indexOf('/api/batch/price-history') !== -1) {
+                return Promise.resolve(response(500, { detail: 'nope' }));
+            }
+            return Promise.resolve(response(200, [{ Close: 4 }]));
+        }, clock);
+        const rows = await api.fetchPriceHistoryBatch(
+            'http://example.test', ['AAPL', 'MSFT'], { signal: controller.signal }
+        );
+        assert.deepStrictEqual(rows.AAPL, [{ Close: 4 }]);
+        assert.deepStrictEqual(rows.MSFT, [{ Close: 4 }]);
+        assert.strictEqual(seen.length, 3);
+        seen.forEach(function (entry) {
+            assert.strictEqual(entry.signal, controller.signal);
+        });
+        assert.strictEqual(
+            seen[1].url,
+            'http://example.test/api/price-history/AAPL?days=30'
+        );
+        assert.strictEqual(
+            seen[2].url,
+            'http://example.test/api/price-history/MSFT?days=30'
+        );
+    }
+
+    // Aborting during per-symbol fallback does not request the remaining symbols.
+    {
+        const clock = makeClock(0);
+        const urls = [];
+        const controller = new AbortController();
+        const api = load(source, function (url, options) {
+            urls.push(url);
+            assert.strictEqual(options && options.signal, controller.signal);
+            if (url.indexOf('/api/batch/price-history') !== -1) {
+                return Promise.resolve(response(500, { detail: 'nope' }));
+            }
+            const failure = new Error('The operation was aborted.');
+            failure.name = 'AbortError';
+            controller.abort();
+            return Promise.reject(failure);
+        }, clock);
+        await assert.rejects(
+            api.fetchPriceHistoryBatch(
+                'http://example.test', ['AAPL', 'MSFT'], { signal: controller.signal }
+            ),
+            function (err) { return err && err.name === 'AbortError'; }
+        );
+        assert.deepStrictEqual(urls, [
+            'http://example.test/api/batch/price-history?symbols=AAPL,MSFT',
+            'http://example.test/api/price-history/AAPL?days=30'
+        ]);
+    }
+
+    // Retry-After above the backoff ceiling sleeps only MAX_BACKOFF_MS.
+    {
+        const clock = makeClock(0);
+        let calls = 0;
+        const api = load(source, function () {
+            calls += 1;
+            if (calls === 1) {
+                return Promise.resolve(response(429, {}, { 'Retry-After': '86400' }));
+            }
+            return Promise.resolve(response(200, {}));
+        }, clock);
+        const res = await api.fetchWithRetry('http://example.test/huge-retry-after');
+        assert.strictEqual(res.status, 200);
+        assert.strictEqual(calls, 2);
+        assert.deepStrictEqual(clock.sleeps, [8000]);
+    }
+
+    // An HTTP-date Retry-After far in the future uses the same 8 second cap.
+    {
+        const base = Date.parse('Wed, 21 Oct 2015 07:28:00 GMT');
+        const clock = makeClock(base);
+        let calls = 0;
+        const api = load(source, function () {
+            calls += 1;
+            if (calls === 1) {
+                return Promise.resolve(response(429, {}, {
+                    'Retry-After': new Date(base + 86400000).toUTCString()
+                }));
+            }
+            return Promise.resolve(response(200, {}));
+        }, clock);
+        const res = await api.fetchWithRetry('http://example.test/huge-http-date');
+        assert.strictEqual(res.status, 200);
+        assert.deepStrictEqual(clock.sleeps, [8000]);
+    }
 }
 
 main().then(function () {

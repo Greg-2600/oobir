@@ -962,7 +962,7 @@ def _pearson_correlation(left: list[float], right: list[float]) -> float:
 
 
 def _normalize_batch_symbols(symbols: list[str]) -> list[str]:
-    """Validate and normalize ticker symbols from a batch request body."""
+    """Validate, normalize, and deduplicate ticker symbols from a batch body."""
     if not symbols:
         raise HTTPException(
             status_code=422, detail="At least one ticker symbol is required"
@@ -974,6 +974,7 @@ def _normalize_batch_symbols(symbols: list[str]) -> list[str]:
         )
 
     normalized = []
+    seen = set()
     for index, symbol in enumerate(symbols):
         if not isinstance(symbol, str):
             raise HTTPException(
@@ -986,7 +987,9 @@ def _normalize_batch_symbols(symbols: list[str]) -> list[str]:
                 status_code=400,
                 detail=f"Ticker symbol at index {index} is not valid",
             )
-        normalized.append(candidate)
+        if candidate not in seen:
+            seen.add(candidate)
+            normalized.append(candidate)
     return normalized
 
 
@@ -1247,11 +1250,11 @@ def _prefetch_portfolio_market_data(tickers: list[str]) -> None:
                     exc,
                 )
             else:
-                for ticker, rows in histories.items():
-                    if not rows:
+                for ticker, history_rows in histories.items():
+                    if not history_rows:
                         continue
                     payload = normalize_price_history_payload(
-                        {"data": serialize_value(rows)}
+                        {"data": serialize_value(history_rows)}
                     )
                     db.set_cached_data("price-history", payload, ticker)
     finally:
@@ -1625,6 +1628,18 @@ def get_ml_price_history_payload(symbol: str):
                         symbol,
                     )
                     return stale
+                fallback_rows = market_data_fallback.fetch_price_history(
+                    symbol, max_rows=ML_HISTORY_LIMIT
+                )
+                if fallback_rows:
+                    logger.warning(
+                        "Serving fallback ML price history for %s after market data "
+                        "failure",
+                        symbol,
+                    )
+                    payload = serialize_value({"data": fallback_rows})
+                    db.set_cached_data("ml-price-history", payload, symbol)
+                    return payload
                 raise mapped from exc
             logger.warning("ML yfinance history failed for %s: %s", symbol, str(exc))
             return None

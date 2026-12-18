@@ -101,6 +101,14 @@ class TestSymbolValidation(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 400)
         self.assertIn("string", ctx.exception.detail)
 
+    def test_batch_helper_deduplicates_normalized_symbols_in_order(self):
+        self.assertEqual(
+            flow_api._normalize_batch_symbols(
+                [" msft ", "AAPL", "MSFT", " aapl ", "GOOGL", "googl"]
+            ),
+            ["MSFT", "AAPL", "GOOGL"],
+        )
+
 
 class TestClassifiedFailures(unittest.TestCase):
     """Dependency failures are 503 JSON. Unexpected bugs stay generic 500s."""
@@ -292,6 +300,124 @@ class TestClassifiedFailures(unittest.TestCase):
             "Internal server error",
         )
         self.assertNotIn("secret fundamentals", response.text)
+
+
+class TestMlFeaturesTopNValidation(unittest.TestCase):
+    """ML features top_n is bounded before data or model work runs."""
+
+    def setUp(self):
+        self.client = TestClient(flow_api.app)
+
+    def test_invalid_top_n_is_422_before_ml_work(self):
+        with (
+            patch("flow_api._ml_price_frame") as frame,
+            patch("flow_api._require_predictor") as predictor,
+            patch("ml.model.Predictor.feature_importance") as importance,
+            patch("db.get_cached_data") as cached,
+        ):
+            for value in ("0", "-1", "51", "abc"):
+                with self.subTest(value=value):
+                    response = self.client.get(
+                        f"/api/predict/AAPL/features?top_n={value}"
+                    )
+                    self.assertEqual(response.status_code, 422)
+        frame.assert_not_called()
+        predictor.assert_not_called()
+        importance.assert_not_called()
+        cached.assert_not_called()
+
+    def test_omitted_top_n_keeps_default_five(self):
+        predictor = MagicMock(version="test-model")
+        with (
+            patch("flow_api._ml_price_frame"),
+            patch("flow_api._require_predictor", return_value=predictor),
+            patch(
+                "ml.model.Predictor.feature_importance",
+                return_value=[{"feature": "ret_1", "importance": 0.5}],
+            ) as importance,
+        ):
+            response = self.client.get("/api/predict/AAPL/features")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["model_version"], "test-model")
+        importance.assert_called_once_with(predictor, 5)
+
+
+class TestMlHorizonValidation(unittest.TestCase):
+    """ML horizon query is bounded before any ML work runs."""
+
+    def setUp(self):
+        self.client = TestClient(flow_api.app)
+
+    @staticmethod
+    def _paths(value):
+        return (
+            f"/api/predict/AAPL?horizon={value}",
+            f"/api/predict/AAPL/backtest?horizon={value}",
+            f"/api/batch/predict?symbols=AAPL&horizon={value}",
+        )
+
+    def test_invalid_horizon_is_422_before_ml_work(self):
+        with (
+            patch("flow_api._ml_price_frame") as frame,
+            patch("flow_api._prefetch_ml_price_history") as prefetch,
+            patch("routers.ml.predict_payload") as predict,
+            patch("db.get_cached_data") as cached,
+        ):
+            for value in ("0", "61", "abc"):
+                for path in self._paths(value):
+                    with self.subTest(path=path):
+                        response = self.client.get(path)
+                        self.assertEqual(response.status_code, 422)
+        frame.assert_not_called()
+        prefetch.assert_not_called()
+        predict.assert_not_called()
+        cached.assert_not_called()
+
+    def test_horizon_boundaries_are_accepted(self):
+        with (
+            patch("flow_api._prefetch_ml_price_history"),
+            patch("routers.ml.predict_payload") as predict,
+            patch("db.get_cached_data", return_value=None),
+            patch("db.set_cached_data"),
+            patch("flow_api._ml_price_frame", return_value=MagicMock()),
+            patch("ml.labels.build_labelled_frame", return_value=MagicMock()),
+            patch("ml.backtest.run_backtest", return_value={"accuracy": 0.5}) as run,
+        ):
+            predict.side_effect = lambda symbol, horizon: {
+                "symbol": symbol,
+                "horizon_days": horizon,
+            }
+            for horizon in (1, 60):
+                with self.subTest(horizon=horizon):
+                    single = self.client.get(f"/api/predict/AAPL?horizon={horizon}")
+                    self.assertEqual(single.status_code, 200, single.text)
+                    self.assertEqual(single.json()["horizon_days"], horizon)
+                    batch = self.client.get(
+                        f"/api/batch/predict?symbols=AAPL&horizon={horizon}"
+                    )
+                    self.assertEqual(batch.status_code, 200, batch.text)
+                    self.assertEqual(batch.json()["AAPL"]["horizon_days"], horizon)
+                    backtest = self.client.get(
+                        f"/api/predict/AAPL/backtest?horizon={horizon}"
+                    )
+                    self.assertEqual(backtest.status_code, 200, backtest.text)
+                    self.assertEqual(
+                        run.call_args.kwargs["horizon"],
+                        horizon,
+                    )
+
+    def test_omitted_horizon_keeps_default_behavior(self):
+        with (
+            patch("flow_api._prefetch_ml_price_history"),
+            patch("routers.ml.predict_payload") as predict,
+        ):
+            predict.return_value = {"symbol": "AAPL", "horizon_days": 5}
+            single = self.client.get("/api/predict/AAPL")
+            self.assertEqual(single.status_code, 200)
+            predict.assert_called_with("AAPL", None)
+            batch = self.client.get("/api/batch/predict?symbols=AAPL")
+            self.assertEqual(batch.status_code, 200)
+            predict.assert_called_with("AAPL", None)
 
 
 class TestPriceHistoryWindow(unittest.TestCase):

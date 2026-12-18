@@ -16,7 +16,7 @@
         .btn-primary { background: #1a73e8; color: white; border: none; border-radius: 999px; padding: 9px 20px; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
         .btn-primary:hover { background: #1557b0; }
         .news-chart-card { background: white; border: 1.5px solid #e5e7eb; border-radius: 14px; padding: 20px; margin-bottom: 20px; }
-        .news-chart-card h3 { font-size: 0.9rem; font-weight: 700; color: #1f2937; margin-bottom: 14px; }
+        .news-chart-card h2 { font-size: 0.9rem; font-weight: 700; color: #1f2937; margin-bottom: 14px; }
         .news-canvas { width: 100%; height: 280px; }
         .news-articles { display: flex; flex-direction: column; gap: 12px; }
         .news-article { background: white; border: 1.5px solid #e5e7eb; border-radius: 14px; padding: 16px; transition: all 0.2s; }
@@ -30,7 +30,7 @@
         .news-article .article-meta { font-size: 0.75rem; color: #4b5563; margin-top: 4px; }
         .news-article .article-summary { font-size: 0.82rem; color: #475569; line-height: 1.5; margin-top: 8px; }
         .empty-state { text-align: center; padding: 60px; color: #4b5563; }
-        .empty-state h3 { font-size: 1rem; color: #64748b; }
+        .empty-state h2 { font-size: 1rem; color: #64748b; }
         .loading-state { text-align: center; padding: 40px; color: #4b5563; }
         .sentiment-legend { display: flex; gap: 16px; justify-content: center; margin-bottom: 14px; font-size: 0.78rem; }
         .sentiment-legend span { display: flex; align-items: center; gap: 6px; }
@@ -67,7 +67,7 @@
         <div id="news-loading" class="loading-state">Enter a ticker and click Load News</div>
         <div id="news-content" style="display:none">
             <div class="news-chart-card">
-                <h3>📈 Price vs Sentiment Over Time</h3>
+                <h2>📈 Price vs Sentiment Over Time</h2>
                 <div class="sentiment-legend">
                     <span><div class="dot" style="background:#1a73e8"></div> Price (normalized)</span>
                     <span><div class="dot" style="background:#10b981"></div> Bullish articles</span>
@@ -76,12 +76,12 @@
                 <canvas id="news-canvas" class="news-canvas" role="img" aria-label="News sentiment chart"></canvas>
             </div>
             <div class="news-chart-card">
-                <h3>📋 Recent Articles</h3>
+                <h2>📋 Recent Articles</h2>
                 <div id="news-articles" class="news-articles"></div>
             </div>
         </div>
         <div id="news-empty" class="empty-state" style="display:none">
-            <h3>No news found for this ticker</h3>
+            <h2>No news found for this ticker</h2>
             <p style="color:#64748b;font-size:0.82rem;margin-top:6px;">News data depends on yfinance availability. Try a different ticker or check the Calendar page for upcoming earnings dates.</p>
             <div style="margin-top:16px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
                 <button class="btn-secondary" onclick="$('news-ticker').value='MSFT';loadNews()">Try MSFT</button>
@@ -323,7 +323,7 @@
         const container = $('news-articles');
         const articles = newsItems.filter(item => item.title).slice(0, 10);
         if (!articles.length) {
-            container.innerHTML = '<div class="empty-state"><h3>No articles to display</h3></div>';
+            container.innerHTML = '<div class="empty-state"><h2>No articles to display</h2></div>';
             return;
         }
         container.innerHTML = articles.map(item => {
@@ -350,10 +350,21 @@
     (function() {
         var btn = $('theme-toggle');
         var KEY = 'oobir_theme';
-        function getPreferredTheme() { return localStorage.getItem(KEY) || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }
+        function getPreferredTheme() {
+            var saved = null;
+            try {
+                saved = localStorage.getItem(KEY);
+            } catch (_error) {
+                saved = null;
+            }
+            if (saved) return saved;
+            return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
         function applyTheme(theme) {
             document.documentElement.setAttribute('data-theme', theme);
-            localStorage.setItem(KEY, theme);
+            try {
+                localStorage.setItem(KEY, theme);
+            } catch (_error) {}
             if (btn) btn.textContent = theme === 'dark' ? '☀️' : '🌙';
         }
         if (btn) btn.addEventListener('click', () => applyTheme(getPreferredTheme() === 'dark' ? 'light' : 'dark'));

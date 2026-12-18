@@ -3,17 +3,17 @@ pytest>=9.2.0
 
 # Code quality - Linting and formatting
 pylint>=4.1.3
-black>=26.10.1
+black>=26.12.0
 isort>=9.0.2
-flake8>=7.3.0
+flake8>=7.5.0
 mypy>=2.4.1
 
 # Code formatting and analysis
-djlint>=1.54.5
+djlint>=1.54.8
 
 # Web UI testing
 selenium>=4.54.0
-webdriver-manager>=4.0.0
+webdriver-manager>=4.1.2
 
 # Type checking
 

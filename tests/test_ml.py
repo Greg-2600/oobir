@@ -216,10 +216,94 @@ class TestPredictEndpoints(unittest.TestCase):
         data = resp.json()
         self.assertTrue(data["baseline"])
         self.assertEqual(data["model_version"], "baseline-trend")
+        self.assertEqual(data["horizon_days"], config.HORIZON_DAYS)
         self.assertIn(data["direction"], {"UP", "DOWN", "FLAT"})
         self.assertAlmostEqual(
             data["prob_up"] + data["prob_flat"] + data["prob_down"], 1.0, places=2
         )
+
+    @patch("flow_api._ml_price_frame")
+    @patch("flow_api._prefetch_ml_price_history")
+    @patch("db.get_cached_data")
+    @patch("routers.ml.predict_payload")
+    def test_invalid_horizon_is_rejected_before_ml_work(
+        self, mock_predict, mock_cache, mock_prefetch, mock_frame
+    ):
+        for value in ("0", "61", "abc"):
+            for path in (
+                f"/api/predict/{self.symbol}?horizon={value}",
+                f"/api/predict/{self.symbol}/backtest?horizon={value}",
+                f"/api/batch/predict?symbols=AAPL&horizon={value}",
+            ):
+                with self.subTest(path=path):
+                    resp = self.client.get(path)
+                    self.assertEqual(resp.status_code, 422)
+        mock_predict.assert_not_called()
+        mock_cache.assert_not_called()
+        mock_prefetch.assert_not_called()
+        mock_frame.assert_not_called()
+
+    @patch("flow_api.get_ml_price_history_payload")
+    @patch("ml.model.Predictor.load")
+    def test_predict_accepts_horizon_boundaries(self, mock_load, mock_history):
+        mock_history.return_value = self._history_payload()
+        mock_load.return_value = _default_predictor()
+        for horizon in (1, 60):
+            with self.subTest(horizon=horizon):
+                resp = self.client.get(f"/api/predict/{self.symbol}?horizon={horizon}")
+                self.assertEqual(resp.status_code, 200, resp.text)
+                self.assertEqual(resp.json()["horizon_days"], horizon)
+
+    def test_backtest_accepts_horizon_boundaries(self):
+        with (
+            patch("db.get_cached_data", return_value=None),
+            patch("db.set_cached_data"),
+            patch("flow_api._ml_price_frame", return_value=MagicMock()) as frame,
+            patch(
+                "ml.labels.build_labelled_frame", return_value=MagicMock()
+            ) as build_labelled,
+            patch("ml.backtest.run_backtest", return_value={"accuracy": 0.5}) as run,
+        ):
+            for horizon in (1, 60):
+                with self.subTest(horizon=horizon):
+                    resp = self.client.get(
+                        f"/api/predict/{self.symbol}/backtest?horizon={horizon}"
+                    )
+                    self.assertEqual(resp.status_code, 200, resp.text)
+                    build_labelled.assert_called_with(frame.return_value, horizon)
+                    run.assert_called_with(build_labelled.return_value, horizon=horizon)
+
+    @patch("flow_api._prefetch_ml_price_history")
+    @patch("routers.ml.predict_payload")
+    def test_batch_predict_accepts_horizon_boundaries(
+        self, mock_predict, mock_prefetch
+    ):
+        mock_predict.side_effect = lambda symbol, horizon: {
+            "symbol": symbol,
+            "horizon_days": horizon,
+        }
+        for horizon in (1, 60):
+            with self.subTest(horizon=horizon):
+                resp = self.client.get(
+                    f"/api/batch/predict?symbols=AAPL&horizon={horizon}"
+                )
+                self.assertEqual(resp.status_code, 200, resp.text)
+                self.assertEqual(resp.json()["AAPL"]["horizon_days"], horizon)
+        mock_predict.assert_called_with("AAPL", 60)
+
+    @patch("flow_api._prefetch_ml_price_history")
+    @patch("routers.ml.predict_payload")
+    def test_omitted_horizon_keeps_existing_default(self, mock_predict, mock_prefetch):
+        mock_predict.return_value = {
+            "symbol": "AAPL",
+            "horizon_days": config.HORIZON_DAYS,
+        }
+        resp = self.client.get(f"/api/predict/{self.symbol}")
+        self.assertEqual(resp.status_code, 200)
+        mock_predict.assert_called_with(self.symbol, None)
+        resp = self.client.get("/api/batch/predict?symbols=AAPL")
+        self.assertEqual(resp.status_code, 200)
+        mock_predict.assert_called_with("AAPL", None)
 
     @patch("flow_api.get_ml_price_history_payload")
     def test_insufficient_history_returns_422(self, mock_history):
@@ -269,6 +353,56 @@ class TestPredictEndpoints(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
         self.assertLessEqual(len(data["features"]), 3)
+
+    @patch("ml.model.Predictor.feature_importance")
+    @patch("flow_api._require_predictor")
+    @patch("flow_api._ml_price_frame")
+    def test_features_endpoint_rejects_invalid_top_n_before_model_load(
+        self, mock_frame, mock_predictor, mock_importance
+    ):
+        for value in ("0", "-1", "51", "abc"):
+            with self.subTest(value=value):
+                resp = self.client.get(
+                    f"/api/predict/{self.symbol}/features?top_n={value}"
+                )
+                self.assertEqual(resp.status_code, 422)
+        mock_frame.assert_not_called()
+        mock_predictor.assert_not_called()
+        mock_importance.assert_not_called()
+
+    @patch("ml.model.Predictor.feature_importance")
+    @patch("flow_api._require_predictor")
+    @patch("flow_api._ml_price_frame")
+    def test_features_endpoint_defaults_top_n_to_five(
+        self, mock_frame, mock_predictor, mock_importance
+    ):
+        predictor = MagicMock(version="test-model")
+        mock_predictor.return_value = predictor
+        mock_importance.return_value = [{"feature": "ret_1", "importance": 0.5}]
+
+        resp = self.client.get(f"/api/predict/{self.symbol}/features")
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["features"], mock_importance.return_value)
+        mock_importance.assert_called_once_with(predictor, 5)
+
+    @patch("ml.model.Predictor.feature_importance")
+    @patch("flow_api._require_predictor")
+    @patch("flow_api._ml_price_frame")
+    def test_features_endpoint_accepts_top_n_bounds(
+        self, mock_frame, mock_predictor, mock_importance
+    ):
+        predictor = MagicMock(version="test-model")
+        mock_predictor.return_value = predictor
+        mock_importance.return_value = []
+
+        for top_n in (1, 50):
+            with self.subTest(top_n=top_n):
+                resp = self.client.get(
+                    f"/api/predict/{self.symbol}/features?top_n={top_n}"
+                )
+                self.assertEqual(resp.status_code, 200)
+                mock_importance.assert_called_with(predictor, top_n)
 
 
 class TestFeatureSelection(unittest.TestCase):

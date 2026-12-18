@@ -30,7 +30,8 @@ The browser UI does not use a fixed API port. `web/config.js` resolves one
 shared base URL and sets both `window.OOBIR_API_BASE` and
 `window.CONFIG.API_BASE_URL`. Resolution order:
 
-1. `window.OOBIR_API_BASE` if it is set before `config.js` loads.
+1. `window.OOBIR_API_BASE` if it is set before `config.js` loads, with the
+   same absolute `http://` or `https://` validation as the other overrides.
 2. The `api_base` query parameter, for example
    `?api_base=http://192.168.1.50:8180`. Only absolute `http://` or `https://`
    URLs are accepted.
@@ -114,7 +115,7 @@ log (keyed by the request's `X-Correlation-ID`) rather than the response, so
 provider errors, paths and query fragments are not exposed to clients.
 Deliberate client-facing messages on 4xx and selected 5xx responses are kept.
 
-`flow.py` also derives `OLLAMA_URL` and `OOBIR_LLM_BASE_URL` from the selected
+`flow.py` also derives `OLLAMA_URL` and `OLLAMA_BASE_URL` from the selected
 Ollama host so the Ollama client sees a consistent setting.
 
 AI analysis is opt-in. With `OOBIR_AI_ENABLED` unset, `0`, or `false`, the API
@@ -283,11 +284,22 @@ the state of each dependency:
   `unconfigured`.
 - `yfinance` reports `healthy` or `degraded` for the Yahoo Finance client.
 
+The response also has a top-level `ml_model` field. It reports `ready` with the
+newest registry version when `models/model.joblib` exists, or `missing` when a
+fresh environment has no trained artifact. A missing model does not fail the
+check because the prediction routes fall back to the transparent trend
+baseline.
+
 The endpoint returns HTTP 503 when the required AI backend, the cache, or a
 configured database is degraded. An unconfigured database and AI being off do
 not fail the check. Dependency errors are reduced to a status and a generic
 error label, so passwords, API keys, hosts, and connection strings are never
 included in the response.
+
+Each check also updates three gauges on `GET /metrics`: `oobir_dependency_up`,
+`oobir_dependency_last_check_latency_seconds`, and
+`oobir_dependency_last_success_timestamp_seconds`. See
+[Request metrics](#request-metrics).
 
 ## Build identity
 
@@ -299,7 +311,9 @@ non-health `/api/*` routes.
 
 The web UI footer calls this path on the page origin. Nginx proxies `/api/`
 and injects the key, so a browser on the UI port does not send a key itself.
-A direct check against the API port sends the key:
+`tests/test_web_version_footer.py` executes the footer in Node with a stubbed
+`fetch`, so the request and its fallbacks run in the default suite without a
+browser. A direct check against the API port sends the key:
 
 ```bash
 curl -fsS -H "X-API-Key: $OOBIR_API_KEY" http://127.0.0.1:2010/api/version
@@ -319,7 +333,10 @@ when `OOBIR_AUTH_ENABLED` is not `false`, it requires the same `X-API-Key` heade
 as other non-health endpoints. The web container's Nginx config does not proxy
 it, so scrape the app port directly.
 
-Three metric families are exposed:
+The endpoint exposes the request families below, the FastAPI native-telemetry
+gauge, and three dependency-health gauges. Dependency gauges are updated when
+`GET /health/deps` runs and keep that sample until the next check. They are in
+memory per process and reset on restart.
 
 - `oobir_http_requests_total`: request count labelled with `method`, `route`,
   and `status_class` (`2xx`, `3xx`, `4xx`, `5xx`, or `other`).
@@ -327,6 +344,25 @@ Three metric families are exposed:
   classes, with the same labels.
 - `oobir_http_request_duration_seconds`: a summary with `_count` and `_sum`
   samples per `method` and `route`; divide the sum by the count for mean latency.
+- `oobir_fastapi_native_telemetry_enabled`: a gauge that is `1` when any of
+  FastAPI's native tracing, metrics, or logs are enabled and `0` when
+  `fastapi_app.py` disabled all three because OpenTelemetry's `get_logger`
+  rejects FastAPI's positional call. The gauge is omitted on FastAPI builds
+  that do not have native telemetry. The in-process request counters above
+  still work when the guard trips.
+- `oobir_dependency_up`: gauge labelled with `dependency` (`cache`, `ml_model`,
+  `ollama`, `timescale`, `yfinance`). `1` is up and `0` is down.
+- `oobir_dependency_last_check_latency_seconds`: latency of that last check, in
+  seconds, with the same `dependency` label.
+- `oobir_dependency_last_success_timestamp_seconds`: unix timestamp of the last
+  check that was up, with the same label. It stays at the previous success, or
+  `0` when that dependency has not been up since the process started.
+
+A dependency is up for `healthy` or `disabled` Ollama, an `ok` cache, `ok` or
+`unconfigured` TimescaleDB, `healthy` yfinance, and a `ready` ML model. A
+missing model is `0` on the gauge and does not by itself fail `/health/deps`,
+because predictions use the trend baseline. Disabled Ollama and an unconfigured
+database are up.
 
 `route` is the route template (for example `/api/fundamentals/{symbol}`), and
 unmatched requests use `unmatched` instead of the raw URL, keeping label
@@ -335,7 +371,7 @@ they are not aggregated across replicas.
 
 ## Dashboards and alerts
 
-The three metric families above support a small Prometheus and Grafana setup
+The HTTP request families above support a small Prometheus and Grafana setup
 without a sidecar. Scrape the application port directly (Nginx does not proxy
 `/metrics`) and pass the API key from your secret store in the scrape header;
 never commit a real key to the scrape configuration:
@@ -391,13 +427,15 @@ groups:
           summary: OOBIR mean request latency is above 2 seconds
 ```
 
-Dependency state is not exported as a metric, so pair these alerts with a
-synthetic check that calls the unauthenticated `GET /health/deps` endpoint, for
-example `curl -fsS http://app:2009/health/deps` from a scheduled probe. It
-returns HTTP 503 when Ollama, the cache, or a configured database is degraded.
-When investigating an alert, use the `X-Correlation-ID` response header: the
-app logs the same value with each `request_started` event so a client report
-can be matched to a server-side log line.
+`GET /health/deps` is unauthenticated and refreshes the dependency gauges above.
+A scheduled probe such as `curl -fsS http://app:2009/health/deps` keeps those
+samples current and returns HTTP 503 when Ollama, the cache, or a configured
+database is degraded. Alert on `oobir_dependency_up == 0` for a dependency that
+should be up, or on `time() - oobir_dependency_last_success_timestamp_seconds > 300`
+when a check has not succeeded for five minutes. When investigating an alert,
+use the `X-Correlation-ID` response header: the app logs the same value with
+each `request_started` event so a client report can be matched to a server-side
+log line.
 
 ## Cache and data paths
 
@@ -426,6 +464,12 @@ If no cached payload exists, the `/api/price-history/{symbol}` route tries
 Stooq's free daily CSV endpoint as a secondary provider before returning 503.
 The fallback is best effort, applies only to plain US tickers, and logs a
 warning when it is used or fails.
+
+The ML price-history path uses the same fallback. When Yahoo Finance raises a
+throttling or transport error, the TimescaleDB query is empty, and no stale
+`ml-price-history` entry exists, the API caches Stooq rows under that key so
+predictions, backtests, and the model lab can continue. Unsupported symbols
+still return the market-data error.
 
 ## Daily sync container
 

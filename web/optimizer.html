@@ -181,7 +181,7 @@
             gap: 12px;
         }
         .opt-empty .big-icon { font-size: 3rem; }
-        .opt-empty h3 { font-size: 1rem; font-weight: 700; color: var(--text-secondary); }
+        .opt-empty h2 { font-size: 1rem; font-weight: 700; color: var(--text-secondary); }
         .opt-empty p { font-size: 0.82rem; max-width: 400px; line-height: 1.5; }
 
         .opt-loading { display: flex; align-items: center; justify-content: center; min-height: 400px; gap: 12px; color: var(--text-secondary); }
@@ -271,7 +271,7 @@
             <div class="opt-content">
                 <div id="opt-empty" class="opt-empty">
                     <div class="big-icon">📊</div>
-                    <h3>No optimization results yet</h3>
+                    <h2>No optimization results yet</h2>
                     <p>Enter tickers, set your parameters, and click <strong>▶ Optimize</strong> to find the optimal portfolio using Monte Carlo simulation.</p>
                 </div>
 
@@ -313,6 +313,10 @@ const API = window.OOBIR_API_BASE || window.location.origin;
 const state = {};
 
 function $ (id) { return document.getElementById(id); }
+
+function escapeHtml(v) {
+    return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\x22/g, '&quot;').replace(/\x27/g, '&#39;');
+}
 
 async function runOptimization() {
     const tickers = $('opt-tickers').value.split(',').map(t => t.trim().toUpperCase()).filter(t => t.length > 0);
@@ -631,7 +635,7 @@ function renderOptimalPortfolio() {
         const color = colors[idx % colors.length];
         return `
             <div class="weight-row">
-                <span class="weight-ticker">${tickers[i]}</span>
+                <span class="weight-ticker">${escapeHtml(tickers[i])}</span>
                 <div class="weight-bar-bg">
                     <div class="weight-bar" style="width:${pct}%;background:${color};"></div>
                 </div>
@@ -688,7 +692,7 @@ function renderMinVolPortfolio() {
         const color = colors[idx % colors.length];
         return `
             <div class="weight-row">
-                <span class="weight-ticker">${tickers[i]}</span>
+                <span class="weight-ticker">${escapeHtml(tickers[i])}</span>
                 <div class="weight-bar-bg">
                     <div class="weight-bar" style="width:${pct}%;background:${color};"></div>
                 </div>

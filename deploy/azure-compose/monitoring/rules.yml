@@ -1,0 +1,39 @@
+groups:
+  - name: netweather
+    rules:
+      - alert: NetweatherDown
+        expr: >-
+          (up{job="netweather",namespace="netweather"} == 0)
+          or absent(up{job="netweather",namespace="netweather"})
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: netweather metrics are missing or the target is down
+          description: >-
+            The netweather scrape target has been down or absent for 5m. This
+            also fires on a 401/auth failure, when metrics are disabled, or
+            when no ServiceMonitor is selected.
+      - alert: NetweatherIncidentsOpenRising
+        expr: >-
+          delta(netweather_incidents_open{job="netweather",namespace="netweather"}[1h])
+          >= 10
+        for: 15m
+        labels:
+          severity: info
+        annotations:
+          summary: netweather open incidents are rising
+          description: >-
+            Open incidents rose by at least 10 over the last hour and stayed
+            elevated for 15m. The threshold of 10 is a starting point for the
+            maintainer to tune; drop this alert if it is not wanted.
+      - alert: NetweatherHealthzFailing
+        expr: probe_success{job="netweather-healthz"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: netweather /healthz is failing
+          description: >-
+            The blackbox probe of netweather /healthz has failed for 5m. The
+            app may be down or its readiness endpoint may be failing.

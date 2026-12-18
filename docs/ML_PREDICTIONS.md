@@ -231,7 +231,7 @@ Example response (abridged):
 | Code | Meaning |
 | ------ | --------- |
 | `200` | Success |
-| `422` | Insufficient history (< `OOOBIR_ML_MIN_HISTORY` rows) or no labelled rows |
+| `422` | Insufficient history (< `OOOBIR_ML_MIN_HISTORY` rows) or no labelled rows; invalid `horizon` (must be 1..60) or `top_n` (must be 1..50); invalid `/api/price-history/{symbol}` date window (`start`/`end` must be valid `YYYY-MM-DD` calendar dates with `start` on or before `end`) |
 | `429` | Another heavy ML job (or a daily sync sharing `OOBIR_HEAVY_JOB_LOCK`) is already running |
 | `503` | Market-data provider unavailable, or no cached model for `/api/predict/{symbol}/features` |
 | `500` | Unexpected error |
@@ -329,13 +329,21 @@ All settings are environment-overridable via the `OOOBIR_ML_*` prefix (see
 `tests/test_ml_registry.py` covers the persisted registry: save registration,
 replacement of a retrained artifact, newest-first listing, version lookup,
 corrupt-index recovery, and the `python -m ml registry` CLI.
+`tests/test_web_predictions.py` executes `web/predictions.js` in Node with a
+small DOM, a fake canvas, and a stubbed `fetch`, covering option loading,
+feature chips, presets, ticker selection, explore requests, result rendering,
+the chart and tooltip, and the failure fallbacks offline. It also runs the
+`web/predictions.html` inline theme-toggle script with deterministic storage
+and a media-query stub, covering the stored theme, the
+`prefers-color-scheme` fallback, click toggling, and the missing toggle
+element guard.
 `tests/test_ml_predictions_docs.py` keeps this guide and the README's ML section
 aligned with the untrained-model baseline fallback.
 
 Run them with:
 
 ```bash
-pytest tests/test_ml.py tests/test_ml_registry.py -v
+pytest tests/test_ml.py tests/test_ml_registry.py tests/test_web_predictions.py -v
 ```
 
 ---

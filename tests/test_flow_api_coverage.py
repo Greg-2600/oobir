@@ -665,6 +665,104 @@ class TestPriceHistoryEndpointBranches(unittest.TestCase):
         response = self.client.get("/api/price-history/AAPL")
         self.assertEqual(response.status_code, 500)
 
+    @patch("flow_api.get_price_history_payload")
+    def test_equal_boundary_filters_to_one_day(self, mock_payload):
+        mock_payload.return_value = {
+            "data": [
+                {"Date": "2024-01-01", "Close": 100.0},
+                {"Date": "2024-02-01", "Close": 101.0},
+                {"Date": "2024-03-01", "Close": 102.0},
+            ]
+        }
+
+        response = self.client.get(
+            "/api/price-history/AAPL?start=2024-02-01&end=2024-02-01"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()["data"], [{"Date": "2024-02-01", "Close": 101.0}]
+        )
+        mock_payload.assert_called_once_with("AAPL")
+
+    @patch("flow_api.get_price_history_payload")
+    def test_open_ended_windows_keep_working(self, mock_payload):
+        mock_payload.return_value = {
+            "data": [
+                {"Date": "2024-01-01", "Close": 100.0},
+                {"Date": "2024-02-01", "Close": 101.0},
+                {"Date": "2024-03-01", "Close": 102.0},
+            ]
+        }
+
+        response = self.client.get("/api/price-history/AAPL")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()["data"]), 3)
+
+        response = self.client.get("/api/price-history/AAPL?end=2024-02-01")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()["data"]), 2)
+
+        response = self.client.get("/api/price-history/AAPL?start=2024-02-01")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()["data"]), 2)
+
+    @patch("flow_api.get_price_history_payload")
+    def test_invalid_date_formats_return_422_without_provider_call(self, mock_payload):
+        for name in ("start", "end"):
+            for value in (
+                "2024-2-1",
+                "20240201",
+                "01-02-2024",
+                "2024/02/01",
+                "2024-02-01T00:00:00",
+                "not-a-date",
+                "",
+            ):
+                with self.subTest(name=name, value=value):
+                    response = self.client.get(
+                        "/api/price-history/AAPL", params={name: value}
+                    )
+                    self.assertEqual(response.status_code, 422)
+                    self.assertEqual(
+                        response.json()["detail"],
+                        f"{name} must be a valid YYYY-MM-DD date",
+                    )
+        mock_payload.assert_not_called()
+
+    @patch("flow_api.get_price_history_payload")
+    def test_impossible_calendar_dates_return_422_without_provider_call(
+        self, mock_payload
+    ):
+        for name in ("start", "end"):
+            for value in (
+                "2026-02-30",
+                "2025-02-29",
+                "2024-04-31",
+                "2024-13-01",
+                "0000-01-01",
+            ):
+                with self.subTest(name=name, value=value):
+                    response = self.client.get(
+                        "/api/price-history/AAPL", params={name: value}
+                    )
+                    self.assertEqual(response.status_code, 422)
+                    self.assertEqual(
+                        response.json()["detail"],
+                        f"{name} must be a valid YYYY-MM-DD date",
+                    )
+        mock_payload.assert_not_called()
+
+    @patch("flow_api.get_price_history_payload")
+    def test_reversed_bounds_return_422_without_provider_call(self, mock_payload):
+        response = self.client.get(
+            "/api/price-history/AAPL?start=2024-02-15&end=2024-01-15"
+        )
+
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()["detail"], "start must be on or before end")
+        mock_payload.assert_not_called()
+
 
 class TestDataEndpointErrorBranches(unittest.TestCase):
     """Cover generic 500 handlers on data endpoints."""

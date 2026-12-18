@@ -1,4 +1,4 @@
-"""Pin the landing page and dashboard to the minimum number of requests.
+"""Exercise the web request helpers and pin the landing page request count.
 
 The index page used to load its stock grid and "AI buys" strip with two
 independent calls to ``/api/screen-undervalued`` and then refetched the same
@@ -6,7 +6,10 @@ fundamentals for every overlapping ticker. The dashboard also kept its hourly
 refresh timer running for hidden tabs.
 
 These tests run ``web/app.js`` in Node with a deterministic DOM so the request
-count is measured instead of guessed. They are fully offline.
+count is measured instead of guessed. They also execute the generic
+``fetchData``, ``hideCardIfEmpty``, and ``fetchStockSnapshot`` helpers, covering
+their success, HTTP-error, network-error, malformed-JSON, abort, and no-card
+paths. They are fully offline.
 """
 
 import re
@@ -359,10 +362,215 @@ async function main() {
         'expired screener data must be refetched');
     assert.strictEqual(expiring.count('/api/fundamentals/AAA'), 2,
         'expired fundamentals data must be refetched');
+
+    // The generic fetchData helper prefixes the API base URL, keeps the
+    // signal, and hands the parsed payload and container to the renderer.
+    const helpers = loadPage([]);
+    const errors = [];
+    helpers.sandbox.console = {
+        log: function () {},
+        warn: function () {},
+        error: function () {
+            errors.push(Array.prototype.slice.call(arguments));
+        }
+    };
+    const dataContainer = helpers.sandbox.document.getElementById('helper-data');
+    const requests = [];
+    const controller = new AbortController();
+    let rendered = null;
+    helpers.sandbox.fetch = function (url, init) {
+        requests.push({ url: url, init: init });
+        return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async function () { return { symbol: 'ABC' }; }
+        });
+    };
+    await helpers.sandbox.fetchData(
+        '/api/example/ABC?limit=2',
+        'helper-data',
+        function (data, container) {
+            rendered = { data: data, container: container };
+        },
+        controller.signal
+    );
+    assert.strictEqual(requests.length, 1, 'fetchData makes one request');
+    assert.strictEqual(
+        requests[0].url,
+        'http://example.test/api/example/ABC?limit=2',
+        'fetchData prefixes the API base URL'
+    );
+    assert.strictEqual(requests[0].init.signal, controller.signal,
+        'fetchData forwards the abort signal');
+    assert.deepStrictEqual(rendered.data, { symbol: 'ABC' });
+    assert.strictEqual(rendered.container, dataContainer,
+        'fetchData passes the container element to the renderer');
+
+    // A non-OK response and malformed JSON show the generic error message,
+    // log the endpoint and error, and never call the renderer.
+    let renderCalls = 0;
+    for (const failure of [
+        {
+            name: 'http',
+            fetch: function () {
+                return Promise.resolve({
+                    ok: false,
+                    status: 503,
+                    json: async function () {
+                        throw new Error('json must not run for an error response');
+                    }
+                });
+            },
+            expected: 'HTTP 503'
+        },
+        {
+            name: 'malformed json',
+            fetch: function () {
+                return Promise.resolve({
+                    ok: true,
+                    status: 200,
+                    json: async function () { throw new Error('bad json'); }
+                });
+            },
+            expected: 'bad json'
+        },
+        {
+            name: 'network',
+            fetch: function () {
+                return Promise.reject(new Error('offline'));
+            },
+            expected: 'offline'
+        }
+    ]) {
+        const container = helpers.sandbox.document.getElementById(
+            'helper-error-' + failure.name.replace(/[^a-z]/g, '-')
+        );
+        container.innerHTML = 'stale';
+        errors.length = 0;
+        helpers.sandbox.fetch = failure.fetch;
+        await helpers.sandbox.fetchData(
+            '/api/fail/' + failure.name.replace(/[^a-z]/g, '-'),
+            'helper-error-' + failure.name.replace(/[^a-z]/g, '-'),
+            function () { renderCalls += 1; }
+        );
+        assert.strictEqual(renderCalls, 0,
+            'fetchData must not render on ' + failure.name);
+        assert.strictEqual(
+            container.innerHTML,
+            '<p class="text-danger">❌ Failed to load data</p>',
+            'fetchData shows the error message on ' + failure.name
+        );
+        assert.strictEqual(errors.length, 1,
+            'fetchData logs once on ' + failure.name);
+        assert.strictEqual(
+            errors[0][1],
+            '/api/fail/' + failure.name.replace(/[^a-z]/g, '-'),
+            'fetchData logs the failed endpoint on ' + failure.name
+        );
+        assert.ok(
+            String(errors[0][2]).indexOf(failure.expected) !== -1,
+            'fetchData logs the underlying error on ' + failure.name
+        );
+    }
+
+    // An aborted fetchData returns quietly and leaves the loading state alone.
+    const abortContainer = helpers.sandbox.document.getElementById('helper-abort');
+    abortContainer.innerHTML = 'keep me';
+    errors.length = 0;
+    const abortError = new Error('aborted');
+    abortError.name = 'AbortError';
+    helpers.sandbox.fetch = function () { return Promise.reject(abortError); };
+    await helpers.sandbox.fetchData(
+        '/api/abort',
+        'helper-abort',
+        function () { renderCalls += 1; }
+    );
+    assert.strictEqual(renderCalls, 0, 'aborted fetchData does not render');
+    assert.strictEqual(abortContainer.innerHTML, 'keep me',
+        'aborted fetchData leaves the container untouched');
+    assert.strictEqual(errors.length, 0, 'aborted fetchData does not log an error');
+
+    // hideCardIfEmpty hides the enclosing card and is a harmless no-op when
+    // there is no card to hide.
+    const helperCard = makeElement('helper-card');
+    helperCard.style.display = '';
+    const helperBody = makeElement('helper-body');
+    helperBody.innerHTML = 'unchanged';
+    helperBody.closest = function (selector) {
+        return selector === '.card' ? helperCard : null;
+    };
+    helpers.sandbox.hideCardIfEmpty(helperBody);
+    assert.strictEqual(helperCard.style.display, 'none',
+        'hideCardIfEmpty hides the enclosing card');
+    assert.strictEqual(helperBody.innerHTML, 'unchanged',
+        'hideCardIfEmpty does not clear the container');
+    const orphan = makeElement('orphan');
+    helpers.sandbox.hideCardIfEmpty(orphan);
+
+    // fetchStockSnapshot encodes the ticker, passes the related limit and the
+    // caller-encoded query values, forwards the signal, and returns JSON.
+    const snapshotRequests = [];
+    const snapshotPayload = {
+        price_history: [],
+        fundamentals: { shortName: 'Berkshire Hathaway' }
+    };
+    const snapshotController = new AbortController();
+    helpers.sandbox.fetch = function (url, init) {
+        snapshotRequests.push({ url: url, init: init });
+        return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async function () { return snapshotPayload; }
+        });
+    };
+    const snapshot = await helpers.sandbox.fetchStockSnapshot(
+        'BRK/B',
+        encodeURIComponent('AAPL,MSFT'),
+        encodeURIComponent('X,Y'),
+        snapshotController.signal
+    );
+    assert.strictEqual(snapshotRequests.length, 1,
+        'fetchStockSnapshot makes one request');
+    assert.strictEqual(
+        snapshotRequests[0].url,
+        'http://example.test/api/stock-snapshot/BRK%2FB'
+            + '?related_limit=3&exclude=AAPL%2CMSFT&portfolio=X%2CY',
+        'fetchStockSnapshot builds the snapshot URL'
+    );
+    assert.strictEqual(snapshotRequests[0].init.signal, snapshotController.signal,
+        'fetchStockSnapshot forwards the abort signal');
+    assert.strictEqual(snapshot, snapshotPayload,
+        'fetchStockSnapshot returns the parsed JSON');
+
+    // A non-OK snapshot response and a JSON failure both reject.
+    helpers.sandbox.fetch = function () {
+        return Promise.resolve({
+            ok: false,
+            status: 502,
+            json: async function () {
+                throw new Error('json must not run for an error response');
+            }
+        });
+    };
+    await assert.rejects(
+        helpers.sandbox.fetchStockSnapshot('AAPL', '', ''),
+        /HTTP 502/
+    );
+    helpers.sandbox.fetch = function () {
+        return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async function () { throw new Error('bad snapshot json'); }
+        });
+    };
+    await assert.rejects(
+        helpers.sandbox.fetchStockSnapshot('AAPL', '', ''),
+        /bad snapshot json/
+    );
 }
 
 main().then(function () {
-    console.log('landing page request tests passed');
+    console.log('app.js request tests passed');
 }).catch(function (err) {
     console.error(err && err.stack ? err.stack : err);
     process.exit(1);

@@ -30,14 +30,21 @@ let deferredSectionObserver = null;
 const THEME_KEY = 'oobir_theme';
 
 function getPreferredTheme() {
-    const saved = localStorage.getItem(THEME_KEY);
+    let saved = null;
+    try {
+        saved = localStorage.getItem(THEME_KEY);
+    } catch (_error) {
+        saved = null;
+    }
     if (saved) return saved;
     return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
 function applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem(THEME_KEY, theme);
+    try {
+        localStorage.setItem(THEME_KEY, theme);
+    } catch (_error) {}
     const btn = document.getElementById('theme-toggle');
     if (btn) btn.textContent = theme === 'dark' ? '☀️' : '🌙';
 }
@@ -291,8 +298,9 @@ function getLastViewSnapshot(ticker) {
 }
 
 function formatElapsedSince(timestampMs) {
-    if (!timestampMs) return 'recently';
-    const diffMs = Math.max(0, Date.now() - Number(timestampMs));
+    const parsed = Number(timestampMs);
+    if (!timestampMs || !Number.isFinite(parsed)) return 'recently';
+    const diffMs = Math.max(0, Date.now() - parsed);
     const minute = 60 * 1000;
     const hour = 60 * minute;
     const day = 24 * hour;
@@ -310,8 +318,12 @@ function formatElapsedSince(timestampMs) {
 
 function formatSnapshotTimestamp(timestampMs) {
     if (!timestampMs) return 'unknown time';
+    const parsed = Number(timestampMs);
+    if (!Number.isFinite(parsed)) return 'unknown time';
+    const date = new Date(parsed);
+    if (Number.isNaN(date.getTime())) return 'unknown time';
     try {
-        return new Date(Number(timestampMs)).toLocaleString();
+        return date.toLocaleString();
     } catch {
         return 'unknown time';
     }
@@ -911,7 +923,7 @@ function renderMarketRadar(stocks) {
             </div>
             <div class="market-radar-list">
                 ${group.items.length ? group.items.map((item, index) => `
-                    <button type="button" class="market-radar-item${item.change > 0 ? ' gainer' : item.change < 0 ? ' loser' : ' highlight'}" data-ticker="${escapeHtml(item.ticker)}">
+                    <button type="button" class="market-radar-item${item.changePct > 0 ? ' gainer' : item.changePct < 0 ? ' loser' : ' highlight'}" data-ticker="${escapeHtml(item.ticker)}">
                         <div class="market-radar-item-main">
                             <div>
                                 <div class="market-radar-item-ticker">${escapeHtml(item.ticker)}</div>
@@ -1424,17 +1436,17 @@ async function loadAllStocks() {
             const allRecommendations = [];
             if (data) {
                 const tickers = Array.isArray(data) ? data :
-                               data.stocks ? data.stocks :
-                               data.data ? data.data : [];
+                               Array.isArray(data.stocks) ? data.stocks :
+                               Array.isArray(data.data) ? data.data : [];
                 allRecommendations.push(...tickers);
             }
 
             const uniqueRecommendations = Array.from(new Set(
                 allRecommendations.map(item => {
-                    if (typeof item === 'string') return item.toUpperCase();
-                    if (item.ticker) return item.ticker.toUpperCase();
-                    if (item.symbol) return item.symbol.toUpperCase();
-                    return null;
+                    if (typeof item === 'string') return item.trim().toUpperCase();
+                    if (!item || typeof item !== 'object') return null;
+                    const rawTicker = item.ticker || item.symbol;
+                    return rawTicker ? String(rawTicker).trim().toUpperCase() : null;
                 }).filter(Boolean)
             )).slice(0, 12);
 
@@ -1476,7 +1488,7 @@ async function renderStocksGrid(stocks) {
         const currentPrice = stock.currentPrice || stock.regularMarketPrice || 0;
         const previousClose = stock.regularMarketPreviousClose || stock.previousClose || 0;
         const priceChange = currentPrice - previousClose;
-        const priceChangePercent = previousClose ? (priceChange / previousClose * 100).toFixed(2) : 0;
+        const priceChangePercent = previousClose ? (priceChange / previousClose * 100) : 0;
         const isPositive = priceChange >= 0;
         const pe = stock.trailingPE || stock.forwardPE || null;
         const marketCap = stock.marketCap;
@@ -1521,7 +1533,7 @@ async function renderStocksGrid(stocks) {
 
                 <div class="stock-card-body" style="flex-grow: 1; display: flex; flex-direction: column;">
                     <div class="stock-change ${isPositive ? 'positive' : 'negative'}">
-                        ${isPositive ? '↑' : '↓'} ${Math.abs(priceChangePercent)}%
+                        ${isPositive ? '↑' : '↓'} ${Math.abs(priceChangePercent).toFixed(2)}%
                     </div>
                     ${companyHtml}
                     ${marketCapHtml}
@@ -1738,7 +1750,8 @@ async function loadStockData(ticker, replaceHistory = false) {
     }
 
     // Update stock header
-    document.getElementById('stock-symbol').textContent = ticker;
+    const stockSymbolEl = document.getElementById('stock-symbol');
+    if (stockSymbolEl) stockSymbolEl.textContent = ticker;
 
     // Initialize News & Sentiment
     initializeNewsSentiment(ticker);
@@ -2034,12 +2047,12 @@ function renderFundamentals(data, container) {
         if (sector) {
             const etfTicker = sectorETFMap[sector];
             if (etfTicker) {
-                summaryParts.push(`<span style="color:#1a73e8;cursor:pointer;" onclick="event.stopPropagation();window.location.href='sectors.html'">${sector} <span style="font-size:0.8em;color:#93c5fd;">(${etfTicker})</span></span>`);
+                summaryParts.push(`<span style="color:#1a73e8;cursor:pointer;" onclick="event.stopPropagation();window.location.href='sectors.html'">${escapeHtml(sector)} <span style="font-size:0.8em;color:#93c5fd;">(${etfTicker})</span></span>`);
             } else {
-                summaryParts.push(sector);
+                summaryParts.push(escapeHtml(sector));
             }
         }
-        if (industry) summaryParts.push(industry);
+        if (industry) summaryParts.push(escapeHtml(industry));
         summaryEl.innerHTML = summaryParts.join(' • ') || '';
     }
 
@@ -2055,24 +2068,31 @@ function renderFundamentals(data, container) {
         const avgVolume10 = data.averageDailyVolume10Day || data.averageVolume10days || 0;
 
         const formatLarge = (v) => {
-            if (!v) return '—';
-            if (v >= 1e12) return '$' + (v / 1e12).toFixed(1) + 'T';
-            if (v >= 1e9) return '$' + (v / 1e9).toFixed(1) + 'B';
-            if (v >= 1e6) return (v / 1e6).toFixed(1) + 'M';
-            if (v >= 1e3) return (v / 1e3).toFixed(1) + 'K';
-            return v.toString();
+            const num = Number(v);
+            if (!Number.isFinite(num) || !num) return '—';
+            if (num >= 1e12) return '$' + (num / 1e12).toFixed(1) + 'T';
+            if (num >= 1e9) return '$' + (num / 1e9).toFixed(1) + 'B';
+            if (num >= 1e6) return (num / 1e6).toFixed(1) + 'M';
+            if (num >= 1e3) return (num / 1e3).toFixed(1) + 'K';
+            return num.toString();
         };
 
         let statsHtml = '';
 
-        if (high52 && low52 && price) {
+        if (high52 && low52 && price
+            && Number.isFinite(Number(high52))
+            && Number.isFinite(Number(low52))
+            && Number.isFinite(Number(price))) {
             const pct = ((price - low52) / (high52 - low52) * 100).toFixed(0);
-            statsHtml += `<div class="stat-item"><span class="stat-label">52w Range:</span><span class="stat-value">${formatLarge(low52)} – ${formatLarge(high52)}</span><span style="color:#4b5563;font-size:0.75em;">(${pct}%现在的位置)</span></div>`;
+            if (Number.isFinite(Number(pct))) {
+                statsHtml += `<div class="stat-item"><span class="stat-label">52w Range:</span><span class="stat-value">${formatLarge(low52)} – ${formatLarge(high52)}</span><span style="color:#4b5563;font-size:0.75em;">(${pct}%现在的位置)</span></div>`;
+            }
         }
 
-        if (beta !== undefined && beta !== null) {
-            const betaColor = beta > 1.2 ? '#b91c1c' : beta < 0.8 ? '#047857' : '';
-            statsHtml += `<div class="stat-divider"></div><div class="stat-item"><span class="stat-label">Beta:</span><span class="stat-value" style="${betaColor ? 'color:'+betaColor : ''}">${beta.toFixed(2)}</span></div>`;
+        const betaNum = Number(beta);
+        if (beta !== undefined && beta !== null && Number.isFinite(betaNum)) {
+            const betaColor = betaNum > 1.2 ? '#b91c1c' : betaNum < 0.8 ? '#047857' : '';
+            statsHtml += `<div class="stat-divider"></div><div class="stat-item"><span class="stat-label">Beta:</span><span class="stat-value" style="${betaColor ? 'color:'+betaColor : ''}">${betaNum.toFixed(2)}</span></div>`;
         }
 
         if (volume) {
@@ -2091,7 +2111,7 @@ function renderFundamentals(data, container) {
         if (rec) {
             const recColors = { strongBuy: '#047857', buy: '#047857', hold: '#f59e0b', sell: '#f97316', strongSell: '#b91c1c' };
             const recColor = recColors[rec] || '#4b5563';
-            statsHtml += `<div class="stat-divider"></div><div class="stat-item"><span class="stat-label">Rec:</span><span class="stat-value" style="color:${recColor};text-transform:capitalize;">${rec.replace(/([A-Z])/g, ' $1').trim()}</span></div>`;
+            statsHtml += `<div class="stat-divider"></div><div class="stat-item"><span class="stat-label">Rec:</span><span class="stat-value" style="color:${recColor};text-transform:capitalize;">${escapeHtml(rec.replace(/([A-Z])/g, ' $1').trim())}</span></div>`;
         }
 
         statsEl.innerHTML = statsHtml;
@@ -2117,7 +2137,7 @@ function renderFundamentals(data, container) {
 
         const infoItems = [];
         if (website) {
-            infoItems.push(`<strong>Website:</strong> <a href="${escapeHtml(website)}" target="_blank" style="color: #3b82f6;">${escapeHtml(website)}</a>`);
+            infoItems.push(`<strong>Website:</strong> <a href="${escapeHtml(website)}" target="_blank" rel="noopener noreferrer" style="color: #3b82f6;">${escapeHtml(website)}</a>`);
         }
         if (employees) {
             infoItems.push(`<strong>Employees:</strong> ${Number(employees).toLocaleString()}`);
@@ -2271,7 +2291,7 @@ function renderTableWithIndicators(fields, container, evaluateFn) {
                 <td style="padding: 12px 0; font-weight: 500; color: #202124;">${tooltip(key)}</td>
                 <td style="padding: 12px 16px; text-align: right; font-weight: 600; display: flex; align-items: center; justify-content: flex-end; gap: 8px;">
                     <span style="color: ${evaluation.color}; font-size: 1.2em;">${evaluation.icon}</span>
-                    <span style="color: ${evaluation.color};">${value}</span>
+                    <span style="color: ${evaluation.color};">${escapeHtml(value)}</span>
                 </td>
             </tr>
         `;
@@ -2283,7 +2303,7 @@ function renderTableWithIndicators(fields, container, evaluateFn) {
 
 function renderPriceHistory(data, container) {
     console.log('renderPriceHistory called with:', data);
-    if (!data || !data.data || !Array.isArray(data.data)) {
+    if (!data || !data.data || !Array.isArray(data.data) || data.data.length === 0) {
         console.log('Price history data validation failed');
         container.innerHTML = '<p class="text-muted">No price history available</p>';
         return;
@@ -2454,7 +2474,7 @@ function renderPriceHistory(data, container) {
                 sentimentColor = '#b91c1c';
             }
 
-            newsMarker = '<a href="' + escapeHtml(firstNewsLink) + '" target="_blank" style="position: absolute; top: -8px; left: 50%; transform: translateX(-50%); font-size: 18px; cursor: pointer; z-index: 10; text-decoration: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.3)); color: ' + sentimentColor + ';" title="' + newsTitle.replace(/"/g, '&quot;') + '">' + sentimentEmoji + '</a>';
+            newsMarker = '<a href="' + escapeHtml(firstNewsLink) + '" target="_blank" rel="noopener noreferrer" style="position: absolute; top: -8px; left: 50%; transform: translateX(-50%); font-size: 18px; cursor: pointer; z-index: 10; text-decoration: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.3)); color: ' + sentimentColor + ';" title="' + escapeHtml(newsTitle) + '">' + sentimentEmoji + '</a>';
         }
 
         // Build indicator HTML
@@ -2469,7 +2489,7 @@ function renderPriceHistory(data, container) {
             indicatorHtml += '<div style="position: absolute; bottom: ' + sma20Percent + '%; width: 100%; height: 1px; background: #3b82f6;"></div>';
         }
 
-        return '<div style="flex: 1; position: relative; height: 100%;" title="' + dateLabel + ': O:$' + open.toFixed(2) + ' H:$' + high.toFixed(2) + ' L:$' + low.toFixed(2) + ' C:$' + close.toFixed(2) + '">' +
+        return '<div style="flex: 1; position: relative; height: 100%;" title="' + escapeHtml(dateLabel) + ': O:$' + open.toFixed(2) + ' H:$' + high.toFixed(2) + ' L:$' + low.toFixed(2) + ' C:$' + close.toFixed(2) + '">' +
             newsMarker +
             indicatorHtml +
             '<div style="position: absolute; bottom: ' + wickTop + '%; width: 2px; height: ' + wickHeight + '%; background: ' + color + '; left: 50%; transform: translateX(-50%);"></div>' +
@@ -2484,14 +2504,14 @@ function renderPriceHistory(data, container) {
             const dateStr = prices[i].Date;
             const base = (typeof dateStr === 'string') ? dateStr.split('T')[0] : dateStr;
             const [, month, day] = base.split('-');
-            labels.push('<div style="flex: 1; text-align: center;">' + month + '/' + day + '</div>');
+            labels.push('<div style="flex: 1; text-align: center;">' + escapeHtml(month) + '/' + escapeHtml(day) + '</div>');
         }
         // Always show last date
         if ((prices.length - 1) % step !== 0) {
             const dateStr = prices[prices.length - 1].Date;
             const base = (typeof dateStr === 'string') ? dateStr.split('T')[0] : dateStr;
             const [, month, day] = base.split('-');
-            labels.push('<div style="flex: 1; text-align: center;">' + month + '/' + day + '</div>');
+            labels.push('<div style="flex: 1; text-align: center;">' + escapeHtml(month) + '/' + escapeHtml(day) + '</div>');
         }
         return labels.join('');
     })();
@@ -2503,7 +2523,7 @@ function renderPriceHistory(data, container) {
         const color = isUp ? 'rgba(34, 197, 94, 0.6)' : 'rgba(239, 68, 68, 0.6)';
 
         const dateLabel = (typeof day.Date === 'string') ? day.Date.split('T')[0] : day.Date;
-        return '<div style="flex: 1; position: relative; height: 100%;" title="' + dateLabel + ': Volume ' + volume.toLocaleString() + '">' +
+        return '<div style="flex: 1; position: relative; height: 100%;" title="' + escapeHtml(dateLabel) + ': Volume ' + volume.toLocaleString() + '">' +
             '<div style="position: absolute; bottom: 0; width: 100%; height: ' + volumePercent + '%; background: ' + color + ';"></div>' +
             '</div>';
     }).join('');
@@ -2515,13 +2535,13 @@ function renderPriceHistory(data, container) {
             const dateStr = prices[i].Date;
             const base = (typeof dateStr === 'string') ? dateStr.split('T')[0] : dateStr;
             const [, month, day] = base.split('-');
-            labels.push('<div style="flex: 1; text-align: center;">' + month + '/' + day + '</div>');
+            labels.push('<div style="flex: 1; text-align: center;">' + escapeHtml(month) + '/' + escapeHtml(day) + '</div>');
         }
         if ((prices.length - 1) % step !== 0) {
             const dateStr = prices[prices.length - 1].Date;
             const base = (typeof dateStr === 'string') ? dateStr.split('T')[0] : dateStr;
             const [, month, day] = base.split('-');
-            labels.push('<div style="flex: 1; text-align: center;">' + month + '/' + day + '</div>');
+            labels.push('<div style="flex: 1; text-align: center;">' + escapeHtml(month) + '/' + escapeHtml(day) + '</div>');
         }
         return labels.join('');
     })();
@@ -2532,7 +2552,7 @@ function renderPriceHistory(data, container) {
         const dateLabel = (typeof prices[idx].Date === 'string')
             ? prices[idx].Date.split('T')[0]
             : prices[idx].Date;
-        return '<div style="flex: 1; height: ' + val + '%; background: ' + color + '; opacity: 0.7;" title="' + dateLabel + ': RSI ' + val.toFixed(1) + '"></div>';
+        return '<div style="flex: 1; height: ' + val + '%; background: ' + color + '; opacity: 0.7;" title="' + escapeHtml(dateLabel) + ': RSI ' + val.toFixed(1) + '"></div>';
     }).join('');
 
     const rsiDateLabelsHtml = (() => {
@@ -2542,13 +2562,13 @@ function renderPriceHistory(data, container) {
             const dateStr = prices[i].Date;
             const base = (typeof dateStr === 'string') ? dateStr.split('T')[0] : dateStr;
             const [, month, day] = base.split('-');
-            labels.push('<div style="flex: 1; text-align: center;">' + month + '/' + day + '</div>');
+            labels.push('<div style="flex: 1; text-align: center;">' + escapeHtml(month) + '/' + escapeHtml(day) + '</div>');
         }
         if ((rsi.length - 1) % step !== 0) {
             const dateStr = prices[rsi.length - 1].Date;
             const base = (typeof dateStr === 'string') ? dateStr.split('T')[0] : dateStr;
             const [, month, day] = base.split('-');
-            labels.push('<div style="flex: 1; text-align: center;">' + month + '/' + day + '</div>');
+            labels.push('<div style="flex: 1; text-align: center;">' + escapeHtml(month) + '/' + escapeHtml(day) + '</div>');
         }
         return labels.join('');
     })();
@@ -2570,9 +2590,9 @@ function renderPriceHistory(data, container) {
                 : prices[idx]?.Date || 'N/A';
 
             if (val >= 0) {
-                return '<div style="flex: 1; height: 100%; display: flex; align-items: center; justify-content: center;"><div style="width: 80%; height: ' + barHeight + '%; background: ' + color + '; margin-top: auto; margin-bottom: 50%; border-radius: 2px;" title="' + dateLabel + ': ' + val.toFixed(4) + '"></div></div>';
+                return '<div style="flex: 1; height: 100%; display: flex; align-items: center; justify-content: center;"><div style="width: 80%; height: ' + barHeight + '%; background: ' + color + '; margin-top: auto; margin-bottom: 50%; border-radius: 2px;" title="' + escapeHtml(dateLabel) + ': ' + val.toFixed(4) + '"></div></div>';
             }
-            return '<div style="flex: 1; height: 100%; display: flex; align-items: center; justify-content: center;"><div style="width: 80%; height: ' + barHeight + '%; background: ' + color + '; margin-top: 50%; border-radius: 2px;" title="' + dateLabel + ': ' + val.toFixed(4) + '"></div></div>';
+            return '<div style="flex: 1; height: 100%; display: flex; align-items: center; justify-content: center;"><div style="width: 80%; height: ' + barHeight + '%; background: ' + color + '; margin-top: 50%; border-radius: 2px;" title="' + escapeHtml(dateLabel) + ': ' + val.toFixed(4) + '"></div></div>';
         }).join('');
     })();
 
@@ -2583,13 +2603,13 @@ function renderPriceHistory(data, container) {
             const dateStr = prices[i].Date;
             const base = (typeof dateStr === 'string') ? dateStr.split('T')[0] : dateStr;
             const [, month, day] = base.split('-');
-            labels.push('<div style="flex: 1; text-align: center;">' + month + '/' + day + '</div>');
+            labels.push('<div style="flex: 1; text-align: center;">' + escapeHtml(month) + '/' + escapeHtml(day) + '</div>');
         }
         if ((histogram.length - 1) % step !== 0) {
             const dateStr = prices[histogram.length - 1].Date;
             const base = (typeof dateStr === 'string') ? dateStr.split('T')[0] : dateStr;
             const [, month, day] = base.split('-');
-            labels.push('<div style="flex: 1; text-align: center;">' + month + '/' + day + '</div>');
+            labels.push('<div style="flex: 1; text-align: center;">' + escapeHtml(month) + '/' + escapeHtml(day) + '</div>');
         }
         return labels.join('');
     })();
@@ -2600,7 +2620,7 @@ function renderPriceHistory(data, container) {
         const dateLabel = (typeof prices[idx].Date === 'string')
             ? prices[idx].Date.split('T')[0]
             : prices[idx].Date;
-        return '<div style="flex: 1; height: ' + val + '%; background: ' + color + '; opacity: 0.7;" title="' + dateLabel + ': ' + val.toFixed(1) + '"></div>';
+        return '<div style="flex: 1; height: ' + val + '%; background: ' + color + '; opacity: 0.7;" title="' + escapeHtml(dateLabel) + ': ' + val.toFixed(1) + '"></div>';
     }).join('');
 
     const stochDateLabelsHtml = (() => {
@@ -2610,13 +2630,13 @@ function renderPriceHistory(data, container) {
             const dateStr = prices[i].Date;
             const base = (typeof dateStr === 'string') ? dateStr.split('T')[0] : dateStr;
             const [, month, day] = base.split('-');
-            labels.push('<div style="flex: 1; text-align: center;">' + month + '/' + day + '</div>');
+            labels.push('<div style="flex: 1; text-align: center;">' + escapeHtml(month) + '/' + escapeHtml(day) + '</div>');
         }
         if ((stoch.length - 1) % step !== 0) {
             const dateStr = prices[stoch.length - 1].Date;
             const base = (typeof dateStr === 'string') ? dateStr.split('T')[0] : dateStr;
             const [, month, day] = base.split('-');
-            labels.push('<div style="flex: 1; text-align: center;">' + month + '/' + day + '</div>');
+            labels.push('<div style="flex: 1; text-align: center;">' + escapeHtml(month) + '/' + escapeHtml(day) + '</div>');
         }
         return labels.join('');
     })();
@@ -2627,7 +2647,7 @@ function renderPriceHistory(data, container) {
         const isUp = day.Close >= day.Open;
         const color = isUp ? 'rgba(34, 197, 94, 0.6)' : 'rgba(239, 68, 68, 0.6)';
 
-        return '<div style="flex: 1; position: relative; height: 100%;" title="' + day.Date + ': Volume ' + volume.toLocaleString() + '">'
+        return '<div style="flex: 1; position: relative; height: 100%;" title="' + escapeHtml(day.Date) + ': Volume ' + volume.toLocaleString() + '">'
             + '<div style="position: absolute; bottom: 0; width: 100%; height: ' + volumePercent + '%; background: ' + color + ';"></div>'
             + '</div>';
     }).join('');
@@ -2635,7 +2655,7 @@ function renderPriceHistory(data, container) {
     const compactRsiBarsHtml = rsi.map(function (val, idx) {
         if (val === null) return '<div style="flex: 1;"></div>';
         const color = val > 70 ? '#b91c1c' : val < 30 ? '#15803d' : '#6b7280';
-        return '<div style="flex: 1; height: ' + val + '%; background: ' + color + '; opacity: 0.7;" title="' + prices[idx].Date + ': RSI ' + val.toFixed(1) + '"></div>';
+        return '<div style="flex: 1; height: ' + val + '%; background: ' + color + '; opacity: 0.7;" title="' + escapeHtml(prices[idx].Date) + ': RSI ' + val.toFixed(1) + '"></div>';
     }).join('');
 
     const compactMacdBarsHtml = (() => {
@@ -2644,14 +2664,14 @@ function renderPriceHistory(data, container) {
             if (val === null) return '<div style="flex: 1;"></div>';
             const h = (Math.abs(val) / maxHist) * 50;
             const color = val >= 0 ? '#15803d' : '#b91c1c';
-            return '<div style="flex: 1; display: flex; align-items: flex-end; justify-content: center; height: 100%;"><div style="width: 100%; height: ' + h + '%; background: ' + color + '; opacity: 0.75;" title="' + prices[idx].Date + ': ' + val.toFixed(3) + '"></div></div>';
+            return '<div style="flex: 1; display: flex; align-items: flex-end; justify-content: center; height: 100%;"><div style="width: 100%; height: ' + h + '%; background: ' + color + '; opacity: 0.75;" title="' + escapeHtml(prices[idx].Date) + ': ' + val.toFixed(3) + '"></div></div>';
         }).join('');
     })();
 
     const compactStochBarsHtml = stoch.map(function (val, idx) {
         if (val === null) return '<div style="flex: 1;"></div>';
         const color = val > 80 ? '#b91c1c' : val < 20 ? '#15803d' : '#6b7280';
-        return '<div style="flex: 1; height: ' + val + '%; background: ' + color + '; opacity: 0.7;" title="' + prices[idx].Date + ': ' + val.toFixed(1) + '"></div>';
+        return '<div style="flex: 1; height: ' + val + '%; background: ' + color + '; opacity: 0.7;" title="' + escapeHtml(prices[idx].Date) + ': ' + val.toFixed(1) + '"></div>';
     }).join('');
 
     // Create candlestick chart with technical indicators
@@ -2805,7 +2825,8 @@ function renderAnalystTargets(data, container) {
     function evaluateAnalystMetric(metricName, value) {
         if (!value || value === 'N/A') return { status: 'neutral', icon: '◯', color: '#4b5563' };
 
-        const numValue = parseFloat(value);
+        const numValue = parseFloat(String(value).replace(/[$,]/g, ''));
+        if (Number.isNaN(numValue)) return { status: 'neutral', icon: '◯', color: '#4b5563' };
 
         switch (metricName) {
             case 'Current Price':
@@ -2884,7 +2905,7 @@ function renderCalendar(data, container) {
     const html = events.map(event => `
         <div class="news-item">
             <div class="news-title">${event.event}</div>
-            <div class="news-meta">${event.date}</div>
+            <div class="news-meta">${escapeHtml(event.date)}</div>
         </div>
     `).join('');
 
@@ -2947,7 +2968,7 @@ function renderNews(data, container) {
         const dateStr = article.date ? article.date.toLocaleDateString() : '';
         const idDate = dateStr ? dateStr.replace(/\//g, '-') : 'undated';
         return `<div class="news-item" id="news-${escapeHtml(idDate)}-${index}">
-            <a href="${escapeHtml(article.link)}" target="_blank" class="news-title">${escapeHtml(article.title)}</a>
+            <a href="${escapeHtml(article.link)}" target="_blank" rel="noopener noreferrer" class="news-title">${escapeHtml(article.title)}</a>
             <div class="news-meta">${escapeHtml(article.source)}${dateStr ? ' • ' + escapeHtml(dateStr) : ''}</div>
         </div>`;
     }).join('');
@@ -3008,11 +3029,19 @@ function renderOptionChain(data, container) {
         }
         return null;
     };
-    const formatNum = (val, decimals = 2) => (val === null || val === undefined || isNaN(val) ? '—' : Number(val).toFixed(decimals));
-    const formatInt = (val) => (val === null || val === undefined || isNaN(val) ? '—' : Number(val).toLocaleString());
-    const formatIV = (val) => {
-        if (val === null || val === undefined || isNaN(val)) return '—';
+    const formatNum = (val, decimals = 2) => {
         const num = Number(val);
+        if (val === null || val === undefined || !Number.isFinite(num)) return '—';
+        return num.toFixed(decimals);
+    };
+    const formatInt = (val) => {
+        const num = Number(val);
+        if (val === null || val === undefined || !Number.isFinite(num)) return '—';
+        return num.toLocaleString();
+    };
+    const formatIV = (val) => {
+        const num = Number(val);
+        if (val === null || val === undefined || !Number.isFinite(num)) return '—';
         return num > 5 ? `${num.toFixed(2)}` : `${(num * 100).toFixed(1)}%`;
     };
     const rows = normalize(data)
@@ -3066,7 +3095,11 @@ function renderOptionChain(data, container) {
     function evaluateOptionMetric(metricName, value, context) {
         if (!value || value === '—') return { status: 'neutral', icon: '◯', color: '#4b5563' };
 
-        const numValue = parseFloat(value);
+        // Summary values are formatted for display (thousands separators and
+        // percentages), so normalise them before comparing against thresholds.
+        const rawValue = String(value).trim();
+        let numValue = parseFloat(rawValue.replace(/,/g, ''));
+        if (rawValue.endsWith('%')) numValue /= 100;
 
         switch (metricName) {
             case 'In-The-Money':
@@ -3338,7 +3371,15 @@ function renderDecisionSummary() {
     }
 
     const portfolioQuery = encodeURIComponent(buildPortfolioContext(ticker).join(','));
-    fetch(`${API_BASE_URL}/api/decision-engine/${encodeURIComponent(ticker)}?portfolio=${portfolioQuery}`)
+    const requestSignal = activeLoadController ? activeLoadController.signal : undefined;
+    const isStale = () => {
+        if (requestSignal && requestSignal.aborted) return true;
+        const latestTicker = normalizeCompareTicker(
+            currentTicker || document.getElementById('stock-symbol').textContent || ''
+        );
+        return latestTicker !== ticker;
+    };
+    fetch(`${API_BASE_URL}/api/decision-engine/${encodeURIComponent(ticker)}?portfolio=${portfolioQuery}`, { signal: requestSignal })
         .then((response) => {
             if (!response.ok) {
                 throw new Error(`HTTP ${response.status}`);
@@ -3346,13 +3387,19 @@ function renderDecisionSummary() {
             return response.json();
         })
         .then((payload) => {
-            if (normalizeCompareTicker(currentTicker || '') !== ticker) {
+            if (isStale()) {
                 return;
             }
             decisionEngineCache[ticker] = payload;
             renderDecisionSummaryFromPayload(payload, container);
         })
-        .catch(() => {
+        .catch((error) => {
+            if (error && error.name === 'AbortError') {
+                return;
+            }
+            if (isStale()) {
+                return;
+            }
             renderDecisionSummaryFallback(container);
         });
 }
@@ -3363,13 +3410,19 @@ function renderDecisionSummaryFromPayload(payload, container) {
         return;
     }
 
-    const score = Number(payload.score || 0);
-    const confidence = Number(payload.confidence || 0);
+    const toFiniteNumber = function (value) {
+        const parsed = Number(value || 0);
+        return Number.isFinite(parsed) ? parsed : 0;
+    };
+    const score = toFiniteNumber(payload.score);
+    const confidence = toFiniteNumber(payload.confidence);
     const confidencePct = Math.max(0, Math.min(100, Math.round(confidence * 100)));
     const actionLabel = payload.action_label || payload.action || 'WAIT';
     const confidenceLabel = payload.confidence_label || 'LOW';
     const reasonCodes = Array.isArray(payload.reason_codes) ? payload.reason_codes : [];
     const componentScores = payload.component_scores || {};
+    const momentum = toFiniteNumber(componentScores.momentum);
+    const valuation = toFiniteNumber(componentScores.valuation);
     const riskNotes = Array.isArray(payload.risk_notes) ? payload.risk_notes : [];
     const riskGates = payload.risk_gates || {};
 
@@ -3387,7 +3440,7 @@ function renderDecisionSummaryFromPayload(payload, container) {
         .join('');
 
     const reasonHtml = reasonCodes.length
-        ? '<ul class="decision-notes">' + reasonCodes.slice(0, 4).map((code) => `<li>${escapeHtml(code.replace(/_/g, ' '))}</li>`).join('') + '</ul>'
+        ? '<ul class="decision-notes">' + reasonCodes.slice(0, 4).map((code) => `<li>${escapeHtml(String(code).replace(/_/g, ' '))}</li>`).join('') + '</ul>'
         : '<div class="decision-fallback">No strong reason codes yet.</div>';
 
     const riskNoteHtml = riskNotes.length
@@ -3399,8 +3452,8 @@ function renderDecisionSummaryFromPayload(payload, container) {
             <div class="decision-metrics">
                 <span class="decision-pill decision-pill-neutral">Score: ${score.toFixed(1)}</span>
                 <span class="decision-pill decision-pill-neutral">Confidence: ${confidencePct}% (${escapeHtml(confidenceLabel)})</span>
-                <span class="decision-pill decision-pill-bullish">Momentum: ${Number(componentScores.momentum || 0).toFixed(0)}</span>
-                <span class="decision-pill decision-pill-neutral">Valuation: ${Number(componentScores.valuation || 0).toFixed(0)}</span>
+                <span class="decision-pill decision-pill-bullish">Momentum: ${momentum.toFixed(0)}</span>
+                <span class="decision-pill decision-pill-neutral">Valuation: ${valuation.toFixed(0)}</span>
                 ${gatePills}
             </div>
             <div class="decision-action" style="color: ${actionColor};">Action: ${escapeHtml(actionLabel)}</div>
@@ -3413,40 +3466,51 @@ function renderDecisionSummaryFromPayload(payload, container) {
 function renderDecisionSummaryFallback(container) {
     if (!container) return;
 
-    const ind = window.technicalIndicators || {};
-    const currentPrice = window.currentPrice || 0;
-    const pe = parseFloat(fundamentalsData.trailingPE || fundamentalsData.trailing_pe || '0') || 0;
-    const dividend = parseFloat(fundamentalsData.dividendYield || fundamentalsData.dividend_yield || '0') || 0;
+    const rawIndicators = window.technicalIndicators;
+    const ind = rawIndicators && typeof rawIndicators === 'object' ? rawIndicators : {};
+    const toFiniteNumber = function (value) {
+        return typeof value === 'number' && Number.isFinite(value) ? value : null;
+    };
+    const currentPrice = toFiniteNumber(window.currentPrice) || 0;
+    const fundamentals = fundamentalsData && typeof fundamentalsData === 'object'
+        ? fundamentalsData
+        : {};
+    const pe = parseFloat(fundamentals.trailingPE || fundamentals.trailing_pe || '0') || 0;
+    const dividend = parseFloat(fundamentals.dividendYield || fundamentals.dividend_yield || '0') || 0;
 
     let bullish = 0;
     let bearish = 0;
     const notes = [];
 
-    if (ind.rsi !== undefined && ind.rsi !== null) {
-        if (ind.rsi < 35) {
+    const rsi = toFiniteNumber(ind.rsi);
+    if (rsi !== null) {
+        if (rsi < 35) {
             bullish += 1;
             notes.push('RSI indicates oversold conditions');
-        } else if (ind.rsi > 70) {
+        } else if (rsi > 70) {
             bearish += 1;
             notes.push('RSI indicates overbought conditions');
         }
     }
 
-    if (ind.macdHistogram !== undefined && ind.macdHistogram !== null) {
-        if (ind.macdHistogram > 0) {
+    const macdHistogram = toFiniteNumber(ind.macdHistogram);
+    if (macdHistogram !== null) {
+        if (macdHistogram > 0) {
             bullish += 1;
             notes.push('MACD momentum is positive');
-        } else if (ind.macdHistogram < 0) {
+        } else if (macdHistogram < 0) {
             bearish += 1;
             notes.push('MACD momentum is negative');
         }
     }
 
-    if (ind.sma20 && ind.sma50 && currentPrice) {
-        if (currentPrice > ind.sma20 && ind.sma20 > ind.sma50) {
+    const sma20 = toFiniteNumber(ind.sma20);
+    const sma50 = toFiniteNumber(ind.sma50);
+    if (sma20 && sma50 && currentPrice) {
+        if (currentPrice > sma20 && sma20 > sma50) {
             bullish += 1;
             notes.push('Price is above key moving averages');
-        } else if (currentPrice < ind.sma20 && ind.sma20 < ind.sma50) {
+        } else if (currentPrice < sma20 && sma20 < sma50) {
             bearish += 1;
             notes.push('Price is below key moving averages');
         }
@@ -3497,19 +3561,32 @@ async function renderTradingStrategy() {
     const container = document.getElementById('trading-strategy');
     if (!container) return;
 
-    const ticker = document.getElementById('stock-symbol').textContent;
+    const ticker = normalizeCompareTicker(currentTicker || document.getElementById('stock-symbol').textContent || '');
     if (!ticker) {
         container.style.display = 'none';
         return;
     }
 
+    const requestSignal = activeLoadController ? activeLoadController.signal : undefined;
+    const isStale = () => {
+        if (requestSignal && requestSignal.aborted) return true;
+        const latestTicker = normalizeCompareTicker(
+            currentTicker || document.getElementById('stock-symbol').textContent || ''
+        );
+        return latestTicker !== ticker;
+    };
+
     try {
-        const response = await fetch(`${API_BASE_URL}/api/trading-strategy/${encodeURIComponent(ticker)}`);
+        const response = await fetch(`${API_BASE_URL}/api/trading-strategy/${encodeURIComponent(ticker)}`, { signal: requestSignal });
         if (!response.ok) {
             throw new Error(`HTTP error! status: ${response.status}`);
         }
 
         const strategy = await response.json();
+
+        if (isStale()) {
+            return;
+        }
 
         if (!strategy || !strategy.strategy_type) {
             container.style.display = 'none';
@@ -3636,10 +3713,10 @@ async function renderTradingStrategy() {
                     <div style="flex: 1;">
                         <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 4px;">
                             <div style="font-size: 1.4em; font-weight: 700; color: ${strategyColor};">
-                                ${strategy.strategy_type} Strategy
+                                ${escapeHtml(strategy.strategy_type)} Strategy
                             </div>
                             <div style="display: inline-block; padding: 4px 12px; background: ${confidenceColor}; color: white; border-radius: 12px; font-size: 0.75em; font-weight: 600;">
-                                ${strategy.confidence} CONFIDENCE
+                                ${escapeHtml(strategy.confidence)} CONFIDENCE
                             </div>
                         </div>
                         ${timeframeHtml}
@@ -3659,6 +3736,12 @@ async function renderTradingStrategy() {
         container.style.display = 'block';
 
     } catch (error) {
+        if (error && error.name === 'AbortError') {
+            return;
+        }
+        if (isStale()) {
+            return;
+        }
         console.error('Error fetching trading strategy:', error);
         container.style.display = 'none';
     }
@@ -3736,23 +3819,30 @@ function renderTechnicalSignals(_data, container) {
 }
 
 function formatCurrency(value) {
-    if (value === null || value === undefined || isNaN(value)) return 'N/A';
-    return '$' + Number(value).toFixed(2);
+    if (value === null || value === undefined) return 'N/A';
+    const num = Number(value);
+    if (!Number.isFinite(num)) return 'N/A';
+    return '$' + num.toFixed(2);
 }
 
 function formatNumber(value) {
-    if (value === null || value === undefined || isNaN(value)) return 'N/A';
-    return Number(value).toFixed(2);
+    if (value === null || value === undefined) return 'N/A';
+    const num = Number(value);
+    if (!Number.isFinite(num)) return 'N/A';
+    return num.toFixed(2);
 }
 
 function formatPercent(value) {
-    if (value === null || value === undefined || isNaN(value)) return 'N/A';
-    return (Number(value) * 100).toFixed(2) + '%';
+    if (value === null || value === undefined) return 'N/A';
+    const num = Number(value);
+    if (!Number.isFinite(num)) return 'N/A';
+    return (num * 100).toFixed(2) + '%';
 }
 
 function formatLargeNumber(value) {
-    if (value === null || value === undefined || isNaN(value)) return 'N/A';
+    if (value === null || value === undefined) return 'N/A';
     const num = Number(value);
+    if (!Number.isFinite(num)) return 'N/A';
     if (num >= 1e12) return '$' + (num / 1e12).toFixed(2) + 'T';
     if (num >= 1e9) return '$' + (num / 1e9).toFixed(2) + 'B';
     if (num >= 1e6) return '$' + (num / 1e6).toFixed(2) + 'M';
@@ -3760,9 +3850,12 @@ function formatLargeNumber(value) {
 }
 
 function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    return String(text ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/\x22/g, '&quot;')
+        .replace(/\x27/g, '&#39;');
 }
 
 // Tooltip system for explaining metrics to non-traders
@@ -3840,10 +3933,10 @@ async function loadAIBuys() {
         // Extract tickers and remove duplicates
         const tickers = Array.from(new Set(
             stocks.slice(0, 20).map(item => {
-                if (typeof item === 'string') return item.toUpperCase();
-                if (item.ticker) return item.ticker.toUpperCase();
-                if (item.symbol) return item.symbol.toUpperCase();
-                return null;
+                if (typeof item === 'string') return item.trim().toUpperCase();
+                if (!item || typeof item !== 'object') return null;
+                const rawTicker = item.ticker || item.symbol;
+                return rawTicker ? String(rawTicker).trim().toUpperCase() : null;
             }).filter(Boolean)
         ));
 

@@ -1,11 +1,11 @@
 # Market Briefing Dashboard
 
-> **Live page:** [`web/dashboard.html`](../../web/dashboard.html) — served at `/dashboard.html`
+> **Live page:** [`web/dashboard.html`](../web/dashboard.html) — served at `/dashboard.html`
 >
 > A single-page, self-refreshing overview of the day's market. Everything worth
 > knowing at a glance, on one screen, updated every hour.
 
-![Market Briefing dashboard](../screenshots/07_market_briefing.png)
+![Market Briefing dashboard](screenshots/07_market_briefing.png)
 
 ---
 

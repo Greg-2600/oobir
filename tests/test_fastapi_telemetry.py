@@ -70,6 +70,32 @@ def test_build_fastapi_keeps_telemetry_when_the_positional_call_works(monkeypatc
     assert telemetry["logs"] is True
 
 
+def test_disable_native_telemetry_falls_back_to_deprecated_logs(monkeypatch):
+    from opentelemetry import _logs
+
+    real_import = builtins.__import__
+
+    def guarded(name, *args, **kwargs):
+        if name == "opentelemetry.logs":
+            raise ImportError(name)
+        return real_import(name, *args, **kwargs)
+
+    def reject_positional(name, *args, **kwargs):
+        del name, kwargs
+        if args:
+            raise TypeError("positional")
+
+    telemetry = inspect.Parameter(
+        "telemetry", inspect.Parameter.KEYWORD_ONLY, default=None
+    )
+    signature = inspect.Signature(parameters=[telemetry])
+    monkeypatch.setattr(builtins, "__import__", guarded)
+    monkeypatch.setattr(fastapi_app.inspect, "signature", lambda _func: signature)
+    monkeypatch.setattr(_logs, "get_logger", reject_positional)
+
+    assert fastapi_app._disable_native_telemetry() is True
+
+
 def test_build_fastapi_keeps_an_explicit_telemetry_setting():
     app = fastapi_app.build_fastapi(
         title="compat",

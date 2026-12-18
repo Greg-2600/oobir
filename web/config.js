@@ -3,10 +3,11 @@
 // Shared API base resolver for the web UI.
 // Resolution order:
 //   1. window.OOBIR_API_BASE if it was set before this file loads
-//   2. ?api_base=http://host:port on the page URL (absolute http/https only)
+//   2. ?api_base=http://host:port on the page URL
 //   3. <meta name="oobir-api-base" content="http://host:port">
 //   4. the page's own origin (nginx proxies /api/); file: URLs use ''
-// Trailing slashes are stripped.
+// Every override must be an absolute http:// or https:// URL. Trailing
+// slashes are stripped.
 (function () {
     'use strict';
 
@@ -16,6 +17,11 @@
 
     function isAbsoluteHttpUrl(value) {
         return /^https?:\/\//i.test(value);
+    }
+
+    function fromOverride(value) {
+        var normalized = normalize(value);
+        return isAbsoluteHttpUrl(normalized) ? normalized : '';
     }
 
     function fromQuery() {
@@ -37,7 +43,7 @@
         return window.location.origin || '';
     }
 
-    var apiBase = normalize(window.OOBIR_API_BASE)
+    var apiBase = fromOverride(window.OOBIR_API_BASE)
         || normalize(fromQuery())
         || normalize(fromMeta())
         || normalize(fromLocation());

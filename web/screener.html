@@ -294,25 +294,35 @@
         let currentDir = 'desc';
         let allData = [];
 
+        function escapeHtml(v) {
+            return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\x22/g, '&quot;').replace(/\x27/g, '&#39;');
+        }
+
         // ── Formatting helpers ──
         function fmtCurrency(v) {
-            if (v == null) return '—';
-            if (Math.abs(v) >= 1e12) return '$' + (v / 1e12).toFixed(2) + 'T';
-            if (Math.abs(v) >= 1e9)  return '$' + (v / 1e9).toFixed(2) + 'B';
-            if (Math.abs(v) >= 1e6)  return '$' + (v / 1e6).toFixed(1) + 'M';
-            return '$' + Number(v).toLocaleString();
+            const n = Number(v);
+            if (v == null || !Number.isFinite(n)) return '—';
+            const abs = Math.abs(n);
+            const sign = n < 0 ? '-' : '';
+            if (abs >= 1e12) return sign + '$' + (abs / 1e12).toFixed(2) + 'T';
+            if (abs >= 1e9)  return sign + '$' + (abs / 1e9).toFixed(2) + 'B';
+            if (abs >= 1e6)  return sign + '$' + (abs / 1e6).toFixed(1) + 'M';
+            return sign + '$' + abs.toLocaleString();
         }
         function fmtNum(v, dec) {
-            if (v == null) return '—';
-            return Number(v).toFixed(dec ?? 2);
+            const n = Number(v);
+            if (v == null || !Number.isFinite(n)) return '—';
+            return n.toFixed(dec ?? 2);
         }
         function fmtPct(v) {
-            if (v == null) return '—';
-            return (v * 100).toFixed(2) + '%';
+            const n = Number(v);
+            if (v == null || !Number.isFinite(n)) return '—';
+            return (n * 100).toFixed(2) + '%';
         }
         function fmtPrice(v) {
-            if (v == null) return '—';
-            return '$' + Number(v).toFixed(2);
+            const n = Number(v);
+            if (v == null || !Number.isFinite(n)) return '—';
+            return '$' + n.toFixed(2);
         }
         function recBadge(rec) {
             if (!rec) return '';
@@ -320,7 +330,7 @@
             let cls = 'badge-hold';
             if (lower.includes('buy') || lower === 'strong_buy') cls = 'badge-buy';
             else if (lower.includes('sell') || lower === 'strong_sell') cls = 'badge-sell';
-            return `<span class="badge ${cls}">${rec.replace('_', ' ')}</span>`;
+            return `<span class="badge ${cls}">${escapeHtml(rec.replace('_', ' '))}</span>`;
         }
         function valClass(v, good) {
             if (v == null) return 'muted';
@@ -387,8 +397,8 @@
 
             const columns = [
                 { key: 'ticker',            label: 'Ticker',       fmt: null },
-                { key: 'short_name',        label: 'Company',      fmt: null },
-                { key: 'sector',            label: 'Sector',       fmt: null },
+                { key: 'short_name',        label: 'Company',      fmt: null, sortable: false },
+                { key: 'sector',            label: 'Sector',       fmt: null, sortable: false },
                 { key: 'current_price',     label: 'Price',        fmt: fmtPrice,   cls: 'num' },
                 { key: 'market_cap',        label: 'Mkt Cap',      fmt: fmtCurrency, cls: 'num' },
                 { key: 'trailing_pe',       label: 'P/E',          fmt: v => fmtNum(v, 1), cls: 'num' },
@@ -399,28 +409,29 @@
                 { key: 'profit_margins',    label: 'Margin',       fmt: fmtPct,     cls: 'num' },
                 { key: 'revenue_growth',    label: 'Rev Growth',   fmt: fmtPct,     cls: 'num' },
                 { key: 'debt_to_equity',    label: 'D/E',          fmt: v => fmtNum(v, 1), cls: 'num' },
-                { key: 'recommendation_key',label: 'Rating',       fmt: recBadge },
+                { key: 'recommendation_key',label: 'Rating',       fmt: recBadge, sortable: false },
             ];
 
             let html = '<div class="stock-table-wrap"><table class="stock-table"><thead><tr>';
             columns.forEach(c => {
-                const isSorted = c.key === currentSort;
+                const sortable = c.sortable !== false;
+                const isSorted = sortable && c.key === currentSort;
                 const arrow = isSorted ? (currentDir === 'asc' ? '▲' : '▼') : '⇅';
-                html += `<th class="${isSorted ? 'sorted' : ''} ${c.cls || ''}" data-col="${c.key}">
+                html += `<th class="${isSorted ? 'sorted' : ''} ${c.cls || ''}"${sortable ? ` data-col="${c.key}"` : ''}>
                     ${c.label} <span class="sort-arrow">${arrow}</span></th>`;
             });
             html += '</tr></thead><tbody>';
 
             data.forEach(row => {
-                html += `<tr data-ticker="${row.ticker}">`;
+                html += `<tr data-ticker="${escapeHtml(row.ticker)}">`;
                 columns.forEach(c => {
                     const v = row[c.key];
                     if (c.key === 'ticker') {
-                        html += `<td class="ticker-cell">${v || '—'}</td>`;
+                        html += `<td class="ticker-cell">${escapeHtml(v || '—')}</td>`;
                     } else if (c.key === 'short_name') {
-                        html += `<td class="company-cell" title="${v || ''}">${v || '—'}</td>`;
+                        html += `<td class="company-cell" title="${escapeHtml(v || '')}">${escapeHtml(v || '—')}</td>`;
                     } else if (c.key === 'sector') {
-                        html += `<td>${v ? `<span class="badge badge-sector">${v}</span>` : '—'}</td>`;
+                        html += `<td>${v ? `<span class="badge badge-sector">${escapeHtml(v)}</span>` : '—'}</td>`;
                     } else if (c.fmt) {
                         const formatted = c.fmt(v);
                         let cls = c.cls || '';
@@ -430,7 +441,7 @@
                         }
                         html += `<td class="${cls}">${formatted}</td>`;
                     } else {
-                        html += `<td class="${c.cls || ''}">${v != null ? v : '—'}</td>`;
+                        html += `<td class="${c.cls || ''}">${v != null ? escapeHtml(v) : '—'}</td>`;
                     }
                 });
                 html += '</tr>';
@@ -462,17 +473,46 @@
         }
 
         // ── Fetch data ──
+        // Sort, filter, and reset can start a new search before the previous
+        // one settles. Keep only the latest response.
+        let screenerRequestId = 0;
+        let screenerController = null;
+
+        function beginScreenerRequest() {
+            screenerRequestId += 1;
+            if (screenerController) {
+                try {
+                    screenerController.abort();
+                } catch (_error) {
+                    // Ignore abort errors from a completed controller.
+                }
+            }
+            screenerController = new AbortController();
+            return { id: screenerRequestId, signal: screenerController.signal };
+        }
+
+        function isCurrentScreenerRequest(request) {
+            return request.id === screenerRequestId && !request.signal.aborted;
+        }
+
         async function fetchData() {
+            const request = beginScreenerRequest();
             const container = document.getElementById('table-container');
             container.innerHTML = '<div class="loading-overlay"><div class="spinner"></div><p>Searching...</p></div>';
 
             try {
-                const res = await fetch(`${API}/api/fundamentals-db?${buildQuery()}`);
+                const res = await fetch(`${API}/api/fundamentals-db?${buildQuery()}`, {
+                    signal: request.signal
+                });
+                if (!isCurrentScreenerRequest(request)) return;
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const data = await res.json();
+                if (!isCurrentScreenerRequest(request)) return;
                 renderTable(data.results || []);
             } catch (e) {
-                container.innerHTML = `<div class="empty-state"><h3>Error loading data</h3><p>${e.message}</p></div>`;
+                if (!isCurrentScreenerRequest(request)) return;
+                if (e && e.name === 'AbortError') return;
+                container.innerHTML = `<div class="empty-state"><h3>Error loading data</h3><p>${escapeHtml(e.message)}</p></div>`;
             }
         }
 
@@ -497,12 +537,20 @@
             var themeToggle = document.getElementById('theme-toggle');
             var THEME_KEY = 'oobir_theme';
             function getPreferredTheme() {
-                return localStorage.getItem(THEME_KEY) ||
-                    (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+                var saved = null;
+                try {
+                    saved = localStorage.getItem(THEME_KEY);
+                } catch (_error) {
+                    saved = null;
+                }
+                if (saved) return saved;
+                return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
             }
             function applyTheme(theme) {
                 document.documentElement.setAttribute('data-theme', theme);
-                localStorage.setItem(THEME_KEY, theme);
+                try {
+                    localStorage.setItem(THEME_KEY, theme);
+                } catch (_error) {}
                 if (themeToggle) themeToggle.textContent = theme === 'dark' ? '☀️' : '🌙';
             }
             function toggleTheme() {

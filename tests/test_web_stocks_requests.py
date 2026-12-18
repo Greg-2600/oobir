@@ -5,7 +5,9 @@
 response made 41 requests on load. Both endpoints have GET batch forms.
 
 These tests run the page's inline script in Node with a deterministic DOM so
-the request count is measured instead of guessed. They are fully offline.
+the request count is measured instead of guessed. They also pin the page
+formatters so non-finite inputs stay on the ``N/A`` fallback. They are fully
+offline.
 """
 
 import shutil
@@ -39,12 +41,15 @@ assert(source, 'stocks inline script with loadAllStocks was not found');
 const TTL = 3 * 60 * 1000;
 
 function makeElement(id) {
+    const attrs = {};
+    const listeners = {};
     return {
         id: id,
         innerHTML: '',
         textContent: '',
         style: {},
         children: [],
+        listeners: listeners,
         offsetWidth: 100,
         offsetHeight: 100,
         className: '',
@@ -54,11 +59,18 @@ function makeElement(id) {
             contains: function () { return false; },
             toggle: function () {}
         },
-        addEventListener: function () {},
+        addEventListener: function (type, handler) {
+            if (!listeners[type]) listeners[type] = [];
+            listeners[type].push(handler);
+        },
         appendChild: function (child) { this.children.push(child); },
         closest: function () { return null; },
-        setAttribute: function () {},
-        getAttribute: function () { return null; },
+        setAttribute: function (name, value) { attrs[name] = String(value); },
+        getAttribute: function (name) {
+            return Object.prototype.hasOwnProperty.call(attrs, name)
+                ? attrs[name]
+                : null;
+        },
         remove: function () {},
         getContext: function () {
             return {
@@ -157,8 +169,13 @@ function loadPage(options) {
             });
         },
         localStorage: {
-            getItem: function () { return null; },
-            setItem: function () {},
+            getItem: function () {
+                if (options.throwingStorage) throw new Error('storage blocked');
+                return null;
+            },
+            setItem: function () {
+                if (options.throwingStorage) throw new Error('storage blocked');
+            },
             removeItem: function () {}
         },
         document: {
@@ -179,8 +196,11 @@ function loadPage(options) {
 
     sandbox.window = sandbox;
     sandbox.window.location = { origin: 'http://example.test' };
-    sandbox.window.matchMedia = function () {
-        return { matches: false, addEventListener: function () {} };
+    sandbox.window.matchMedia = options.matchMedia === false ? undefined : function () {
+        return {
+            matches: Boolean(options.prefersDark),
+            addEventListener: function () {}
+        };
     };
 
     const RealDate = Date;
@@ -228,6 +248,51 @@ function loadPage(options) {
 }
 
 async function main() {
+    // Currency, percent, and large-number formatters keep finite scales and
+    // fall back to N/A for null, non-numeric, and non-finite input. Percent
+    // values on this page are ratios, so 0.01234 is +1.23%.
+    const formats = loadPage({ screen: [] });
+    const formatCurrency = formats.sandbox.formatCurrency;
+    const formatPercent = formats.sandbox.formatPercent;
+    const formatLargeNumber = formats.sandbox.formatLargeNumber;
+    assert.strictEqual(typeof formatCurrency, 'function');
+    assert.strictEqual(formatCurrency(null), 'N/A');
+    assert.strictEqual(formatCurrency(undefined), 'N/A');
+    assert.strictEqual(formatCurrency(12.3), '$12.30');
+    assert.strictEqual(formatCurrency('4.5'), '$4.50');
+    assert.strictEqual(formatPercent(null), 'N/A');
+    assert.strictEqual(formatPercent(undefined), 'N/A');
+    assert.strictEqual(formatPercent(0.01234), '+1.23%');
+    assert.strictEqual(formatPercent(0), '+0.00%');
+    assert.strictEqual(formatPercent(-0.015), '-1.50%');
+    assert.strictEqual(formatLargeNumber(null), 'N/A');
+    assert.strictEqual(formatLargeNumber(undefined), 'N/A');
+    assert.strictEqual(formatLargeNumber(1500000000000), '$1.50T');
+    assert.strictEqual(formatLargeNumber(2500000000), '$2.50B');
+    assert.strictEqual(formatLargeNumber(1250000), '$1.25M');
+    assert.strictEqual(formatLargeNumber(1234), '$1234.00');
+    assert.strictEqual(formatLargeNumber(999.5), '$999.50');
+    [NaN, Infinity, -Infinity, 'Infinity', 'NaN', 'nope'].forEach(function (input) {
+        assert.strictEqual(formatCurrency(input), 'N/A', String(input));
+        assert.strictEqual(formatLargeNumber(input), 'N/A', String(input));
+        assert.strictEqual(formatPercent(input), 'N/A', String(input));
+    });
+
+    const badCard = formats.sandbox.createStockCard('ZZZ', {
+        fundamentals: {
+            currentPrice: Infinity,
+            marketCap: 'NaN',
+            trailingPE: null,
+            dividendYield: null,
+            fiftyTwoWeekLow: -Infinity,
+            fiftyTwoWeekHigh: 'nope'
+        },
+        priceHistory: { data: [{ Close: 10 }, { Close: Infinity }] }
+    });
+    assert.strictEqual(badCard.innerHTML.indexOf('Infinity'), -1, badCard.innerHTML);
+    assert.strictEqual(badCard.innerHTML.indexOf('NaN'), -1, badCard.innerHTML);
+    assert.ok(badCard.innerHTML.indexOf('N/A') !== -1, badCard.innerHTML);
+
     // A screener response with a duplicate ticker yields one request per
     // endpoint, and duplicate tickers are only fetched once.
     const page = loadPage({ screen: ['AAPL', 'MSFT', 'AAPL', 'NVDA'] });
@@ -320,6 +385,31 @@ async function main() {
     await network.reload();
     assert.strictEqual(network.count('/api/batch/fundamentals'), 2,
         'a rejected batch must be retried on the next render');
+
+    // Blocked storage and missing matchMedia fall back to light without
+    // aborting the rest of the page initialization.
+    const blocked = loadPage({
+        screen: [],
+        throwingStorage: true,
+        matchMedia: false
+    });
+    const blockedElement = blocked.sandbox.document.documentElement;
+    assert.strictEqual(blockedElement.getAttribute('data-theme'), 'light');
+    const blockedToggle = blocked.sandbox.document.getElementById('theme-toggle');
+    assert.strictEqual(blockedToggle.textContent, '🌙');
+    blockedToggle.listeners.click[0]();
+    assert.strictEqual(blockedElement.getAttribute('data-theme'), 'dark');
+    assert.strictEqual(blockedToggle.textContent, '☀️');
+
+    const blockedDark = loadPage({
+        screen: [],
+        throwingStorage: true,
+        prefersDark: true
+    });
+    assert.strictEqual(
+        blockedDark.sandbox.document.documentElement.getAttribute('data-theme'),
+        'dark'
+    );
 }
 
 main().then(function () {
