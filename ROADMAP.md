@@ -678,6 +678,17 @@ fall back. `tests/test_web_request_queue.py` covers pre-aborted requests,
 abort during sleep, aborted batch fallback, and oversized `Retry-After`.
 Holdings pages stay untouched for #262.
 
+The API query and batch validation item from the 18 December Next queue is
+done. `GET /api/predict/{symbol}/features` bounds `top_n` with FastAPI `Query`
+(`ge=1`, `le=50`, default 5), so negative, zero, and oversized values return
+HTTP 422 before any model load. `_normalize_batch_symbols` deduplicates
+symbols after normalization, keeps first-seen order, and still rejects lists
+longer than 500 symbols. Batch fundamentals, price history, calendar, and
+predict requests therefore do not repeat lookups or provider calls for the
+same ticker. `tests/test_ml.py`, `tests/test_api_error_handling.py`, and
+`tests/test_batch_export.py` cover invalid `top_n` bounds, the default, and
+duplicate batch lists.
+
 ## Next
 
 The previous Next queue is complete: its remaining `web/app.js` helpers and
@@ -693,26 +704,14 @@ refreshed from `main` at `a629df4` and leaves the three pages touched by
 [#262](https://github.com/Greg-2600/oobir/pull/262) alone. It also avoids
 infrastructure, DNS, CI workflow, Dockerfile, secret, and paid-resource changes.
 
-1. **(M)** Tighten the remaining API query and batch validation.
-   `GET /api/predict/{symbol}/features` declares an unbounded integer `top_n`,
-   so `top_n=-1` returns almost the whole stored importance list through
-   `stored[:-1]`, zero returns an empty list, and large values are accepted;
-   bound it with FastAPI `Query` (for example 1..50) so bad values return 422
-   before the model loads. Also deduplicate symbols in
-   `_normalize_batch_symbols` after normalization while preserving first-seen
-   order and the 500-symbol limit, so batch fundamentals, price history,
-   calendar, and predict requests do not repeat lookups or provider calls for
-   the same ticker. Cover invalid `top_n` bounds, the default, and duplicate
-   batch lists in `tests/test_ml.py`, `tests/test_api_error_handling.py`, and
-   `tests/test_batch_export.py`.
-2. **(S)** Refresh the README test snapshot and document the validation
+1. **(S)** Refresh the README test snapshot and document the validation
    bounds. The README badge and testing paragraph still report 1,779 passing
    tests (1,789 collected, 10 skipped) and 98.08% coverage, while the 18
    December run measures 1,803 passing (1,813 collected, 10 skipped) and
    98.10%. The README `price-history` and `predict` bullets also omit the 422
    date and horizon bounds from #362 and #363, and `docs/ML_PREDICTIONS.md`
    lists 422 only for insufficient history. Refresh the counts, document the
-   date window, horizon 1..60, and the `top_n` bound from the first item, add
+   date window, horizon 1..60, and the `top_n` 1..50 bound, add
    the missing 422 entries, and extend the docs checks in
    `tests/test_ml_predictions_docs.py` or
    `tests/test_ml_predictions_docs_routes.py` to pin the documented bounds.

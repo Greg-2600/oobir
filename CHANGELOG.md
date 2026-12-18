@@ -331,6 +331,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- `ROADMAP.md` marks the API query and batch validation item done. The Next
+  queue keeps the remaining README validation item.
 - `ROADMAP.md` marks the request-queue abort and Retry-After cap done. The
   Next queue keeps the remaining two items.
 - `ROADMAP.md` marks the generated `target="_blank"` link guards done. The
