@@ -442,6 +442,9 @@ async function run() {
         assert.ok(summaryBox.innerHTML.indexOf('&amp; more') !== -1);
         assert.ok(summaryBox.innerHTML.indexOf('<b>Builds</b>') === -1);
         assert.ok(summaryBox.innerHTML.indexOf('href="https://example.test/?a=1&amp;b=2"') !== -1);
+        assert.ok(
+            summaryBox.innerHTML.indexOf('target="_blank" rel="noopener noreferrer"') !== -1
+        );
         assert.ok(summaryBox.innerHTML.indexOf('Employees:</strong> 999') !== -1);
         assert.ok(summaryBox.innerHTML.indexOf('Jane &lt;Doe&gt;') !== -1);
         assert.ok(summaryBox.innerHTML.indexOf('New York, NY, USA') !== -1);

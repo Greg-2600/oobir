@@ -338,6 +338,10 @@ function run() {
             ) !== -1
         );
         assert.ok(html.indexOf('href="https://example.test/n?a=1&amp;b=2"') !== -1);
+        assert.strictEqual(
+            (html.match(/target="_blank" rel="noopener noreferrer"/g) || []).length,
+            1
+        );
         assert.ok(html.indexOf('title="Earnings &quot;beat&quot; &amp; guidance"') !== -1);
         assert.ok(html.indexOf('🟢') !== -1);
         assert.ok(html.indexOf('color: #047857;') !== -1);

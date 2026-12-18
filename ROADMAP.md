@@ -657,6 +657,16 @@ finite percentage. The option-chain `formatNum`, `formatInt`, and `formatIV`
 helpers keep `—`. Node tests pin the finite scales and the non-finite
 fallbacks. Holdings pages stay untouched for #262.
 
+The generated `target="_blank"` link item from the 18 December Next queue is
+done. The company website link in `renderFundamentals`, the price-history
+news marker, and the news article titles in `web/app.js` now include
+`rel="noopener noreferrer"`, matching `web/news-timeline.html`. Node tests in
+`tests/test_web_app_fundamentals_related.py`,
+`tests/test_web_app_price_history_targets_calendar.py`, and
+`tests/test_web_app_news_sentiment.py` pin the rendered attributes, and
+`tests/test_ui_static_files.py` checks that literal `target="_blank"` markup
+in `web/*.html` also includes `noopener`. Holdings pages stay untouched for #262.
+
 ## Next
 
 The previous Next queue is complete: its remaining `web/app.js` helpers and
@@ -696,16 +706,7 @@ infrastructure, DNS, CI workflow, Dockerfile, secret, and paid-resource changes.
    abort. Add deterministic Node cases in `tests/test_web_request_queue.py`
    for pre-aborted requests, abort during sleep, aborted batch fallback, and
    oversized `Retry-After`.
-3. **(S)** Add `rel="noopener noreferrer"` to the remaining generated
-   `target="_blank"` links in `web/app.js`. The company website link in
-   `renderFundamentals`, the price-history news marker, and the news article
-   title links open new tabs without the rel guard, while
-   `web/news-timeline.html` already includes it. Update those templates and
-   add Node assertions in `tests/test_web_app_fundamentals_related.py`,
-   `tests/test_web_app_price_history_targets_calendar.py`, and
-   `tests/test_web_app_news_sentiment.py`, plus an offline static check that
-   literal `target="_blank"` markup in `web/*.html` also has `noopener`.
-4. **(S)** Refresh the README test snapshot and document the validation
+3. **(S)** Refresh the README test snapshot and document the validation
    bounds. The README badge and testing paragraph still report 1,779 passing
    tests (1,789 collected, 10 skipped) and 98.08% coverage, while the 18
    December run measures 1,803 passing (1,813 collected, 10 skipped) and

@@ -2137,7 +2137,7 @@ function renderFundamentals(data, container) {
 
         const infoItems = [];
         if (website) {
-            infoItems.push(`<strong>Website:</strong> <a href="${escapeHtml(website)}" target="_blank" style="color: #3b82f6;">${escapeHtml(website)}</a>`);
+            infoItems.push(`<strong>Website:</strong> <a href="${escapeHtml(website)}" target="_blank" rel="noopener noreferrer" style="color: #3b82f6;">${escapeHtml(website)}</a>`);
         }
         if (employees) {
             infoItems.push(`<strong>Employees:</strong> ${Number(employees).toLocaleString()}`);
@@ -2474,7 +2474,7 @@ function renderPriceHistory(data, container) {
                 sentimentColor = '#b91c1c';
             }
 
-            newsMarker = '<a href="' + escapeHtml(firstNewsLink) + '" target="_blank" style="position: absolute; top: -8px; left: 50%; transform: translateX(-50%); font-size: 18px; cursor: pointer; z-index: 10; text-decoration: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.3)); color: ' + sentimentColor + ';" title="' + escapeHtml(newsTitle) + '">' + sentimentEmoji + '</a>';
+            newsMarker = '<a href="' + escapeHtml(firstNewsLink) + '" target="_blank" rel="noopener noreferrer" style="position: absolute; top: -8px; left: 50%; transform: translateX(-50%); font-size: 18px; cursor: pointer; z-index: 10; text-decoration: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.3)); color: ' + sentimentColor + ';" title="' + escapeHtml(newsTitle) + '">' + sentimentEmoji + '</a>';
         }
 
         // Build indicator HTML
@@ -2968,7 +2968,7 @@ function renderNews(data, container) {
         const dateStr = article.date ? article.date.toLocaleDateString() : '';
         const idDate = dateStr ? dateStr.replace(/\//g, '-') : 'undated';
         return `<div class="news-item" id="news-${escapeHtml(idDate)}-${index}">
-            <a href="${escapeHtml(article.link)}" target="_blank" class="news-title">${escapeHtml(article.title)}</a>
+            <a href="${escapeHtml(article.link)}" target="_blank" rel="noopener noreferrer" class="news-title">${escapeHtml(article.title)}</a>
             <div class="news-meta">${escapeHtml(article.source)}${dateStr ? ' • ' + escapeHtml(dateStr) : ''}</div>
         </div>`;
     }).join('');
