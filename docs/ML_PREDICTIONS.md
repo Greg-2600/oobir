@@ -231,7 +231,7 @@ Example response (abridged):
 | Code | Meaning |
 | ------ | --------- |
 | `200` | Success |
-| `422` | Insufficient history (< `OOOBIR_ML_MIN_HISTORY` rows) or no labelled rows |
+| `422` | Insufficient history (< `OOOBIR_ML_MIN_HISTORY` rows) or no labelled rows; invalid `horizon` (must be 1..60) or `top_n` (must be 1..50); invalid `/api/price-history/{symbol}` date window (`start`/`end` must be valid `YYYY-MM-DD` calendar dates with `start` on or before `end`) |
 | `429` | Another heavy ML job (or a daily sync sharing `OOBIR_HEAVY_JOB_LOCK`) is already running |
 | `503` | Market-data provider unavailable, or no cached model for `/api/predict/{symbol}/features` |
 | `500` | Unexpected error |
