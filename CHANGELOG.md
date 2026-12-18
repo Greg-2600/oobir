@@ -11,7 +11,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 - `tests/test_doc_test_paths.py` now also checks offline that `tests/...py`
   paths named in `ROADMAP.md`, `CHANGELOG.md`, and `AGENTS.md` resolve to
-  existing test files, reusing the extractor and path-escape checks.
+  existing test files, reusing the extractor and path-escape checks
+  ([#383](https://github.com/Greg-2600/oobir/pull/383)).
 - `tests/test_web_app_decision_summary_fallback.py` executes the standalone
   `web/app.js` decision-summary fallback (`renderDecisionSummaryFallback`) in
   Node. It covers the missing-container guard, the RSI, MACD, moving-average,
@@ -394,9 +395,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `docs/AWS_CUTOVER.md`), the Azure Compose production stack for the 2 GiB VM,
   and the k3s manifests that remain rollback material.
   `tests/test_deployment_docs.py` keeps those links and labels honest.
-- The README Tests badge and testing paragraph report the current offline
-  suite: 1,660 passing tests (1,670 collected, 10 skipped) and 98.08% coverage.
-  The figures are a snapshot, not a live lock.
+- The README Tests badge and testing paragraph report the offline suite snapshot:
+  1,819 passing tests (1,829 collected, 10 skipped) and 98.11% coverage
+  ([#380](https://github.com/Greg-2600/oobir/pull/380)). The figures are not a
+  live lock.
 - AI analysis is opt-in and selects Ollama or an OpenAI-compatible backend
   through environment variables
   ([#126](https://github.com/Greg-2600/oobir/pull/126)).
@@ -450,7 +452,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `tests/test_web_app_fundamentals_related.py`,
   `tests/test_web_app_price_history_targets_calendar.py`,
   `tests/test_web_app_news_sentiment.py`, and
-  `tests/test_web_news_timeline.py` cover safe, missing, and hostile schemes.
+  `tests/test_web_news_timeline.py` cover safe, missing, and hostile schemes
+  ([#381](https://github.com/Greg-2600/oobir/pull/381)).
+- `POST /api/cache-flush` now normalizes supplied symbols and endpoint names
+  and returns HTTP 400 for blank or malformed values before clearing the cache,
+  preventing invalid filters from falling through to a full cache wipe
+  ([#382](https://github.com/Greg-2600/oobir/pull/382)).
 - `web/request-queue.js` stops retrying aborted requests and caps server
   `Retry-After` delays. `fetchWithRetry` rethrows `AbortError` immediately and
   checks `options.signal.aborted` before each attempt and after retry sleeps.
