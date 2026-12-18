@@ -306,6 +306,10 @@ function run() {
         assert.strictEqual((html.match(/class="news-item"/g) || []).length, 5);
         assert.strictEqual((html.match(/class="news-title"/g) || []).length, 5);
         assert.strictEqual((html.match(/target="_blank"/g) || []).length, 5);
+        assert.strictEqual(
+            (html.match(/target="_blank" rel="noopener noreferrer"/g) || []).length,
+            5
+        );
 
         assert.ok(html.indexOf('&lt;script&gt; &amp; &quot;Nested&quot;') !== -1);
         assert.ok(html.indexOf('<script>') === -1);

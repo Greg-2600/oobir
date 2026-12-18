@@ -555,5 +555,84 @@ class TestModelLabContracts(unittest.TestCase):
         self.assertEqual(duplicates, [], f"Duplicate id values found: {duplicates}")
 
 
+_BLANK_TARGET = re.compile(
+    r"""\btarget\s*=\s*(['"])_blank\1""",
+    re.IGNORECASE,
+)
+_TAG_WITH_BLANK = re.compile(
+    r"""<[A-Za-z][^>]*\btarget\s*=\s*(['"])_blank\1[^>]*>""",
+    re.IGNORECASE,
+)
+_OPENER_REL = re.compile(
+    r"""\brel\s*=\s*(?:(['"])[^'"]*\bnoopener\b[^'"]*\1|noopener\b)""",
+    re.IGNORECASE,
+)
+
+
+def _blank_targets_missing_noopener(html: str) -> list[str]:
+    """Return ``target="_blank"`` markup that does not set ``rel`` ``noopener``.
+
+    The scan is textual, so a template inside a ``<script>`` counts the same
+    way a static anchor does. A blank target that is not inside one opening
+    tag is reported too.
+    """
+    missing = [
+        " ".join(match.group(0).split())
+        for match in _TAG_WITH_BLANK.finditer(html)
+        if _OPENER_REL.search(match.group(0)) is None
+    ]
+    tag_count = sum(1 for _ in _TAG_WITH_BLANK.finditer(html))
+    literal_count = sum(1 for _ in _BLANK_TARGET.finditer(html))
+    if literal_count != tag_count:
+        missing.append(
+            f"{literal_count} literal target=_blank vs {tag_count} opening tags"
+        )
+    return missing
+
+
+class TestBlankTargetRel(unittest.TestCase):
+    """Every literal ``target="_blank"`` in ``web/*.html`` keeps ``noopener``."""
+
+    def test_every_static_page_guards_blank_targets(self):
+        """Opening tags and script templates must pair a new tab with noopener."""
+        pages = sorted(WEB_DIR.glob("*.html"))
+        self.assertGreater(len(pages), 0, "No HTML files found in web/")
+
+        problems: dict[str, list[str]] = {}
+        guarded: list[str] = []
+        for path in pages:
+            html = path.read_text(encoding="utf-8")
+            missing = _blank_targets_missing_noopener(html)
+            if missing:
+                problems[path.name] = missing
+            if _BLANK_TARGET.search(html):
+                guarded.append(path.name)
+
+        self.assertEqual(problems, {}, f"Blank targets missing noopener: {problems}")
+        self.assertIn("news-timeline.html", guarded)
+
+    def test_noopener_is_accepted_on_either_side_of_the_target(self):
+        """Quoted rel values pass whether they come before or after the target."""
+        samples = [
+            '<a href="https://example.test" target="_blank" rel="noopener noreferrer">x</a>',
+            "<a rel='noreferrer noopener' target='_blank' href='https://example.test'>x</a>",
+            '<area target="_blank" rel="noopener" href="https://example.test">',
+            '`<a href="${href}" target="_blank" rel="noopener noreferrer">${title}</a>`',
+        ]
+        for sample in samples:
+            self.assertEqual(_blank_targets_missing_noopener(sample), [], sample)
+
+    def test_blank_target_without_noopener_is_reported(self):
+        """A new-tab link with no rel, or only noreferrer, fails the check."""
+        samples = [
+            '<a href="https://example.test" target="_blank">site</a>',
+            '<a target="_blank" rel="noreferrer" href="https://example.test">x</a>',
+            '<a target="_blank" rel="nofollow" href="https://example.test">x</a>',
+            "const example = 'target=\"_blank\"';",
+        ]
+        for sample in samples:
+            self.assertTrue(_blank_targets_missing_noopener(sample), sample)
+
+
 if __name__ == "__main__":
     unittest.main()
