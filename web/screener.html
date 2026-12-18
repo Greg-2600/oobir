@@ -470,16 +470,45 @@
         }
 
         // ── Fetch data ──
+        // Sort, filter, and reset can start a new search before the previous
+        // one settles. Keep only the latest response.
+        let screenerRequestId = 0;
+        let screenerController = null;
+
+        function beginScreenerRequest() {
+            screenerRequestId += 1;
+            if (screenerController) {
+                try {
+                    screenerController.abort();
+                } catch (_error) {
+                    // Ignore abort errors from a completed controller.
+                }
+            }
+            screenerController = new AbortController();
+            return { id: screenerRequestId, signal: screenerController.signal };
+        }
+
+        function isCurrentScreenerRequest(request) {
+            return request.id === screenerRequestId && !request.signal.aborted;
+        }
+
         async function fetchData() {
+            const request = beginScreenerRequest();
             const container = document.getElementById('table-container');
             container.innerHTML = '<div class="loading-overlay"><div class="spinner"></div><p>Searching...</p></div>';
 
             try {
-                const res = await fetch(`${API}/api/fundamentals-db?${buildQuery()}`);
+                const res = await fetch(`${API}/api/fundamentals-db?${buildQuery()}`, {
+                    signal: request.signal
+                });
+                if (!isCurrentScreenerRequest(request)) return;
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const data = await res.json();
+                if (!isCurrentScreenerRequest(request)) return;
                 renderTable(data.results || []);
             } catch (e) {
+                if (!isCurrentScreenerRequest(request)) return;
+                if (e && e.name === 'AbortError') return;
                 container.innerHTML = `<div class="empty-state"><h3>Error loading data</h3><p>${escapeHtml(e.message)}</p></div>`;
             }
         }

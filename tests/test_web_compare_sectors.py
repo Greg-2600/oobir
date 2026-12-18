@@ -131,6 +131,7 @@ function boot(options) {
         }
     };
     const sandbox = {
+        AbortController: AbortController,
         console: console,
         document: document,
         window: window,
@@ -156,6 +157,22 @@ function boot(options) {
         windowListeners: windowListeners,
         run: function (code) { return vm.runInContext(code, sandbox); }
     };
+}
+
+function defer() {
+    let resolve;
+    let reject;
+    const promise = new Promise(function (res, rej) {
+        resolve = res;
+        reject = rej;
+    });
+    return { promise: promise, resolve: resolve, reject: reject };
+}
+
+function abortError() {
+    const err = new Error('aborted');
+    err.name = 'AbortError';
+    return err;
 }
 
 function settle(rounds) {
@@ -479,6 +496,128 @@ const FALLING = series(300, 300, -1);
     assert.ok(table.indexOf('>—</td>') !== -1, table);
     assert.ok(table.indexOf('class="down">—') !== -1, table);
     assert.strictEqual((table.match(/—/g) || []).length >= 6, true);
+
+    // A later selection wins. An earlier sector payload must not overwrite a
+    // ticker that is still selected, add a ticker that was removed, or redraw.
+    const race = boot();
+    const slots = [];
+    race.sandbox.fetch = function (url, init) {
+        const slot = defer();
+        slot.url = url;
+        slot.signal = init && init.signal;
+        slots.push(slot);
+        return slot.promise;
+    };
+    race.run('selectedSectors = new Set(["XLK", "XLE"])');
+    const older = race.run('loadAndCompare()');
+    race.run('selectedSectors = new Set(["XLK", "XLV"])');
+    const newer = race.run('loadAndCompare()');
+    assert.strictEqual(slots.length, 4);
+    assert.ok(slots[0].url.indexOf('/api/price-history/XLK') !== -1, slots[0].url);
+    assert.ok(slots[1].url.indexOf('/api/price-history/XLE') !== -1, slots[1].url);
+    assert.ok(slots[2].url.indexOf('/api/price-history/XLK') !== -1, slots[2].url);
+    assert.ok(slots[3].url.indexOf('/api/price-history/XLV') !== -1, slots[3].url);
+    assert.strictEqual(slots[0].signal.aborted, true);
+    assert.strictEqual(slots[1].signal.aborted, true);
+    assert.strictEqual(slots[2].signal.aborted, false);
+    const fresh = series(30, 10, 1);
+    slots[2].resolve(response({ data: fresh }));
+    slots[3].resolve(response({ data: fresh }));
+    await newer;
+    assert.strictEqual(race.run('sectorPrices.XLK.latest'), 39);
+    assert.strictEqual(race.run('sectorPrices.XLV.latest'), 39);
+    assert.strictEqual(
+        race.run('Object.prototype.hasOwnProperty.call(sectorPrices, "XLE")'),
+        false
+    );
+    const raceTable = race.node('compare-table').innerHTML;
+    const clears = race.node('compare-canvas')._context.calls.clearRect;
+    assert.ok(raceTable.indexOf('XLV — Healthcare') !== -1, raceTable);
+    assert.strictEqual(raceTable.indexOf('XLE'), -1, raceTable);
+    slots[0].resolve(response({ data: series(30, 100, 1) }));
+    slots[1].resolve(response({ data: series(30, 100, 1) }));
+    await older;
+    await settle();
+    assert.strictEqual(race.run('sectorPrices.XLK.latest'), 39);
+    assert.strictEqual(race.run('sectorPrices.XLV.latest'), 39);
+    assert.strictEqual(
+        race.run('Object.prototype.hasOwnProperty.call(sectorPrices, "XLE")'),
+        false
+    );
+    assert.strictEqual(race.node('compare-table').innerHTML, raceTable);
+    assert.strictEqual(race.node('compare-canvas')._context.calls.clearRect, clears);
+
+    // Dropping below two sectors cancels the in-flight load. Late prices must
+    // not appear, and the placeholder stays up.
+    const drop = boot();
+    const dropSlots = [];
+    drop.sandbox.fetch = function (url, init) {
+        const slot = defer();
+        slot.url = url;
+        slot.signal = init && init.signal;
+        dropSlots.push(slot);
+        return slot.promise;
+    };
+    drop.run('toggleSector("XLK")');
+    drop.run('toggleSector("XLE")');
+    assert.strictEqual(dropSlots.length, 2);
+    drop.run('toggleSector("XLE")');
+    assert.strictEqual(drop.run('selectedSectors.size'), 1);
+    assert.strictEqual(drop.node('compare-results').style.display, 'none');
+    assert.strictEqual(drop.node('compare-placeholder').style.display, '');
+    assert.strictEqual(dropSlots[0].signal.aborted, true);
+    assert.strictEqual(dropSlots[1].signal.aborted, true);
+    dropSlots[0].resolve(response({ data: series(30, 10, 1) }));
+    dropSlots[1].resolve(response({ data: series(30, 50, 1) }));
+    await settle();
+    assert.strictEqual(
+        drop.run('Object.prototype.hasOwnProperty.call(sectorPrices, "XLK")'),
+        false
+    );
+    assert.strictEqual(
+        drop.run('Object.prototype.hasOwnProperty.call(sectorPrices, "XLE")'),
+        false
+    );
+    assert.strictEqual(drop.node('compare-results').style.display, 'none');
+    assert.strictEqual(drop.node('compare-placeholder').style.display, '');
+    assert.ok(!drop.node('compare-canvas')._context);
+
+    // An aborted sector fetch rejects quietly and does not seed the price map.
+    const aborted = boot();
+    const abortedSlots = [];
+    aborted.sandbox.fetch = function (url, init) {
+        const slot = defer();
+        slot.url = url;
+        abortedSlots.push(slot);
+        if (init && init.signal) {
+            init.signal.addEventListener('abort', function () {
+                slot.reject(abortError());
+            });
+        }
+        return slot.promise;
+    };
+    aborted.run('selectedSectors = new Set(["XLK", "XLE"])');
+    const oldAbort = aborted.run('loadAndCompare()');
+    aborted.run('selectedSectors = new Set(["XLV", "XLY"])');
+    const newAbort = aborted.run('loadAndCompare()');
+    await settle();
+    assert.strictEqual(aborted.run('Object.keys(sectorPrices).length'), 0);
+    abortedSlots[2].resolve(response({ data: series(30, 10, 1) }));
+    abortedSlots[3].resolve(response({ data: series(30, 10, 1) }));
+    await Promise.all([oldAbort, newAbort]);
+    assert.strictEqual(aborted.run('sectorPrices.XLV.latest'), 39);
+    assert.strictEqual(aborted.run('sectorPrices.XLY.latest'), 39);
+    assert.strictEqual(
+        aborted.run('Object.prototype.hasOwnProperty.call(sectorPrices, "XLK")'),
+        false
+    );
+    assert.strictEqual(
+        aborted.run('Object.prototype.hasOwnProperty.call(sectorPrices, "XLE")'),
+        false
+    );
+    assert.ok(aborted.node('compare-table').innerHTML.indexOf('XLV — Healthcare') !== -1);
+    assert.strictEqual(aborted.node('compare-table').innerHTML.indexOf('XLK'), -1);
+    assert.strictEqual(aborted.node('compare-table').innerHTML.indexOf('XLE'), -1);
 
     process.stdout.write('compare sectors node tests passed\n');
 })().catch(function (error) {

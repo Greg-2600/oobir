@@ -567,20 +567,48 @@
     }
 
     // ─── Option Chain ──────────────────────────────────────────────────────────
+    // Snapshot and chain are one load. A newer ticker or a repeat click
+    // aborts both in-flight requests and drops either late result.
+    let optionRequestId = 0;
+    let optionController = null;
+
+    function beginOptionRequest() {
+        optionRequestId += 1;
+        if (optionController) {
+            try {
+                optionController.abort();
+            } catch (_error) {
+                // Ignore abort errors from a completed controller.
+            }
+        }
+        optionController = new AbortController();
+        return { id: optionRequestId, signal: optionController.signal };
+    }
+
+    function isCurrentOptionRequest(request, ticker) {
+        return request.id === optionRequestId
+            && currentTicker === ticker
+            && !request.signal.aborted;
+    }
+
     async function loadOptionChain() {
         const ticker = $('opt-ticker-input').value.trim().toUpperCase();
         if (!ticker) return;
+        const request = beginOptionRequest();
         currentTicker = ticker;
         hide('opt-content');
         show('opt-loading');
         try {
             const [snapRes, chainRes] = await Promise.all([
-                fetch(`${API}/api/stock-snapshot/${ticker}`),
-                fetch(`${API}/api/option-chain/${ticker}`)
+                fetch(`${API}/api/stock-snapshot/${ticker}`, { signal: request.signal }),
+                fetch(`${API}/api/option-chain/${ticker}`, { signal: request.signal })
             ]);
+            if (!isCurrentOptionRequest(request, ticker)) return;
             const snap = await snapRes.json();
-            currentStockPrice = snap.fundamentals?.currentPrice || snap.fundamentals?.regularMarketPrice || 0;
+            if (!isCurrentOptionRequest(request, ticker)) return;
             const chain = await chainRes.json();
+            if (!isCurrentOptionRequest(request, ticker)) return;
+            currentStockPrice = snap.fundamentals?.currentPrice || snap.fundamentals?.regularMarketPrice || 0;
             optionChain = chain.calls || [];
             $('prob-s').value = currentStockPrice.toFixed(2);
             $('greek-s').value = currentStockPrice.toFixed(2);
@@ -589,6 +617,8 @@
             show('opt-content');
             drawPLDiagram();
         } catch (e) {
+            if (!isCurrentOptionRequest(request, ticker)) return;
+            if (e && e.name === 'AbortError') return;
             $('opt-loading').textContent = 'Failed to load options for ' + ticker + '. Try again.';
         }
     }

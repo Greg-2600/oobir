@@ -331,6 +331,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- `ROADMAP.md` marks the inline page-loader stale-response guards done. The
+  Next queue keeps the remaining five items.
 - `ROADMAP.md` is refreshed from `main` at `a629df4` (18 December 2026). The
   remaining six items from the previous Next queue (#364 through #369) are
   recorded as done, the merged #354 row is removed from the open-PR table, and
@@ -429,6 +431,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- The screener, options, sector-compare, calendar, and economic-calendar
+  loaders ignore superseded responses. `fetchData`, `loadOptionChain`,
+  `loadAndCompare`, `fetchEarnings`, `loadSpyChart`, and `loadEarnings` abort
+  the previous request and drop stale successes, stale errors, and
+  `AbortError`s, so a late response cannot overwrite a newer table, chain,
+  sector comparison, or chart, and an aborted load does not flash an error
+  banner. Node tests in `tests/test_web_screener.py`,
+  `tests/test_web_options.py`, `tests/test_web_compare_sectors.py`,
+  `tests/test_web_calendar.py`, and `tests/test_web_economic_calendar.py`
+  cover out-of-order payloads and aborted loads.
 - `GET /api/predict/{symbol}`, `GET /api/predict/{symbol}/backtest`, and
   `GET /api/batch/predict` now bound their optional `horizon` query parameter
   to 1..60, matching `ExploreParams`. Out-of-range and non-numeric values return

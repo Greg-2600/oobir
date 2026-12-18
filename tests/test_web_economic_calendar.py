@@ -97,6 +97,7 @@ class FakeDate extends HostDate {
 }
 
 const sandbox = {
+    AbortController: AbortController,
     console: console,
     Date: FakeDate,
     localStorage: {
@@ -132,6 +133,32 @@ function response(body, status) {
         status: status,
         json: function () { return Promise.resolve(body); }
     };
+}
+
+function defer() {
+    let resolve;
+    let reject;
+    const promise = new Promise(function (res, rej) {
+        resolve = res;
+        reject = rej;
+    });
+    return { promise: promise, resolve: resolve, reject: reject };
+}
+
+function abortError() {
+    const err = new Error('aborted');
+    err.name = 'AbortError';
+    return err;
+}
+
+function settle(rounds) {
+    let ready = Promise.resolve();
+    for (let i = 0; i < (rounds || 8); i += 1) {
+        ready = ready.then(function () {
+            return new Promise(function (resolve) { setImmediate(resolve); });
+        });
+    }
+    return ready;
 }
 
 function dayHeader(name) {
@@ -306,6 +333,121 @@ function dayHeader(name) {
     await page.loadEarnings();
     assert.ok(
         node('earnings-results').innerHTML.indexOf('Failed to load earnings') !== -1
+    );
+
+    // A later ticker wins, including a repeat click for the same symbol.
+    // The earlier payload and its error must not replace the table, and an
+    // abort must leave the loading state or the newer table alone.
+    let slots = [];
+    sandbox.fetch = function (url, init) {
+        const slot = defer();
+        slot.url = url;
+        slot.signal = init && init.signal;
+        slots.push(slot);
+        return slot.promise;
+    };
+    node('earn-ticker').value = 'AAPL';
+    let oldEarn = page.loadEarnings();
+    node('earn-ticker').value = 'MSFT';
+    let newEarn = page.loadEarnings();
+    assert.strictEqual(slots.length, 2);
+    assert.ok(slots[0].url.endsWith('/api/calendar/AAPL'), slots[0].url);
+    assert.ok(slots[1].url.endsWith('/api/calendar/MSFT'), slots[1].url);
+    assert.strictEqual(slots[0].signal.aborted, true);
+    assert.strictEqual(slots[1].signal.aborted, false);
+    slots[1].resolve(response({
+        earnings_dates: [{ date: '2026-07-20', 'EPS Estimate': 1.5 }]
+    }));
+    await newEarn;
+    let latestEarnings = node('earnings-results').innerHTML;
+    assert.ok(latestEarnings.indexOf('MSFT') !== -1, latestEarnings);
+    assert.ok(latestEarnings.indexOf('Jul 20, 2026') !== -1, latestEarnings);
+    assert.strictEqual(latestEarnings.indexOf('AAPL'), -1, latestEarnings);
+    slots[0].resolve(response({
+        earnings_dates: [{ date: '2026-07-15', 'EPS Estimate': 9 }]
+    }));
+    await oldEarn;
+    await settle();
+    assert.strictEqual(node('earnings-results').innerHTML, latestEarnings);
+    assert.strictEqual(node('earnings-results').innerHTML.indexOf('Jul 15, 2026'), -1);
+
+    slots = [];
+    node('earn-ticker').value = 'AAPL';
+    const firstAapl = page.loadEarnings();
+    const secondAapl = page.loadEarnings();
+    assert.strictEqual(slots[0].signal.aborted, true);
+    slots[1].resolve(response({
+        earnings_dates: [{ date: '2026-08-01', 'EPS Estimate': 3 }]
+    }));
+    await secondAapl;
+    latestEarnings = node('earnings-results').innerHTML;
+    slots[0].resolve(response({
+        earnings_dates: [{ date: '2026-07-01', 'EPS Estimate': 1 }]
+    }));
+    await firstAapl;
+    await settle();
+    assert.strictEqual(node('earnings-results').innerHTML, latestEarnings);
+    assert.ok(latestEarnings.indexOf('Aug 1, 2026') !== -1, latestEarnings);
+    assert.strictEqual(latestEarnings.indexOf('Jul 1, 2026'), -1, latestEarnings);
+
+    slots = [];
+    node('earn-ticker').value = 'AAPL';
+    const staleError = page.loadEarnings();
+    node('earn-ticker').value = 'MSFT';
+    const freshEarn = page.loadEarnings();
+    slots[1].resolve(response({
+        earnings_dates: [{ date: '2026-07-20', 'EPS Estimate': 1.5 }]
+    }));
+    await freshEarn;
+    const keptEarnings = node('earnings-results').innerHTML;
+    slots[0].reject(new Error('down'));
+    await staleError;
+    await settle();
+    assert.strictEqual(node('earnings-results').innerHTML, keptEarnings);
+    assert.strictEqual(keptEarnings.indexOf('Failed to load earnings'), -1);
+    assert.ok(keptEarnings.indexOf('MSFT') !== -1, keptEarnings);
+
+    slots = [];
+    sandbox.fetch = function (_url, init) {
+        const slot = defer();
+        slot.signal = init && init.signal;
+        slots.push(slot);
+        if (init && init.signal) {
+            init.signal.addEventListener('abort', function () {
+                slot.reject(abortError());
+            });
+        }
+        return slot.promise;
+    };
+    node('earn-ticker').value = 'AAPL';
+    const abortedEarn = page.loadEarnings();
+    node('earn-ticker').value = 'MSFT';
+    const liveEarn = page.loadEarnings();
+    await settle();
+    assert.strictEqual(
+        node('earnings-results').innerHTML,
+        '<div class="ec-loading">Loading...</div>'
+    );
+    slots[1].resolve(response({
+        earnings_dates: [{ date: '2026-07-20', 'EPS Estimate': 1.5 }]
+    }));
+    await Promise.all([abortedEarn, liveEarn]);
+    assert.ok(node('earnings-results').innerHTML.indexOf('MSFT') !== -1);
+    assert.strictEqual(
+        node('earnings-results').innerHTML.indexOf('Failed to load earnings'),
+        -1
+    );
+    assert.strictEqual(slots[0].signal.aborted, true);
+
+    node('earnings-results').innerHTML = '<div class="ec-loading">Loading...</div>';
+    sandbox.fetch = function () {
+        return Promise.reject(abortError());
+    };
+    node('earn-ticker').value = 'QQQ';
+    await page.loadEarnings();
+    assert.strictEqual(
+        node('earnings-results').innerHTML,
+        '<div class="ec-loading">Loading...</div>'
     );
 
     // Markup is escaped by the shared helper.

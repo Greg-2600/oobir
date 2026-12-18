@@ -639,6 +639,14 @@ non-holdings heading-order fixes and extended
 `tests/test_web_a11y_heading_order.py`. The three holdings pages remain
 untouched for #262.
 
+The inline page-loader stale-response item from the 18 December Next queue is
+done. `web/screener.html` `fetchData`, `web/options.html` `loadOptionChain`,
+`web/compare-sectors.html` `loadAndCompare`, `web/calendar.html`
+`fetchEarnings` and `loadSpyChart`, and `web/economic-calendar.html`
+`loadEarnings` abort the previous request and ignore stale successes, stale
+errors, and `AbortError`. The matching Node tests cover out-of-order payloads
+and aborted loads. Holdings pages stay untouched for #262.
+
 ## Next
 
 The previous Next queue is complete: its remaining `web/app.js` helpers and
@@ -692,20 +700,7 @@ infrastructure, DNS, CI workflow, Dockerfile, secret, and paid-resource changes.
    abort. Add deterministic Node cases in `tests/test_web_request_queue.py`
    for pre-aborted requests, abort during sleep, aborted batch fallback, and
    oversized `Retry-After`.
-4. **(M)** Add stale-response and abort guards to the remaining inline page
-   loaders. `web/screener.html` `fetchData` can be re-triggered by sort, filter,
-   and reset clicks, and a late response overwrites the newer table;
-   `web/options.html` `loadOptionChain` has no ticker or sequence check across
-   its two requests; `web/compare-sectors.html` `loadAndCompare` lets late
-   sector responses mutate shared state after selection changes; and
-   `web/calendar.html` `fetchEarnings`/`loadSpyChart` and
-   `web/economic-calendar.html` `loadEarnings` render late results for an older
-   ticker. Capture a request token or `AbortController` per load, ignore stale
-   successes and errors as well as `AbortError`, and add deterministic Node
-   cases to `tests/test_web_screener.py`, `tests/test_web_options.py`,
-   `tests/test_web_compare_sectors.py`, `tests/test_web_calendar.py`, and
-   `tests/test_web_economic_calendar.py`. Leave the holdings pages alone.
-5. **(S)** Add `rel="noopener noreferrer"` to the remaining generated
+4. **(S)** Add `rel="noopener noreferrer"` to the remaining generated
    `target="_blank"` links in `web/app.js`. The company website link in
    `renderFundamentals`, the price-history news marker, and the news article
    title links open new tabs without the rel guard, while
@@ -714,7 +709,7 @@ infrastructure, DNS, CI workflow, Dockerfile, secret, and paid-resource changes.
    `tests/test_web_app_price_history_targets_calendar.py`, and
    `tests/test_web_app_news_sentiment.py`, plus an offline static check that
    literal `target="_blank"` markup in `web/*.html` also has `noopener`.
-6. **(S)** Refresh the README test snapshot and document the validation
+5. **(S)** Refresh the README test snapshot and document the validation
    bounds. The README badge and testing paragraph still report 1,779 passing
    tests (1,789 collected, 10 skipped) and 98.08% coverage, while the 18
    December run measures 1,803 passing (1,813 collected, 10 skipped) and

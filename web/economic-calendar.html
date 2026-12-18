@@ -265,15 +265,42 @@
         }
     });
 
+    let earningsRequestId = 0;
+    let earningsController = null;
+    let earningsRequestTicker = '';
+
+    function beginEarningsRequest(ticker) {
+        earningsRequestId += 1;
+        earningsRequestTicker = ticker;
+        if (earningsController) {
+            try {
+                earningsController.abort();
+            } catch (_error) {
+                // Ignore abort errors from a completed controller.
+            }
+        }
+        earningsController = new AbortController();
+        return { id: earningsRequestId, signal: earningsController.signal, ticker: ticker };
+    }
+
+    function isCurrentEarningsRequest(request) {
+        return request.id === earningsRequestId
+            && earningsRequestTicker === request.ticker
+            && !request.signal.aborted;
+    }
+
     async function loadEarnings() {
         const ticker = $('earn-ticker').value.trim().toUpperCase();
         if (!ticker) return;
+        const request = beginEarningsRequest(ticker);
         const results = $('earnings-results');
         results.innerHTML = '<div class="ec-loading">Loading...</div>';
         try {
-            const res = await fetch(`${API}/api/calendar/${ticker}`);
+            const res = await fetch(`${API}/api/calendar/${ticker}`, { signal: request.signal });
+            if (!isCurrentEarningsRequest(request)) return;
             if (!res.ok) throw new Error('Failed');
             const data = await res.json();
+            if (!isCurrentEarningsRequest(request)) return;
             if (!data || !data.earnings_dates || !data.earnings_dates.length) {
                 results.innerHTML = '<div class="ec-empty">No upcoming earnings found for ' + escapeHtml(ticker) + '</div>';
                 return;
@@ -291,11 +318,14 @@
                     <td style="color:${surprise > 0 ? 'var(--green)' : surprise < 0 ? 'var(--red)' : 'var(--text-secondary)'}">${surprise != null ? (surprise > 0 ? '+' : '') + surprise.toFixed(2) + '%' : '—'}</td>
                 </tr>`;
             }).join('');
+            if (!isCurrentEarningsRequest(request)) return;
             results.innerHTML = `<table class="earn-table">
                 <thead><tr><th>Ticker</th><th>Date</th><th>Status</th><th>EPS Est.</th><th>Reported</th><th>Surprise</th></tr></thead>
                 <tbody>${rows}</tbody>
             </table>`;
-        } catch {
+        } catch (err) {
+            if (!isCurrentEarningsRequest(request)) return;
+            if (err && err.name === 'AbortError') return;
             results.innerHTML = `<div class="ec-empty">Failed to load earnings for ${escapeHtml(ticker)}</div>`;
         }
     }
