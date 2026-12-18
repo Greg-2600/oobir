@@ -250,7 +250,7 @@ class TestPriceHistoryPayloadBranches(unittest.TestCase):
 
 
 class TestPriceHistoryEndpointFilterBranches(unittest.TestCase):
-    """Cover single-sided date filters and non-list payloads."""
+    """Cover date filters, validation, and non-list payloads."""
 
     def setUp(self):
         self.client = TestClient(flow_api.app)
@@ -292,6 +292,115 @@ class TestPriceHistoryEndpointFilterBranches(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"meta": "no-data"})
+
+    @patch("flow_api.get_price_history_payload")
+    def test_no_bounds_returns_all_rows(self, mock_payload):
+        mock_payload.return_value = self._payload()
+
+        response = self.client.get("/api/price-history/AAPL")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()["data"]), 3)
+        mock_payload.assert_called_once_with("AAPL")
+
+    @patch("flow_api.get_price_history_payload")
+    def test_equal_boundary_returns_matching_row(self, mock_payload):
+        mock_payload.return_value = self._payload()
+
+        response = self.client.get(
+            "/api/price-history/AAPL",
+            params={"start": "2024-02-01", "end": "2024-02-01"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()["data"], [{"Date": "2024-02-01", "Close": 101.0}]
+        )
+        mock_payload.assert_called_once_with("AAPL")
+
+    @patch("flow_api.get_price_history_payload")
+    def test_invalid_date_formats_return_422_without_provider_call(self, mock_payload):
+        invalid_values = [
+            "2024-2-01",
+            "2024-02-1",
+            "20240201",
+            "2024/02/01",
+            "2024-02-01T00:00:00",
+            " 2024-02-01",
+            "2024-02-01 ",
+            "not-a-date",
+            "",
+            "2024-02-01abc",
+        ]
+        for name in ("start", "end"):
+            for value in invalid_values:
+                with self.subTest(name=name, value=value):
+                    response = self.client.get(
+                        "/api/price-history/AAPL", params={name: value}
+                    )
+                    self.assertEqual(response.status_code, 422)
+                    self.assertEqual(
+                        response.json()["detail"],
+                        f"{name} must be a valid YYYY-MM-DD date",
+                    )
+        mock_payload.assert_not_called()
+
+    @patch("flow_api.get_price_history_payload")
+    def test_impossible_calendar_dates_return_422_without_provider_call(
+        self, mock_payload
+    ):
+        impossible_values = [
+            "2026-02-30",
+            "2025-02-29",
+            "2024-04-31",
+            "2024-13-01",
+            "2024-00-10",
+            "2024-01-00",
+            "0000-01-01",
+        ]
+        for name in ("start", "end"):
+            for value in impossible_values:
+                with self.subTest(name=name, value=value):
+                    response = self.client.get(
+                        "/api/price-history/AAPL", params={name: value}
+                    )
+                    self.assertEqual(response.status_code, 422)
+                    self.assertEqual(
+                        response.json()["detail"],
+                        f"{name} must be a valid YYYY-MM-DD date",
+                    )
+        mock_payload.assert_not_called()
+
+    @patch("flow_api.get_price_history_payload")
+    def test_reversed_bounds_return_422_without_provider_call(self, mock_payload):
+        response = self.client.get(
+            "/api/price-history/AAPL",
+            params={"start": "2024-03-01", "end": "2024-02-01"},
+        )
+
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()["detail"], "start must be on or before end")
+        mock_payload.assert_not_called()
+
+    @patch("flow_api.get_price_history_payload")
+    def test_leap_day_boundary_is_accepted(self, mock_payload):
+        mock_payload.return_value = {
+            "data": [
+                {"Date": "2024-02-28", "Close": 100.0},
+                {"Date": "2024-02-29", "Close": 101.0},
+                {"Date": "2024-03-01", "Close": 102.0},
+            ]
+        }
+
+        response = self.client.get(
+            "/api/price-history/AAPL",
+            params={"start": "2024-02-29", "end": "2024-02-29"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()["data"], [{"Date": "2024-02-29", "Close": 101.0}]
+        )
 
 
 class TestExportEmptyBranches(unittest.TestCase):

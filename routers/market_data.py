@@ -2,7 +2,7 @@
 
 import logging
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
@@ -346,8 +346,41 @@ def _filter_price_rows(rows: list, start: str | None, end: str | None) -> list:
     return filtered
 
 
+_PRICE_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+
+def _parse_price_history_date(name: str, value: str | None) -> date | None:
+    """Parse an optional YYYY-MM-DD query bound or raise HTTP 422."""
+    if value is None:
+        return None
+    if not _PRICE_DATE_RE.fullmatch(value):
+        raise HTTPException(
+            status_code=422,
+            detail=f"{name} must be a valid YYYY-MM-DD date",
+        )
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{name} must be a valid YYYY-MM-DD date",
+        ) from None
+
+
+def _validate_price_history_window(
+    start: str | None, end: str | None
+) -> tuple[str | None, str | None]:
+    """Validate optional date bounds and reject reversed windows."""
+    start_date = _parse_price_history_date("start", start)
+    end_date = _parse_price_history_date("end", end)
+    if start_date is not None and end_date is not None and start_date > end_date:
+        raise HTTPException(status_code=422, detail="start must be on or before end")
+    return start, end
+
+
 def _apply_price_history_window(result, start: str | None, end: str | None):
-    """Filter price history without assuming every payload is a dict."""
+    """Validate and filter price history without assuming a dict payload."""
+    start, end = _validate_price_history_window(start, end)
     if not start and not end:
         return result
     if isinstance(result, dict) and isinstance(result.get("data"), list):
@@ -362,6 +395,7 @@ def get_price_history(symbol: str, start: str | None = None, end: str | None = N
     """Get historical price data for a given stock symbol."""
     symbol = symbol.upper()
     logger.info("Fetching price history for %s (start=%s, end=%s)", symbol, start, end)
+    start, end = _validate_price_history_window(start, end)
     try:
         result = flow_api.get_price_history_payload(symbol)
         result = _apply_price_history_window(result, start, end)
