@@ -40,7 +40,9 @@ function calcChange(prices) {
     if (!prices || prices.length < 2) return null;
     const first = prices[0].Close;
     const last = prices[prices.length - 1].Close;
-    return ((last - first) / first) * 100;
+    if (!Number.isFinite(first) || first === 0 || !Number.isFinite(last)) return null;
+    const change = ((last - first) / first) * 100;
+    return Number.isFinite(change) ? change : null;
 }
 
 function calcChangesMulti(prices, windows = [5, 20, 60, 180]) {
@@ -50,7 +52,12 @@ function calcChangesMulti(prices, windows = [5, 20, 60, 180]) {
         if (prices.length > w) {
             const old = prices[prices.length - 1 - w].Close;
             const cur = prices[prices.length - 1].Close;
-            result[w] = ((cur - old) / old) * 100;
+            if (!Number.isFinite(old) || old === 0 || !Number.isFinite(cur)) {
+                result[w] = null;
+                continue;
+            }
+            const change = ((cur - old) / old) * 100;
+            result[w] = Number.isFinite(change) ? change : null;
         }
     }
     return result;
@@ -86,6 +93,7 @@ async function loadMacroStats() {
             const d = raw.data ? raw.data : raw;
             if (d && d.length > 1) {
                 const spy = calcChange(d);
+                if (spy === null) return;
                 const sign = spy >= 0 ? '+' : '';
                 const el = document.getElementById('macro-spy');
                 if (el) {
@@ -103,28 +111,42 @@ function updateMacroStats() {
     const data = Object.entries(sectorData);
     if (!data.length) return;
 
-    const changes = data.map(([, d]) => d.change1m).filter(v => v !== null);
-    const avg = changes.reduce((a, b) => a + b, 0) / changes.length;
-    const sign = avg >= 0 ? '+' : '';
+    const isValidChange = v => typeof v === 'number' && Number.isFinite(v);
+    const changes = data.map(([, d]) => d.change1m).filter(isValidChange);
     const avgEl = document.getElementById('macro-avg-mom');
     if (avgEl) {
-        avgEl.textContent = sign + avg.toFixed(2) + '%';
-        avgEl.className = 'macro-stat-value ' + (avg > 0 ? 'up' : 'down');
+        if (changes.length) {
+            const avg = changes.reduce((a, b) => a + b, 0) / changes.length;
+            const sign = avg >= 0 ? '+' : '';
+            avgEl.textContent = sign + avg.toFixed(2) + '%';
+            avgEl.className = 'macro-stat-value ' + (avg > 0 ? 'up' : 'down');
+        } else {
+            avgEl.textContent = '—';
+            avgEl.className = 'macro-stat-value';
+        }
     }
 
     const sorted = [...changes].sort((a, b) => b - a);
-    const spread = (sorted[0] || 0) - (sorted[sorted.length - 1] || 0);
+    const spread = sorted.length ? sorted[0] - sorted[sorted.length - 1] : null;
     const leadEl = document.getElementById('macro-lead');
     if (leadEl) {
-        leadEl.textContent = spread.toFixed(1) + 'pp';
+        leadEl.textContent = spread === null ? '—' : spread.toFixed(1) + 'pp';
     }
     const leadSubEl = document.getElementById('macro-lead-sub');
-    if (leadSubEl && sorted.length) {
-        leadSubEl.textContent = `${sorted[0].toFixed(1)}% top vs ${sorted[sorted.length - 1].toFixed(1)}% bottom`;
+    if (leadSubEl) {
+        leadSubEl.textContent = sorted.length
+            ? `${sorted[0].toFixed(1)}% top vs ${sorted[sorted.length - 1].toFixed(1)}% bottom`
+            : '—';
     }
 
-    const growthAvgs = data.filter(([t]) => GROWTH.includes(t)).map(([, d]) => d.change1m);
-    const defAvgs = data.filter(([t]) => DEFENSIVE.includes(t)).map(([, d]) => d.change1m);
+    const growthAvgs = data
+        .filter(([t]) => GROWTH.includes(t))
+        .map(([, d]) => d.change1m)
+        .filter(isValidChange);
+    const defAvgs = data
+        .filter(([t]) => DEFENSIVE.includes(t))
+        .map(([, d]) => d.change1m)
+        .filter(isValidChange);
     const growthAvg = growthAvgs.length ? growthAvgs.reduce((a, b) => a + b) / growthAvgs.length : 0;
     const defAvg = defAvgs.length ? defAvgs.reduce((a, b) => a + b) / defAvgs.length : 0;
     const riskSpread = growthAvg - defAvg;
@@ -201,7 +223,7 @@ function renderRotationRankings() {
 function renderHeatmap() {
     const container = document.getElementById('heatmap-grid');
     const entries = Object.entries(sectorData)
-        .filter(([, d]) => d.change1m !== null)
+        .filter(([, d]) => typeof d.change1m === 'number' && Number.isFinite(d.change1m))
         .sort((a, b) => b[1].change1m - a[1].change1m);
 
     if (!entries.length) {
@@ -210,13 +232,17 @@ function renderHeatmap() {
     }
 
     const maxAbs = Math.max(...entries.map(([, d]) => Math.abs(d.change1m)));
+    const flatHeatmap = !Number.isFinite(maxAbs) || maxAbs === 0;
 
     container.innerHTML = entries.map(([ticker, d]) => {
         const sector = SECTORS.find(s => s.ticker === ticker);
-        const intensity = Math.abs(d.change1m) / maxAbs;
-        const bg = d.change1m > 0
-            ? `rgba(16, 185, 129, ${0.15 + intensity * 0.7})`
-            : `rgba(239, 68, 68, ${0.15 + intensity * 0.7})`;
+        const isFlat = flatHeatmap || d.change1m === 0;
+        const intensity = isFlat ? 0 : Math.abs(d.change1m) / maxAbs;
+        const bg = isFlat
+            ? 'rgba(107, 114, 128, 0.15)'
+            : d.change1m > 0
+                ? `rgba(16, 185, 129, ${0.15 + intensity * 0.7})`
+                : `rgba(239, 68, 68, ${0.15 + intensity * 0.7})`;
         const sign = d.change1m >= 0 ? '+' : '';
         return `
             <div class="heatmap-cell" style="background:${bg};">

@@ -239,6 +239,10 @@ async function main() {
         page.run('calcChange([{"Close":50},{"Close":100}])'),
         100
     );
+    assert.strictEqual(page.run('calcChange([{Close:0},{Close:10}])'), null);
+    assert.strictEqual(page.run('calcChange([{Close:Infinity},{Close:10}])'), null);
+    assert.strictEqual(page.run('calcChange([{Close:NaN},{Close:10}])'), null);
+    assert.strictEqual(page.run('calcChange([{Close:10},{Close:Infinity}])'), null);
 
     const multi = normal(page.run(
         'calcChangesMulti([{"Close":10},{"Close":20},{"Close":30},'
@@ -248,6 +252,18 @@ async function main() {
     assert.deepStrictEqual(
         normal(page.run('calcChangesMulti([])')),
         {}
+    );
+    assert.deepStrictEqual(
+        normal(page.run(
+            'calcChangesMulti([{Close:0},{Close:10},{Close:20}], [1, 2])'
+        )),
+        { 1: 100, 2: null }
+    );
+    assert.deepStrictEqual(
+        normal(page.run(
+            'calcChangesMulti([{Close:10},{Close:Infinity},{Close:20}], [1, 2])'
+        )),
+        { 1: null, 2: 100 }
     );
 
     // fetchSectorData accepts wrapped and bare arrays, and degrades safely.
@@ -420,6 +436,27 @@ async function main() {
     macroPage.run('updateMacroStats()');
     assert.strictEqual(macroPage.node('macro-avg-mom').textContent, 'keep');
 
+    // A sector list with no finite changes renders placeholders, not NaN.
+    macroPage.run(
+        'sectorData = {'
+        + 'XLK: { change1m: NaN, prices: [] },'
+        + 'XLY: { change1m: null, prices: [] },'
+        + 'XLE: { change1m: Infinity, prices: [] }'
+        + '}'
+    );
+    macroPage.run('updateMacroStats()');
+    for (const id of [
+        'macro-avg-mom', 'macro-lead', 'macro-lead-sub',
+        'macro-risk', 'macro-risk-sub', 'macro-breadth'
+    ]) {
+        const text = macroPage.node(id).textContent;
+        assert.strictEqual(text.indexOf('NaN'), -1, id + ' rendered ' + text);
+        assert.strictEqual(text.indexOf('Infinity'), -1, id + ' rendered ' + text);
+    }
+    assert.strictEqual(macroPage.node('macro-avg-mom').textContent, '—');
+    assert.strictEqual(macroPage.node('macro-lead').textContent, '—');
+    assert.strictEqual(macroPage.node('macro-lead-sub').textContent, '—');
+
     // Rotation rankings sort by 1M change and label the first and last rows.
     const rankings = {
         XLK: {
@@ -469,6 +506,27 @@ async function main() {
     assert.ok(heatmapHtml.indexOf('Energy') !== -1);
     assert.ok(heatmapHtml.indexOf('ZZZ') !== -1);
     assert.ok(heatmapHtml.indexOf('0.0%') !== -1);
+
+    // An all-flat heatmap uses the neutral intensity and colour, never NaN.
+    macroPage.run('sectorData = ' + JSON.stringify({
+        XLK: { change1m: 0 },
+        XLE: { change1m: 0 },
+        XLU: { change1m: 0 }
+    }));
+    macroPage.run('renderHeatmap()');
+    const flatHeatmapHtml = macroPage.node('heatmap-grid').innerHTML;
+    assert.strictEqual(
+        (flatHeatmapHtml.match(/heatmap-cell/g) || []).length,
+        3
+    );
+    assert.strictEqual(flatHeatmapHtml.indexOf('NaN'), -1);
+    assert.strictEqual(
+        (flatHeatmapHtml.match(/rgba\(107, 114, 128, 0\.15\)/g) || []).length,
+        3
+    );
+    assert.strictEqual(flatHeatmapHtml.indexOf('rgba(16, 185, 129'), -1);
+    assert.strictEqual(flatHeatmapHtml.indexOf('rgba(239, 68, 68'), -1);
+
     macroPage.run('sectorData = {}');
     macroPage.run('renderHeatmap()');
     assert.strictEqual(
