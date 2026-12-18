@@ -20,6 +20,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   has the list opens the page. The Kubernetes web manifest is
   unchanged and still returns 405, so those pages keep the browser copy.
   Saving a watchlist alert no longer stops before the list refreshes.
+- `tests/test_doc_test_paths.py` now also checks offline that `tests/...py`
+  paths named in `ROADMAP.md`, `CHANGELOG.md`, and `AGENTS.md` resolve to
+  existing test files, reusing the extractor and path-escape checks.
 - `tests/test_web_app_decision_summary_fallback.py` executes the standalone
   `web/app.js` decision-summary fallback (`renderDecisionSummaryFallback`) in
   Node. It covers the missing-container guard, the RSI, MACD, moving-average,
@@ -449,6 +452,15 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- Provider-supplied website and news links in `web/app.js` and
+  `web/news-timeline.html` now pass through a shared `safeExternalUrl` guard
+  that accepts only absolute `http://` and `https://` URLs. Missing or unsafe
+  schemes such as `javascript:` and `data:` render as plain text or inert
+  markers instead of `href` targets. Node tests in
+  `tests/test_web_app_fundamentals_related.py`,
+  `tests/test_web_app_price_history_targets_calendar.py`,
+  `tests/test_web_app_news_sentiment.py`, and
+  `tests/test_web_news_timeline.py` cover safe, missing, and hostile schemes.
 - `web/request-queue.js` stops retrying aborted requests and caps server
   `Retry-After` delays. `fetchWithRetry` rethrows `AbortError` immediately and
   checks `options.signal.aborted` before each attempt and after retry sleeps.

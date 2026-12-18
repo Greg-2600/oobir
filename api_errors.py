@@ -22,7 +22,9 @@ from lazy_import import LazyModule
 requests = LazyModule("requests")
 
 SYMBOL_PATTERN = re.compile(r"^[A-Z0-9^][A-Z0-9.\-=^]{0,14}$")
+ENDPOINT_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 INVALID_SYMBOL_DETAIL = "Ticker symbol is not valid"
+INVALID_ENDPOINT_DETAIL = "Cache endpoint is not valid"
 SERVICE_UNAVAILABLE = "A required data service is unavailable"
 MARKET_DATA_UNREADABLE = "Market data response could not be read"
 INTERNAL_ERROR = "Internal server error"
@@ -40,6 +42,14 @@ def require_symbol(symbol: str) -> str:
     if not is_valid_symbol(symbol):
         raise HTTPException(status_code=400, detail=INVALID_SYMBOL_DETAIL)
     return symbol.strip().upper()
+
+
+def normalize_endpoint(endpoint: str) -> str:
+    """Return a stripped lowercase cache endpoint or raise HTTP 400."""
+    normalized = endpoint.strip().lower()
+    if ENDPOINT_PATTERN.fullmatch(normalized) is None:
+        raise HTTPException(status_code=400, detail=INVALID_ENDPOINT_DETAIL)
+    return normalized
 
 
 def require_symbol_list(raw: str) -> None:

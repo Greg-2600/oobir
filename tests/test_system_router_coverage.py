@@ -45,3 +45,58 @@ def test_cache_flush_dependency_error_is_503(client):
     assert response.status_code == 503
     assert response.json() == {"detail": api_errors.SERVICE_UNAVAILABLE}
     assert "database is locked" not in response.text
+
+
+def test_cache_flush_normalizes_symbol_and_endpoint(client):
+    """Lowercase and whitespace-padded values reach the cache normalized."""
+    with patch.object(system_routes.db, "clear_cache", return_value=2) as clear_cache:
+        response = client.post(
+            "/api/cache-flush",
+            params={"endpoint": " Price-History ", "symbol": " aapl "},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["cleared"] == 2
+    clear_cache.assert_called_once_with(endpoint="price-history", symbol="AAPL")
+
+
+@pytest.mark.parametrize("symbol", ["", "   "])
+def test_cache_flush_rejects_blank_symbol(client, symbol):
+    """A supplied blank symbol must not fall through to clearing everything."""
+    with patch.object(system_routes.db, "clear_cache") as clear_cache:
+        response = client.post("/api/cache-flush", params={"symbol": symbol})
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": api_errors.INVALID_SYMBOL_DETAIL}
+    clear_cache.assert_not_called()
+
+
+@pytest.mark.parametrize("endpoint", ["", "   "])
+def test_cache_flush_rejects_blank_endpoint(client, endpoint):
+    """A supplied blank endpoint must not fall through to clearing everything."""
+    with patch.object(system_routes.db, "clear_cache") as clear_cache:
+        response = client.post("/api/cache-flush", params={"endpoint": endpoint})
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": api_errors.INVALID_ENDPOINT_DETAIL}
+    clear_cache.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"symbol": "BAD_SYMBOL"},
+        {"symbol": "AA PL"},
+        {"endpoint": "bad endpoint"},
+        {"endpoint": "news/../price-history"},
+        {"endpoint": "news_bad"},
+        {"endpoint": "news;drop"},
+    ],
+)
+def test_cache_flush_rejects_invalid_parameters(client, params):
+    """Invalid symbols and endpoint names return 400 before touching the cache."""
+    with patch.object(system_routes.db, "clear_cache") as clear_cache:
+        response = client.post("/api/cache-flush", params=params)
+
+    assert response.status_code == 400
+    clear_cache.assert_not_called()

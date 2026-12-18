@@ -356,6 +356,24 @@ async function run() {
         assert.strictEqual(page.escapeHtml(null), '');
         assert.strictEqual(page.escapeHtml(undefined), '');
 
+        // safeExternalUrl accepts only absolute http(s) URLs, trimming outer
+        // whitespace and rejecting missing, relative, or hostile schemes.
+        assert.strictEqual(
+            page.safeExternalUrl('  https://example.test/path?a=1&b=2  '),
+            'https://example.test/path?a=1&b=2'
+        );
+        assert.strictEqual(page.safeExternalUrl('http://example.test'), 'http://example.test');
+        assert.strictEqual(page.safeExternalUrl('HTTPS://EXAMPLE.TEST'), 'HTTPS://EXAMPLE.TEST');
+        for (const unsafe of [
+            '', '   ', null, undefined, 42,
+            'javascript:alert(1)', 'JavaScript:alert(1)', 'data:text/html,<script>x</script>',
+            'vbscript:msgbox(1)', 'file:///etc/passwd', 'ftp://example.test',
+            '//example.test', '/relative', 'http://', 'https:///path',
+            'java\nscript:alert(1)', 'https://example.test/\npath'
+        ]) {
+            assert.strictEqual(page.safeExternalUrl(unsafe), '', JSON.stringify(unsafe));
+        }
+
         const wrapped = page.tooltip('P/E Ratio');
         assert.ok(wrapped.indexOf('class="tooltip-wrapper"') !== -1);
         assert.ok(wrapped.indexOf('data-tooltip="Price relative to earnings.') !== -1);
@@ -481,6 +499,44 @@ async function run() {
         assert.ok(
             node(app, 'summary-content').innerHTML.indexOf('No company information available') !== -1
         );
+
+        // Website links stay clickable only for http(s); hostile schemes are
+        // rendered as escaped plain text, and missing values are omitted.
+        page.renderFundamentals({
+            shortName: 'Safe Website',
+            website: 'http://example.test/company?a=1&b=2'
+        }, node(app, 'fundamentals-website-safe'));
+        let websiteBox = node(app, 'summary-content').innerHTML;
+        assert.ok(
+            websiteBox.indexOf('href="http://example.test/company?a=1&amp;b=2"') !== -1
+        );
+        assert.ok(
+            websiteBox.indexOf('target="_blank" rel="noopener noreferrer"') !== -1
+        );
+
+        for (const hostile of [
+            'javascript:alert(1)',
+            'data:text/html,<script>alert(1)</script>',
+            'vbscript:msgbox(1)'
+        ]) {
+            page.renderFundamentals({
+                shortName: 'Hostile Website',
+                website: hostile
+            }, node(app, 'fundamentals-website-hostile'));
+            websiteBox = node(app, 'summary-content').innerHTML;
+            assert.strictEqual(websiteBox.indexOf('<a '), -1, hostile);
+            assert.strictEqual(websiteBox.indexOf('href='), -1, hostile);
+            assert.strictEqual(websiteBox.indexOf('<script>'), -1, hostile);
+            assert.ok(websiteBox.indexOf('Website:</strong>') !== -1, hostile);
+        }
+
+        page.renderFundamentals({
+            shortName: 'Missing Website',
+            longBusinessSummary: 'No link here'
+        }, node(app, 'fundamentals-website-missing'));
+        websiteBox = node(app, 'summary-content').innerHTML;
+        assert.strictEqual(websiteBox.indexOf('<a '), -1);
+        assert.strictEqual(websiteBox.indexOf('Website:</strong>'), -1);
 
         page.renderFundamentals({
             shortName: 'Escaped Recommendation',

@@ -281,8 +281,33 @@ function flush() {
     assert.strictEqual(evalPage('escapeHtml("it\'s")'), 'it&#39;s');
     assert.strictEqual(evalPage('escapeHtml(null)'), '');
 
+    // safeExternalUrl accepts only absolute http(s) links, trims outer
+    // whitespace, and rejects missing, relative, or hostile schemes.
+    assert.strictEqual(
+        evalPage('safeExternalUrl("  https://example.test/a?x=1&y=2  ")'),
+        'https://example.test/a?x=1&y=2'
+    );
+    assert.strictEqual(evalPage('safeExternalUrl("http://example.test")'), 'http://example.test');
+    for (const unsafe of [
+        '', '   ', null, undefined, 42,
+        'javascript:alert(1)', 'JavaScript:alert(1)', 'data:text/html,<script>x</script>',
+        'vbscript:msgbox(1)', 'file:///etc/passwd', 'ftp://example.test',
+        '//example.test', '/relative', 'http://', 'https:///path',
+        'java\nscript:alert(1)'
+    ]) {
+        assert.strictEqual(evalPage('safeExternalUrl(' + JSON.stringify(unsafe) + ')'), '');
+    }
+
+    const hostileArticle = evalPage(`normalizeArticle({
+        title: 'Hostile link',
+        link: 'javascript:alert(1)'
+    })`);
+    assert.strictEqual(hostileArticle.link, null);
+    const missingLinkArticle = evalPage(`normalizeArticle({title: 'Missing link'})`);
+    assert.strictEqual(missingLinkArticle.link, null);
+
     // The article renderer escapes titles, links, summaries, and metadata,
-    // classes each sentiment, and links only when a URL is present.
+    // classes each sentiment, and links only safe http(s) URLs.
     evalPage(`newsItems = [
         {title: '<b>Good</b>', source: 'Wire & Co', summary: '<script>x</script>',
          link: 'https://x.test/?a=1&b=2', date: new Date('2024-01-05T12:00:00Z'),
@@ -291,11 +316,23 @@ function flush() {
          sentimentScore: -0.5, sentimentLabel: 'Bearish'},
         {title: 'Flat news', source: 'S', summary: '', link: null,
          date: new Date('2024-01-06T12:00:00Z'), sentimentScore: 0,
-         sentimentLabel: 'Neutral'}
+         sentimentLabel: 'Neutral'},
+        {title: 'Script scheme', source: 'S', summary: '', link: 'javascript:alert(1)',
+         date: null, sentimentScore: 0, sentimentLabel: 'Neutral'},
+        {title: 'Data scheme', source: 'S', summary: '',
+         link: 'data:text/html,<script>alert(1)</script>',
+         date: null, sentimentScore: 0, sentimentLabel: 'Neutral'},
+        {title: 'Safe HTTP', source: 'S', summary: '', link: 'http://example.test/plain',
+         date: null, sentimentScore: 0, sentimentLabel: 'Neutral'}
     ]`);
     page.renderArticles();
     const rendered = node('news-articles').innerHTML;
-    assert.strictEqual((rendered.match(/class="news-article"/g) || []).length, 3);
+    assert.strictEqual((rendered.match(/class="news-article"/g) || []).length, 6);
+    assert.strictEqual((rendered.match(/<a class="article-title"/g) || []).length, 2);
+    assert.strictEqual((rendered.match(/target="_blank" rel="noopener noreferrer"/g) || []).length, 2);
+    assert.strictEqual(rendered.indexOf('href="javascript:'), -1);
+    assert.strictEqual(rendered.indexOf('href="data:'), -1);
+    assert.strictEqual(rendered.indexOf('javascript:'), -1);
     assert.ok(rendered.indexOf('article-sentiment pos') !== -1);
     assert.ok(rendered.indexOf('article-sentiment neg') !== -1);
     assert.ok(rendered.indexOf('article-sentiment neu') !== -1);
@@ -303,9 +340,12 @@ function flush() {
     assert.ok(rendered.indexOf('&lt;script&gt;x&lt;/script&gt;') !== -1);
     assert.ok(rendered.indexOf('<script>') === -1);
     assert.ok(rendered.indexOf('https://x.test/?a=1&amp;b=2') !== -1);
+    assert.ok(rendered.indexOf('http://example.test/plain') !== -1);
     assert.ok(rendered.indexOf('target="_blank" rel="noopener noreferrer"') !== -1);
     assert.ok(rendered.indexOf('Jan 5, 2024 · Wire &amp; Co') !== -1);
     assert.ok(rendered.indexOf('<span class="article-title">Bad news</span>') !== -1);
+    assert.ok(rendered.indexOf('<span class="article-title">Script scheme</span>') !== -1);
+    assert.ok(rendered.indexOf('<span class="article-title">Data scheme</span>') !== -1);
 
     // The article list is capped at ten rows and an empty list has its own state.
     evalPage(`newsItems = Array.from({length: 12}, function (_, i) {

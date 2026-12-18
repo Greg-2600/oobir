@@ -6,7 +6,7 @@ import os
 import time
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 import api_errors
@@ -100,8 +100,10 @@ def flush_cache(endpoint: str | None = None, symbol: str | None = None):
 
     If both are omitted, entire cache is cleared.
     """
-    if symbol is not None and symbol.strip() and not api_errors.is_valid_symbol(symbol):
-        raise HTTPException(status_code=400, detail=api_errors.INVALID_SYMBOL_DETAIL)
+    if symbol is not None:
+        symbol = api_errors.require_symbol(symbol)
+    if endpoint is not None:
+        endpoint = api_errors.normalize_endpoint(endpoint)
     try:
         count = db.clear_cache(endpoint=endpoint, symbol=symbol)
     except Exception as exc:  # pylint: disable=broad-except

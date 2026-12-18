@@ -2136,8 +2136,11 @@ function renderFundamentals(data, container) {
         }
 
         const infoItems = [];
-        if (website) {
-            infoItems.push(`<strong>Website:</strong> <a href="${escapeHtml(website)}" target="_blank" rel="noopener noreferrer" style="color: #3b82f6;">${escapeHtml(website)}</a>`);
+        const safeWebsite = safeExternalUrl(website);
+        if (safeWebsite) {
+            infoItems.push(`<strong>Website:</strong> <a href="${escapeHtml(safeWebsite)}" target="_blank" rel="noopener noreferrer" style="color: #3b82f6;">${escapeHtml(safeWebsite)}</a>`);
+        } else if (website) {
+            infoItems.push(`<strong>Website:</strong> ${escapeHtml(website)}`);
         }
         if (employees) {
             infoItems.push(`<strong>Employees:</strong> ${Number(employees).toLocaleString()}`);
@@ -2460,7 +2463,7 @@ function renderPriceHistory(data, container) {
         let newsMarker = '';
         if (newsOnDate.length > 0) {
             const newsTitle = newsOnDate.map(n => n.title).join('\\n');
-            const firstNewsLink = newsOnDate[0].link;
+            const safeNewsLink = safeExternalUrl(newsOnDate[0].link);
             const sentiment = newsOnDate[0].sentiment || 'neutral';
 
             // Choose emoji and color based on sentiment
@@ -2474,7 +2477,13 @@ function renderPriceHistory(data, container) {
                 sentimentColor = '#b91c1c';
             }
 
-            newsMarker = '<a href="' + escapeHtml(firstNewsLink) + '" target="_blank" rel="noopener noreferrer" style="position: absolute; top: -8px; left: 50%; transform: translateX(-50%); font-size: 18px; cursor: pointer; z-index: 10; text-decoration: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.3)); color: ' + sentimentColor + ';" title="' + escapeHtml(newsTitle) + '">' + sentimentEmoji + '</a>';
+            const markerStyle = 'position: absolute; top: -8px; left: 50%; transform: translateX(-50%); font-size: 18px; cursor: pointer; z-index: 10; text-decoration: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.3)); color: ' + sentimentColor + ';';
+            const markerTitle = ' title="' + escapeHtml(newsTitle) + '"';
+            if (safeNewsLink) {
+                newsMarker = '<a href="' + escapeHtml(safeNewsLink) + '" target="_blank" rel="noopener noreferrer" style="' + markerStyle + '"' + markerTitle + '>' + sentimentEmoji + '</a>';
+            } else {
+                newsMarker = '<span style="' + markerStyle + '"' + markerTitle + '>' + sentimentEmoji + '</span>';
+            }
         }
 
         // Build indicator HTML
@@ -2931,12 +2940,13 @@ function renderNews(data, container) {
             || item.publisher
             || item.source
             || 'Unknown source';
-        const link = content.canonicalUrl?.url
+        const link = safeExternalUrl(
+            content.canonicalUrl?.url
             || content.clickThroughUrl?.url
             || content.link
             || item.link
             || item.url
-            || '#';
+        );
         const ts = content.pubDate
             || content.publish_time
             || item.pubDate
@@ -2967,8 +2977,12 @@ function renderNews(data, container) {
     const html = prepared.slice(0, 5).map((article, index) => {
         const dateStr = article.date ? article.date.toLocaleDateString() : '';
         const idDate = dateStr ? dateStr.replace(/\//g, '-') : 'undated';
+        const safeLink = safeExternalUrl(article.link);
+        const titleHtml = safeLink
+            ? `<a href="${escapeHtml(safeLink)}" target="_blank" rel="noopener noreferrer" class="news-title">${escapeHtml(article.title)}</a>`
+            : `<span class="news-title">${escapeHtml(article.title)}</span>`;
         return `<div class="news-item" id="news-${escapeHtml(idDate)}-${index}">
-            <a href="${escapeHtml(article.link)}" target="_blank" rel="noopener noreferrer" class="news-title">${escapeHtml(article.title)}</a>
+            ${titleHtml}
             <div class="news-meta">${escapeHtml(article.source)}${dateStr ? ' • ' + escapeHtml(dateStr) : ''}</div>
         </div>`;
     }).join('');
@@ -3856,6 +3870,16 @@ function escapeHtml(text) {
         .replace(/>/g, '&gt;')
         .replace(/\x22/g, '&quot;')
         .replace(/\x27/g, '&#39;');
+}
+
+// Shared guard for provider-supplied links: only absolute http:// and
+// https:// URLs may become hrefs. Missing or unsafe values return ''.
+function safeExternalUrl(value) {
+    if (typeof value !== 'string') return '';
+    const trimmed = value.trim();
+    if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed)) return '';
+    if (!/^https?:\/\/[^\s/?#]+(?:[/?#]\S*)?$/i.test(trimmed)) return '';
+    return trimmed;
 }
 
 // Tooltip system for explaining metrics to non-traders

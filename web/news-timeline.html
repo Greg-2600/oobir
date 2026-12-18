@@ -187,13 +187,13 @@
         const summary = firstText(
             item.summary, content.summary, content.description, item.description
         ) || '';
-        const link = firstText(
+        const link = safeExternalUrl(firstText(
             item.link,
             content.canonicalUrl && content.canonicalUrl.url,
             content.clickThroughUrl && content.clickThroughUrl.url,
             content.link,
             item.url
-        );
+        )) || null;
         const rawDate = item.publishedAt
             || content.pubDate
             || content.displayTime
@@ -212,6 +212,16 @@
         return String(value ?? '').replace(/[&<>\x22\x27]/g, char => ({
             '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
         }[char]));
+    }
+
+    // Shared guard for provider-supplied links: only absolute http:// and
+    // https:// URLs may become hrefs. Missing or unsafe values return ''.
+    function safeExternalUrl(value) {
+        if (typeof value !== 'string') return '';
+        const trimmed = value.trim();
+        if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed)) return '';
+        if (!/^https?:\/\/[^\s/?#]+(?:[/?#]\S*)?$/i.test(trimmed)) return '';
+        return trimmed;
     }
 
     async function loadNews() {
@@ -333,8 +343,9 @@
                 : '';
             const meta = [date, item.source].filter(Boolean).join(' · ');
             const title = escapeHtml(item.title);
-            const titleHtml = item.link
-                ? `<a class="article-title" href="${escapeHtml(item.link)}" target="_blank" rel="noopener noreferrer">${title}</a>`
+            const safeLink = safeExternalUrl(item.link);
+            const titleHtml = safeLink
+                ? `<a class="article-title" href="${escapeHtml(safeLink)}" target="_blank" rel="noopener noreferrer">${title}</a>`
                 : `<span class="article-title">${title}</span>`;
             return `<div class="news-article">
                 <div class="article-header">
