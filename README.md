@@ -5,7 +5,7 @@
 ![Docker](https://img.shields.io/badge/Cloud_Native-Docker-blue?logo=docker)
 ![AI](https://img.shields.io/badge/AI-Ollama_LLM-purple?logo=ai)
 ![HTML5](https://img.shields.io/badge/Web_UI-HTML5_CSS3_JS-orange?logo=html5)
-![Tests](https://img.shields.io/badge/Tests-1779_Passing-brightgreen)
+![Tests](https://img.shields.io/badge/Tests-1817_Passing-brightgreen)
 ![Status](https://img.shields.io/badge/Status-Production_Ready-success)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23966299.svg)](https://doi.org/10.5281/zenodo.23966299)
 [![CI](https://github.com/Greg-2600/oobir/actions/workflows/ci.yml/badge.svg)](https://github.com/Greg-2600/oobir/actions/workflows/ci.yml)
@@ -1318,7 +1318,7 @@ run that does not need authentication. See
 **Data Endpoints (16):**
 
 - `GET /api/fundamentals/{symbol}` - Company fundamentals
-- `GET /api/price-history/{symbol}` - Historical price data; optional `start` and `end` query parameters (`YYYY-MM-DD`) filter the returned rows
+- `GET /api/price-history/{symbol}` - Historical price data; optional `start` and `end` query parameters (`YYYY-MM-DD`) filter the returned rows. Supplied bounds must be valid calendar dates with `start` on or before `end`; malformed, impossible, or reversed dates return HTTP 422 before any market-data call.
 - `GET /api/analyst-targets/{symbol}` - Analyst consensus
 - `GET /api/calendar/{symbol}` - Earnings/events calendar
 - `GET /api/income-stmt/{symbol}` - Quarterly income statement
@@ -1332,7 +1332,7 @@ run that does not need authentication. See
 - `GET /api/batch/price-history?symbols=AAPL,MSFT` - Bulk price history for browser callers (comma-separated query, up to 500 symbols)
 - `POST /api/batch/price-history` - Bulk price history for multiple tickers (body: JSON array, e.g. `["AAPL","MSFT"]`; up to 500 symbols per request)
 - `GET /api/batch/calendar?symbols=AAPL,MSFT` - Bulk earnings calendars (comma-separated query); returns a dict keyed by symbol, and a provider failure for one symbol is isolated to that entry
-- `GET /api/batch/predict?symbols=AAPL,MSFT&horizon=5` - Bulk ML directional predictions (comma-separated query, up to 500 symbols; optional `horizon`); returns a dict keyed by symbol, with per-symbol `error` and `detail` fields when one prediction fails
+- `GET /api/batch/predict?symbols=AAPL,MSFT&horizon=5` - Bulk ML directional predictions (comma-separated query, up to 500 symbols; optional `horizon` accepts `1..60` and returns HTTP 422 outside that range or when non-numeric); returns a dict keyed by symbol, with per-symbol `error` and `detail` fields when one prediction fails
 
 **Ownership & Analyst Data Endpoints (4):**
 
@@ -1369,9 +1369,9 @@ run that does not need authentication. See
 
 **Machine Learning Prediction Endpoints** (scikit-learn, no LLM in the request path):
 
-- `GET /api/predict/{symbol}?horizon=5` - ML directional forecast (direction + up/flat/down probabilities); when no model artifact exists it falls back to a transparent trend baseline with `baseline` set to `true`
-- `GET /api/predict/{symbol}/backtest?horizon=5` - Walk-forward backtest metrics for a single symbol
-- `GET /api/predict/{symbol}/features?top_n=5` - Top model feature contributions
+- `GET /api/predict/{symbol}?horizon=5` - ML directional forecast (direction + up/flat/down probabilities); optional `horizon` accepts `1..60` and returns HTTP 422 outside that range or when non-numeric; when no model artifact exists it falls back to a transparent trend baseline with `baseline` set to `true`
+- `GET /api/predict/{symbol}/backtest?horizon=5` - Walk-forward backtest metrics for a single symbol; optional `horizon` accepts `1..60` and returns HTTP 422 outside that range or when non-numeric
+- `GET /api/predict/{symbol}/features?top_n=5` - Top model feature contributions; optional `top_n` defaults to `5`, accepts `1..50`, and returns HTTP 422 outside that range before the model loads
 - `GET /api/predict/{symbol}/explore` - Interactive model-lab experiment (see knobs below)
 - `GET /api/ml/options` - Selectable models, feature groups, defaults, and bounds for the lab
 
@@ -1852,7 +1852,7 @@ docker compose exec app pytest tests/ -v
 - ✅ **Database caching behavior verified**: Cache hits/misses tested in all endpoints
 - ✅ **Cache behavior verified**: Tests validate `set_cached_data()` is called exactly once per successful request
 - ✅ **Manual browser smoke tests**: The `workflow_dispatch`-only `ui-selenium.yml` workflow runs two targeted Selenium user flows on headless Chrome when an operator triggers it; it is not a CI gate
-- ✅ **Code coverage**: 98.08% overall across 1,779 passing tests (1,789 collected, 10 skipped) — flow_api.py (100%), flow.py (100%), db_timescale.py (100%), scripts/daily_sync.py (100%), ml/config.py (100%), ml/explore.py (100%), ml/labels.py (100%), ml/backtest.py (100%)
+- ✅ **Code coverage**: 98.11% overall across 1,817 passing tests (1,827 collected, 10 skipped) — flow_api.py (100%), flow.py (100%), db_timescale.py (100%), scripts/daily_sync.py (100%), ml/config.py (100%), ml/explore.py (100%), ml/labels.py (100%), ml/backtest.py (100%)
 
 #### Test Files
 
