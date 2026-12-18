@@ -983,7 +983,7 @@ def _normalize_batch_symbols(symbols: list[str]) -> list[str]:
         if not _SYMBOL_PATTERN.fullmatch(candidate):
             raise HTTPException(
                 status_code=400,
-                detail=f"Ticker symbol at index {index} is not valid",
+                detail=api_errors.INVALID_SYMBOL_DETAIL,
             )
         if candidate not in seen:
             seen.add(candidate)
