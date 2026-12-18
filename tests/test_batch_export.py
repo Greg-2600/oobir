@@ -572,6 +572,102 @@ class TestBatchSymbolValidation(unittest.TestCase):
                 )
                 self.assertEqual(response.status_code, 422)
 
+    def test_batch_symbols_limit_still_applies_to_repeated_symbols(self):
+        symbols = ["AAPL"] * (flow_api.MAX_BATCH_SYMBOLS + 1)
+        with self.assertRaises(HTTPException) as ctx:
+            flow_api._normalize_batch_symbols(symbols)
+        self.assertEqual(ctx.exception.status_code, 422)
+
+    def test_batch_fundamentals_deduplicates_symbols(self):
+        calls = []
+
+        def fake_payload(symbol):
+            calls.append(symbol)
+            return {"symbol": symbol}
+
+        with (
+            patch(
+                "flow_api.get_fundamentals_payload",
+                side_effect=fake_payload,
+            ),
+            patch("flow_api.db.get_cached_data", return_value=None),
+            patch("flow_api.db.set_cached_data"),
+            patch("flow_api.db_timescale.get_conn", side_effect=RuntimeError("down")),
+        ):
+            response = self.client.post(
+                "/api/batch/fundamentals",
+                json=[" aapl ", "AAPL", "msft", "MSFT", "aapl"],
+                headers={"X-API-Key": self.api_key},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(calls, ["AAPL", "MSFT"])
+        self.assertEqual(list(response.json()), ["AAPL", "MSFT"])
+
+    def test_batch_price_history_deduplicates_symbols(self):
+        calls = []
+
+        def fake_payload(symbol):
+            calls.append(symbol)
+            return {"data": [{"Close": 1.0}]}
+
+        with (
+            patch(
+                "flow_api.get_price_history_payload",
+                side_effect=fake_payload,
+            ),
+            patch("flow_api.db.get_cached_data", return_value=None),
+            patch("flow_api.db.set_cached_data"),
+            patch("flow_api.db_timescale.get_conn", side_effect=RuntimeError("down")),
+        ):
+            response = self.client.post(
+                "/api/batch/price-history",
+                json=[" aapl ", "AAPL", "msft", "MSFT", "aapl"],
+                headers={"X-API-Key": self.api_key},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(calls, ["AAPL", "MSFT"])
+        self.assertEqual(list(response.json()), ["AAPL", "MSFT"])
+
+    def test_batch_calendar_deduplicates_symbols(self):
+        calls = []
+
+        def fake_calendar(symbol):
+            calls.append(symbol)
+            return {"symbol": symbol}
+
+        with (
+            patch("flow.get_calendar", side_effect=fake_calendar),
+            patch("flow_api.db.get_cached_data", return_value=None),
+            patch("flow_api.db.set_cached_data"),
+        ):
+            response = self.client.get(
+                "/api/batch/calendar?symbols= aapl ,AAPL,msft,MSFT,aapl",
+                headers={"X-API-Key": self.api_key},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(calls, ["AAPL", "MSFT"])
+        self.assertEqual(list(response.json()), ["AAPL", "MSFT"])
+
+    def test_batch_predict_deduplicates_symbols(self):
+        calls = []
+
+        def fake_predict(symbol, horizon):
+            calls.append((symbol, horizon))
+            return {"symbol": symbol, "horizon_days": horizon or 5}
+
+        with (
+            patch("flow_api._prefetch_ml_price_history") as prefetch,
+            patch("routers.ml.predict_payload", side_effect=fake_predict),
+        ):
+            response = self.client.get(
+                "/api/batch/predict?symbols=AAPL,aapl,MSFT,msft,AAPL",
+                headers={"X-API-Key": self.api_key},
+            )
+        self.assertEqual(response.status_code, 200)
+        prefetch.assert_called_once_with(["AAPL", "MSFT"])
+        self.assertEqual(calls, [("AAPL", None), ("MSFT", None)])
+        self.assertEqual(list(response.json()), ["AAPL", "MSFT"])
+
 
 class TestExportEndpoints(unittest.TestCase):
     """Test cases for data export endpoints."""

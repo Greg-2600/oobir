@@ -354,6 +354,56 @@ class TestPredictEndpoints(unittest.TestCase):
         data = resp.json()
         self.assertLessEqual(len(data["features"]), 3)
 
+    @patch("ml.model.Predictor.feature_importance")
+    @patch("flow_api._require_predictor")
+    @patch("flow_api._ml_price_frame")
+    def test_features_endpoint_rejects_invalid_top_n_before_model_load(
+        self, mock_frame, mock_predictor, mock_importance
+    ):
+        for value in ("0", "-1", "51", "abc"):
+            with self.subTest(value=value):
+                resp = self.client.get(
+                    f"/api/predict/{self.symbol}/features?top_n={value}"
+                )
+                self.assertEqual(resp.status_code, 422)
+        mock_frame.assert_not_called()
+        mock_predictor.assert_not_called()
+        mock_importance.assert_not_called()
+
+    @patch("ml.model.Predictor.feature_importance")
+    @patch("flow_api._require_predictor")
+    @patch("flow_api._ml_price_frame")
+    def test_features_endpoint_defaults_top_n_to_five(
+        self, mock_frame, mock_predictor, mock_importance
+    ):
+        predictor = MagicMock(version="test-model")
+        mock_predictor.return_value = predictor
+        mock_importance.return_value = [{"feature": "ret_1", "importance": 0.5}]
+
+        resp = self.client.get(f"/api/predict/{self.symbol}/features")
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["features"], mock_importance.return_value)
+        mock_importance.assert_called_once_with(predictor, 5)
+
+    @patch("ml.model.Predictor.feature_importance")
+    @patch("flow_api._require_predictor")
+    @patch("flow_api._ml_price_frame")
+    def test_features_endpoint_accepts_top_n_bounds(
+        self, mock_frame, mock_predictor, mock_importance
+    ):
+        predictor = MagicMock(version="test-model")
+        mock_predictor.return_value = predictor
+        mock_importance.return_value = []
+
+        for top_n in (1, 50):
+            with self.subTest(top_n=top_n):
+                resp = self.client.get(
+                    f"/api/predict/{self.symbol}/features?top_n={top_n}"
+                )
+                self.assertEqual(resp.status_code, 200)
+                mock_importance.assert_called_with(predictor, top_n)
+
 
 class TestFeatureSelection(unittest.TestCase):
     def test_resolve_feature_columns_subset(self):

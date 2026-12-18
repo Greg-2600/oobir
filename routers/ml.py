@@ -360,7 +360,7 @@ def predict_explore(symbol: str, params: Annotated[ExploreParams, Depends()]):
 
 
 @router.get("/api/predict/{symbol}/features")
-def predict_features(symbol: str, top_n: int = 5):
+def predict_features(symbol: str, top_n: int = Query(default=5, ge=1, le=50)):
     """Return the top model feature contributions for a symbol."""
     symbol = symbol.upper()
     logger.info("ML features requested for %s", symbol)

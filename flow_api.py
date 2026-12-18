@@ -961,7 +961,7 @@ def _pearson_correlation(left: list[float], right: list[float]) -> float:
 
 
 def _normalize_batch_symbols(symbols: list[str]) -> list[str]:
-    """Validate and normalize ticker symbols from a batch request body."""
+    """Validate, normalize, and deduplicate ticker symbols from a batch body."""
     if not symbols:
         raise HTTPException(
             status_code=422, detail="At least one ticker symbol is required"
@@ -973,6 +973,7 @@ def _normalize_batch_symbols(symbols: list[str]) -> list[str]:
         )
 
     normalized = []
+    seen = set()
     for index, symbol in enumerate(symbols):
         if not isinstance(symbol, str):
             raise HTTPException(
@@ -985,7 +986,9 @@ def _normalize_batch_symbols(symbols: list[str]) -> list[str]:
                 status_code=400,
                 detail=f"Ticker symbol at index {index} is not valid",
             )
-        normalized.append(candidate)
+        if candidate not in seen:
+            seen.add(candidate)
+            normalized.append(candidate)
     return normalized
 
 
