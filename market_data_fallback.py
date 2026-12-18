@@ -17,6 +17,7 @@ from __future__ import annotations
 import csv
 import io
 import logging
+import math
 import re
 import threading
 from collections.abc import Callable, Iterable, Sequence
@@ -58,7 +59,7 @@ _PROVIDERS_LOCK = threading.RLock()
 def _validate_provider(provider: PriceHistoryProvider) -> None:
     if not isinstance(provider, PriceHistoryProvider):
         raise TypeError("provider must be a PriceHistoryProvider")
-    if not provider.name or not provider.name.strip():
+    if not isinstance(provider.name, str) or not provider.name.strip():
         raise ValueError("provider name must not be empty")
     if not callable(provider.fetch):
         raise TypeError("provider fetch must be callable")
@@ -139,29 +140,50 @@ def _number(value):
 
 def _parse_stooq_csv(text: str) -> list[dict]:
     """Parse Stooq's daily CSV into the row shape used by the price-history API."""
-    reader = csv.DictReader(io.StringIO(text))
-    fieldnames = reader.fieldnames or []
-    if "Date" not in fieldnames or "Close" not in fieldnames:
+    if not isinstance(text, str):
+        return []
+    try:
+        reader = csv.DictReader(io.StringIO(text))
+        fieldnames = reader.fieldnames or []
+        if "Date" not in fieldnames or "Close" not in fieldnames:
+            return []
+
+        rows = []
+        for raw in reader:
+            close = _number(raw.get("Close"))
+            if close is None:
+                continue
+            rows.append(
+                {
+                    "Date": raw.get("Date", ""),
+                    "Open": _number(raw.get("Open")),
+                    "High": _number(raw.get("High")),
+                    "Low": _number(raw.get("Low")),
+                    "Close": close,
+                    "Volume": _number(raw.get("Volume")),
+                    "Dividends": 0.0,
+                    "Stock Splits": 0.0,
+                }
+            )
+        return rows
+    except (csv.Error, TypeError, UnicodeError):
         return []
 
-    rows = []
-    for raw in reader:
-        close = _number(raw.get("Close"))
-        if close is None:
-            continue
-        rows.append(
-            {
-                "Date": raw.get("Date", ""),
-                "Open": _number(raw.get("Open")),
-                "High": _number(raw.get("High")),
-                "Low": _number(raw.get("Low")),
-                "Close": close,
-                "Volume": _number(raw.get("Volume")),
-                "Dividends": 0.0,
-                "Stock Splits": 0.0,
-            }
-        )
-    return rows
+
+def _valid_price_rows(rows: object) -> bool:
+    """Return whether a provider payload is a non-empty list of valid rows."""
+    if not isinstance(rows, list) or not rows:
+        return False
+    for row in rows:
+        if not isinstance(row, dict):
+            return False
+        date = row.get("Date")
+        if date is None or not str(date).strip():
+            return False
+        close = _number(row.get("Close"))
+        if close is None or not math.isfinite(close):
+            return False
+    return True
 
 
 def _fetch_from_stooq(symbol: str, max_rows: int = 121) -> list[dict] | None:
@@ -177,16 +199,35 @@ def _fetch_from_stooq(symbol: str, max_rows: int = 121) -> list[dict] | None:
             timeout=STOOQ_TIMEOUT_SECONDS,
         )
         response.raise_for_status()
+        text = response.text
     except Exception as exc:  # pylint: disable=broad-except
         logger.warning(
             "Fallback price-history provider %s failed for %s: %s",
             STOOQ_PROVIDER_NAME,
             symbol,
-            str(exc),
+            type(exc).__name__,
         )
         return None
 
-    rows = _parse_stooq_csv(response.text)
+    if not isinstance(text, str):
+        logger.warning(
+            "Fallback price-history provider %s returned malformed data for %s",
+            STOOQ_PROVIDER_NAME,
+            symbol,
+        )
+        return None
+
+    try:
+        rows = _parse_stooq_csv(text)
+    except Exception as exc:  # pylint: disable=broad-except
+        logger.warning(
+            "Fallback price-history provider %s failed for %s: %s",
+            STOOQ_PROVIDER_NAME,
+            symbol,
+            type(exc).__name__,
+        )
+        return None
+
     if not rows:
         logger.warning(
             "Fallback price-history provider %s returned no rows for %s",
@@ -222,18 +263,50 @@ def fetch_price_history(
         selected = tuple(providers)
 
     for provider in selected:
+        provider_name = getattr(provider, "name", None)
+        if not isinstance(provider_name, str) or not provider_name.strip():
+            provider_name = "unknown"
+        fetch = getattr(provider, "fetch", None)
+        if not callable(fetch):
+            logger.warning(
+                "Price-history provider %s is invalid for %s",
+                provider_name,
+                symbol,
+            )
+            continue
         try:
-            rows = provider.fetch(symbol, max_rows)
+            rows = fetch(symbol, max_rows)
         except Exception as exc:  # pylint: disable=broad-except
             logger.warning(
                 "Price-history provider %s failed for %s: %s",
-                provider.name,
+                provider_name,
                 symbol,
-                str(exc),
+                type(exc).__name__,
             )
             continue
-        if rows:
-            return rows[-max_rows:] if max_rows > 0 else rows
+        if rows is None:
+            continue
+        if not isinstance(rows, list):
+            logger.warning(
+                "Price-history provider %s returned malformed rows for %s",
+                provider_name,
+                symbol,
+            )
+            continue
+        if not rows:
+            continue
+        try:
+            valid = _valid_price_rows(rows)
+        except Exception:  # pylint: disable=broad-except
+            valid = False
+        if not valid:
+            logger.warning(
+                "Price-history provider %s returned malformed rows for %s",
+                provider_name,
+                symbol,
+            )
+            continue
+        return rows[-max_rows:] if max_rows > 0 else rows
     return None
 
 
