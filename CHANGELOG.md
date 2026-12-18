@@ -9,6 +9,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_web_app_search_stock_loaders.py` executes the `web/app.js`
+  search and stock-load helpers (`handleSearch`, `loadAllStocks`, and
+  `loadStockData`) in Node. It covers search validation, landing-page ticker
+  extraction and caps, results-page rendering, deferred section loaders,
+  snapshot fallbacks, HTTP failures, and aborted loads. Landing-screen
+  extraction now ignores malformed entries and the stock header tolerates a
+  missing element.
 - `tests/test_web_app_state_storage.py` executes the `web/app.js`
   revisit-marker and compare-state storage helpers (`isRevisitMarkersEnabled`,
   `getLastViewSnapshots`, `getCompareTickers`, and `saveCompareSets`) in Node.

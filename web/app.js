@@ -1424,17 +1424,17 @@ async function loadAllStocks() {
             const allRecommendations = [];
             if (data) {
                 const tickers = Array.isArray(data) ? data :
-                               data.stocks ? data.stocks :
-                               data.data ? data.data : [];
+                               Array.isArray(data.stocks) ? data.stocks :
+                               Array.isArray(data.data) ? data.data : [];
                 allRecommendations.push(...tickers);
             }
 
             const uniqueRecommendations = Array.from(new Set(
                 allRecommendations.map(item => {
-                    if (typeof item === 'string') return item.toUpperCase();
-                    if (item.ticker) return item.ticker.toUpperCase();
-                    if (item.symbol) return item.symbol.toUpperCase();
-                    return null;
+                    if (typeof item === 'string') return item.trim().toUpperCase();
+                    if (!item || typeof item !== 'object') return null;
+                    const rawTicker = item.ticker || item.symbol;
+                    return rawTicker ? String(rawTicker).trim().toUpperCase() : null;
                 }).filter(Boolean)
             )).slice(0, 12);
 
@@ -1738,7 +1738,8 @@ async function loadStockData(ticker, replaceHistory = false) {
     }
 
     // Update stock header
-    document.getElementById('stock-symbol').textContent = ticker;
+    const stockSymbolEl = document.getElementById('stock-symbol');
+    if (stockSymbolEl) stockSymbolEl.textContent = ticker;
 
     // Initialize News & Sentiment
     initializeNewsSentiment(ticker);
