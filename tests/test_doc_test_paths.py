@@ -1,9 +1,10 @@
 """Offline contract: test paths named in supporting docs resolve to files.
 
-Every ``tests/...py`` path named in ``docs/*.md``, ``DEPLOY.md``, or
-``tests/ui/README.md`` must resolve to an existing test file in the
-repository. Paths in commands, code spans, labels, and pytest node ids are
-covered, while placeholder notation such as ``tests/...py`` is ignored.
+Every ``tests/...py`` path named in ``ROADMAP.md``, ``CHANGELOG.md``,
+``AGENTS.md``, ``DEPLOY.md``, ``tests/ui/README.md``, or ``docs/*.md`` must
+resolve to an existing test file in the repository. Paths in commands, code
+spans, labels, and pytest node ids are covered, while placeholder notation
+such as ``tests/...py`` is ignored.
 """
 
 import re
@@ -12,6 +13,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DOC_FILES = [
     ROOT / "DEPLOY.md",
+    ROOT / "ROADMAP.md",
+    ROOT / "CHANGELOG.md",
+    ROOT / "AGENTS.md",
     ROOT / "tests" / "ui" / "README.md",
     *sorted((ROOT / "docs").glob("*.md")),
 ]
@@ -74,6 +78,9 @@ def test_doc_files_are_present():
     relative = {path.relative_to(ROOT) for path in DOC_FILES}
     expected = {
         Path("DEPLOY.md"),
+        Path("ROADMAP.md"),
+        Path("CHANGELOG.md"),
+        Path("AGENTS.md"),
         Path("tests/ui/README.md"),
         Path("docs/OPERATIONS.md"),
         Path("docs/ML_PREDICTIONS.md"),
@@ -146,3 +153,35 @@ def test_reports_problems_with_the_document_name(tmp_path):
     assert _doc_test_path_problems(tmp_path, [doc]) == [
         "docs/GUIDE.md: 'tests/test_missing.py': target does not exist"
     ]
+
+
+def test_reports_missing_paths_in_root_docs(tmp_path):
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "test_present.py").write_text("", encoding="utf-8")
+    doc = tmp_path / "ROADMAP.md"
+    doc.write_text(
+        "See `tests/test_present.py` and `tests/test_missing.py`.\n",
+        encoding="utf-8",
+    )
+
+    assert _doc_test_path_problems(tmp_path, [doc]) == [
+        "ROADMAP.md: 'tests/test_missing.py': target does not exist"
+    ]
+
+
+def test_documented_placeholders_are_ignored(tmp_path):
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "test_present.py").write_text("", encoding="utf-8")
+    doc = tmp_path / "AGENTS.md"
+    doc.write_text(
+        "Ignore `tests/...py` and tests/\u2026py placeholders, "
+        "but check `tests/test_present.py`.\n",
+        encoding="utf-8",
+    )
+
+    assert _extract_test_paths(doc.read_text(encoding="utf-8")) == [
+        "tests/test_present.py"
+    ]
+    assert _doc_test_path_problems(tmp_path, [doc]) == []
