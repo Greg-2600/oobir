@@ -3356,7 +3356,15 @@ function renderDecisionSummary() {
     }
 
     const portfolioQuery = encodeURIComponent(buildPortfolioContext(ticker).join(','));
-    fetch(`${API_BASE_URL}/api/decision-engine/${encodeURIComponent(ticker)}?portfolio=${portfolioQuery}`)
+    const requestSignal = activeLoadController ? activeLoadController.signal : undefined;
+    const isStale = () => {
+        if (requestSignal && requestSignal.aborted) return true;
+        const latestTicker = normalizeCompareTicker(
+            currentTicker || document.getElementById('stock-symbol').textContent || ''
+        );
+        return latestTicker !== ticker;
+    };
+    fetch(`${API_BASE_URL}/api/decision-engine/${encodeURIComponent(ticker)}?portfolio=${portfolioQuery}`, { signal: requestSignal })
         .then((response) => {
             if (!response.ok) {
                 throw new Error(`HTTP ${response.status}`);
@@ -3364,16 +3372,19 @@ function renderDecisionSummary() {
             return response.json();
         })
         .then((payload) => {
-            const latestTicker = normalizeCompareTicker(
-                currentTicker || document.getElementById('stock-symbol').textContent || ''
-            );
-            if (latestTicker !== ticker) {
+            if (isStale()) {
                 return;
             }
             decisionEngineCache[ticker] = payload;
             renderDecisionSummaryFromPayload(payload, container);
         })
-        .catch(() => {
+        .catch((error) => {
+            if (error && error.name === 'AbortError') {
+                return;
+            }
+            if (isStale()) {
+                return;
+            }
             renderDecisionSummaryFallback(container);
         });
 }
@@ -3535,19 +3546,32 @@ async function renderTradingStrategy() {
     const container = document.getElementById('trading-strategy');
     if (!container) return;
 
-    const ticker = document.getElementById('stock-symbol').textContent;
+    const ticker = normalizeCompareTicker(currentTicker || document.getElementById('stock-symbol').textContent || '');
     if (!ticker) {
         container.style.display = 'none';
         return;
     }
 
+    const requestSignal = activeLoadController ? activeLoadController.signal : undefined;
+    const isStale = () => {
+        if (requestSignal && requestSignal.aborted) return true;
+        const latestTicker = normalizeCompareTicker(
+            currentTicker || document.getElementById('stock-symbol').textContent || ''
+        );
+        return latestTicker !== ticker;
+    };
+
     try {
-        const response = await fetch(`${API_BASE_URL}/api/trading-strategy/${encodeURIComponent(ticker)}`);
+        const response = await fetch(`${API_BASE_URL}/api/trading-strategy/${encodeURIComponent(ticker)}`, { signal: requestSignal });
         if (!response.ok) {
             throw new Error(`HTTP error! status: ${response.status}`);
         }
 
         const strategy = await response.json();
+
+        if (isStale()) {
+            return;
+        }
 
         if (!strategy || !strategy.strategy_type) {
             container.style.display = 'none';
@@ -3697,6 +3721,12 @@ async function renderTradingStrategy() {
         container.style.display = 'block';
 
     } catch (error) {
+        if (error && error.name === 'AbortError') {
+            return;
+        }
+        if (isStale()) {
+            return;
+        }
         console.error('Error fetching trading strategy:', error);
         container.style.display = 'none';
     }
