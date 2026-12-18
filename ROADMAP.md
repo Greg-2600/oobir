@@ -1,6 +1,6 @@
 # OOBIR roadmap (December 2026)
 
-This is the roadmap for `main` at `420e462` (17 December 2026). It replaces the
+This is the roadmap for `main` at `a629df4` (18 December 2026). It replaces the
 10 December snapshot, which replaced the November plan in pull request
 [#75](https://github.com/Greg-2600/oobir/pull/75). That pull request was closed
 on 4 December 2026 without merging. There was no `ROADMAP.md` on `main` before
@@ -26,12 +26,12 @@ agree on Python 3.13; #90 finished that alignment.
 | Router | File | Lines | What it serves |
 | --- | --- | --- | --- |
 | AI | `routers/ai.py` | 228 | The nine `/api/ai/` routes |
-| Batch and export | `routers/batch_export.py` | 224 | The `/api/batch/` and `/api/export/` routes |
+| Batch and export | `routers/batch_export.py` | 226 | The `/api/batch/` and `/api/export/` routes |
 | Cache | `routers/cache.py` | 61 | `/api/cache/stats` and the two `DELETE` cache routes |
 | Database | `routers/database.py` | 278 | `/api/fundamentals-db`, `/api/fundamentals-db/sectors`, `/api/fundamentals-db/{symbol}`, `/api/db/stats` |
-| Market data | `routers/market_data.py` | 644 | `/api/fundamentals/{symbol}` through `/api/stock-snapshot/{symbol}`, 14 routes |
+| Market data | `routers/market_data.py` | 678 | `/api/fundamentals/{symbol}` through `/api/stock-snapshot/{symbol}`, 14 routes |
 | Metrics | `routers/metrics.py` | 42 | `GET /metrics` |
-| ML | `routers/ml.py` | 381 | The five `/api/ml/` and `/api/predict/` routes |
+| ML | `routers/ml.py` | 383 | The five `/api/ml/` and `/api/predict/` routes |
 | Screener | `routers/screener.py` | 121 | `/api/screen-undervalued` and `/api/screener/money-flow` |
 | Strategy | `routers/strategy.py` | 49 | `/api/trading-strategy/{symbol}` and `/api/decision-engine/{symbol}` |
 | System | `routers/system.py` | 297 | `/api/health`, `/api/version`, `/api/cache-info`, `/api/cache-flush`, `/`, `/health`, `/health/ollama`, `/health/deps` |
@@ -60,7 +60,7 @@ workflows, and the Kubernetes manifests do not set that variable.
 The web UI is 26 HTML pages. All 26 load `web/nav.js`. That script builds one
 list of 24 links, with Briefing last, and collapses it under `max-width:
 768px`. It also appends a shared footer that requests `GET /api/version` on the
-page origin, so the existing web proxy forwards the call. `web/app.js` is 3,981
+page origin, so the existing web proxy forwards the call. `web/app.js` is 4,036
 lines.
 
 Compose publishes the UI on host port 2009 and the API on host port 2010.
@@ -80,14 +80,16 @@ Portfolio, watchlist, and dividend holdings are stored in `localStorage`.
 Export and import landed in #247 through `web/holdings-transfer.js`. Server-side
 storage is still open in pull request
 [#262](https://github.com/Greg-2600/oobir/pull/262); that branch is the only
-in-flight work on the holdings store.
+open work on the holdings store.
 
 Deployment now has three paths. `DEPLOY.md` documents AWS (the default) and
 Azure. `deploy/aws/` is the Lightsail path. `deploy/azure-compose/` is the
 production Compose stack for the 1 GiB free tier Azure VM, merged in #282 and
-tuned down in #307, and its README records the memory budget and first-time k3s
-cutover. `deploy/k8s/` remains as rollback material and is not the current
-production path. `docs/AZURE_K3S.md` still describes the unapplied manifests. `.github/workflows/publish-image.yml`
+tuned down in #307, and the Caddy `memory-whole` site block merged in #354. Its
+README records the memory budget and first-time k3s cutover. `deploy/k8s/`
+remains as rollback material and is not the current production path.
+`docs/AZURE_K3S.md` still describes the unapplied manifests.
+`.github/workflows/publish-image.yml`
 builds `linux/amd64` and pushes `ghcr.io/greg-2600/oobir` on `v*` tags and on
 `workflow_dispatch`. The workflow file has no `environment` key. The README says
 publishing waits for operator approval. Tag `v1.0.0` exists. `CHANGELOG.md`
@@ -99,14 +101,13 @@ Roadmap-relevant pull requests open at the time of writing:
 | --- | --- | --- |
 | [#262](https://github.com/Greg-2600/oobir/pull/262) | Save portfolio, watchlist, and dividend holdings on the server | Adds `holdings_store.py`, `routers/holdings.py`, `web/holdings-sync.js`, tests, and README/operations updates. Leave it to that branch. |
 | [#73](https://github.com/Greg-2600/oobir/pull/73) | Keep Selenium UI smoke manual only and restrict workflow permissions | Touches `ui-selenium.yml` and two SQLite WAL files. It is unrelated to the roadmap items below. |
-| [#354](https://github.com/Greg-2600/oobir/pull/354) | Add a Caddy `memory-whole` site block for the Azure Compose host | Touches `deploy/azure-compose/Caddyfile` and its README. It is deployment config and unrelated to the roadmap items below. |
 
 Routine Dependabot dependency updates are also open. They are not roadmap work
 and no item below depends on them.
 
 ## Done since November
 
-From 1 November through 17 December 2026, `main` gained the CI gate the
+From 1 November through 18 December 2026, `main` gained the CI gate the
 November plan was waiting on, then the security, data, router, test, and deploy
 work below. Pull request numbers are the ones in the merge commits on `main`.
 
@@ -626,6 +627,18 @@ non-numeric values before any ML work while preserving the omitted-horizon
 default. `tests/test_ml.py` and `tests/test_api_error_handling.py` cover 0, 61,
 non-numeric values, the 1 and 60 boundaries, and the omitted default.
 
+The remaining six items in the 17 December Next queue are also done. #364
+hardened `localStorage` and theme access across the shared shell, search,
+sectors, and
+non-holdings inline scripts and added throwing-storage coverage; #365 extended
+the unique-ID check to every `web/*.html` page; #366 guarded non-finite
+formatters and decision-summary values; #367 added zero, flat, and empty guards
+to `web/sectors.js`; #368 added stale-response and abort guards to
+`renderTradingStrategy` and `renderDecisionSummary`; and #369 finished the
+non-holdings heading-order fixes and extended
+`tests/test_web_a11y_heading_order.py`. The three holdings pages remain
+untouched for #262.
+
 ## Next
 
 The previous Next queue is complete: its remaining `web/app.js` helpers and
@@ -635,62 +648,83 @@ renderers run in Node through `tests/test_web_app_shell.py`,
 `tests/test_web_app_transitions.py`, `tests/test_web_app_compare_controls.py`,
 `tests/test_web_app_compare_loaders.py`, `tests/test_web_app_state_storage.py`,
 `tests/test_web_app_search_stock_loaders.py`, and
-`tests/test_web_app_decision_summary_fallback.py`. The queue below is refreshed
-from `main` at `420e462` and leaves the three pages touched by
-[#262](https://github.com/Greg-2600/oobir/pull/262) alone.
+`tests/test_web_app_decision_summary_fallback.py`; #362 through #369 completed
+the API validation and browser fixes from that queue. The queue below is
+refreshed from `main` at `a629df4` and leaves the three pages touched by
+[#262](https://github.com/Greg-2600/oobir/pull/262) alone. It also avoids
+infrastructure, DNS, CI workflow, Dockerfile, secret, and paid-resource changes.
 
-1. **(M)** Harden `localStorage` and theme access in the browser scripts.
-   `web/app.js` (`getPreferredTheme` and `applyTheme`), `web/search.html`'s
-   recent-ticker writer, `web/sectors.js`'s theme setup, and the inline theme
-   blocks on the non-holdings pages call `localStorage.getItem`/`setItem`
-   without a guard; a blocked or full store throws during initialization and
-   aborts the rest of the page script. Wrap the reads and writes with safe
-   fallbacks (stored theme, system preference, then light) and add Node cases
-   with throwing storage and missing `matchMedia` to the existing shell,
-   search, sectors, and page-script tests. Leave `portfolio.html`,
-   `watchlist.html`, and `dividends.html` untouched until #262 lands.
-2. **(S)** Make `web/app.js` number and timestamp formatters reject
-   non-finite or invalid values. `formatCurrency`, `formatNumber`,
-   `formatPercent`, and `formatLargeNumber` only check `isNaN`, so `Infinity`
-   renders as `$Infinity`, `Infinity%`, or `$InfinityT`; `formatElapsedSince`
-   returns `NaNd ago` and `formatSnapshotTimestamp` returns `Invalid Date` for
-   non-numeric input. Use finite-number checks and the existing fallbacks,
-   clamp non-finite decision-summary score, confidence, and component values in
-   `renderDecisionSummaryFromPayload`, and pin the results in
-   `tests/test_web_app_fundamentals_related.py`,
-   `tests/test_web_since_last_view.py`, and
-   `tests/test_web_app_result_panels.py`.
-3. **(M)** Add stale-response and abort guards to the remaining async result
-   panels in `web/app.js`. `renderTradingStrategy` captures no requesting
-   ticker and renders a late response after the user switches tickers, while
-   `renderDecisionSummary` guards its success path but renders a fallback from
-   its error path for a stale request. Capture the requesting ticker, ignore
-   mismatched or aborted responses in both success and error paths, forward
-   the active load signal where practical, and add deterministic Node cases in
-   `tests/test_web_app_result_panels.py` that resolve and reject requests after
-   a ticker switch.
-4. **(M)** Finish the heading-order accessibility fix on the remaining
-   non-holdings pages. `web/backtest.html`, `web/compare-sectors.html`,
-   `web/correlation-matrix.html`, `web/correlations.html`,
-   `web/news-timeline.html`, `web/optimizer.html`, and
-   `web/sector-rotation.html` jump from `h1` to `h3`; promote the top-level card
-   headings to `h2` (including dynamic templates), then extend
-   `tests/test_web_a11y_heading_order.py` from calendar and options to every
-   page except the three holdings pages touched by #262.
-5. **(S)** Extend the duplicate-ID check to every static page.
-   `tests/test_ui_static_files.py` checks unique `id` values only in
-   `index.html`; add an offline `html.parser` check over every `web/*.html`
-   page that ignores script and style bodies, with companion tests for
-   duplicate, script-only, and unique IDs, so copy/paste markup regressions
-   fail before they break section nav, labels, or `document.getElementById`.
-6. **(S)** Guard `web/sectors.js` against flat, zero, and empty price data. When
-   every sector change is zero, `renderHeatmap` divides by a zero `maxAbs` and
-   writes `NaN` into cell backgrounds; `calcChange` and `calcChangesMulti`
-   divide by a zero prior close, and `updateMacroStats` can show `NaN%` when no
-   sector has a valid change. Return `null` for zero or non-finite baselines,
-   use a neutral intensity and color for an all-flat heatmap, handle an empty
-   change list, and add all-flat, zero-close, and empty-stats cases to
-   `tests/test_web_sectors.py`.
+1. **(M)** Tighten the remaining API query and batch validation.
+   `GET /api/predict/{symbol}/features` declares an unbounded integer `top_n`,
+   so `top_n=-1` returns almost the whole stored importance list through
+   `stored[:-1]`, zero returns an empty list, and large values are accepted;
+   bound it with FastAPI `Query` (for example 1..50) so bad values return 422
+   before the model loads. Also deduplicate symbols in
+   `_normalize_batch_symbols` after normalization while preserving first-seen
+   order and the 500-symbol limit, so batch fundamentals, price history,
+   calendar, and predict requests do not repeat lookups or provider calls for
+   the same ticker. Cover invalid `top_n` bounds, the default, and duplicate
+   batch lists in `tests/test_ml.py`, `tests/test_api_error_handling.py`, and
+   `tests/test_batch_export.py`.
+2. **(M)** Guard the remaining non-finite formatters in the static pages and
+   `web/app.js` local helpers. `web/money-flow.html` and `web/stocks.html`
+   `formatCurrency`, `formatLargeNumber`, and `formatPercent` call
+   `parseFloat` without finiteness checks, rendering `$Infinity`, `$NaN`, or
+   `NaN%` for non-finite or non-numeric input; `web/screener.html` `fmtCurrency`,
+   `fmtNum`, `fmtPct`, and
+   `fmtPrice` check only for null. In `web/app.js`, the fundamentals-header
+   `formatLarge` and beta formatting and the option-chain `formatNum`,
+   `formatInt`, and `formatIV` helpers still accept non-finite values. Use
+   `Number.isFinite(Number(value))` guards with the existing fallbacks and pin
+   them in `tests/test_web_money_flow.py`, `tests/test_web_stocks_requests.py`,
+   `tests/test_web_screener.py`,
+   `tests/test_web_app_fundamentals_related.py`, and
+   `tests/test_web_app_option_chain.py`.
+3. **(M)** Make `web/request-queue.js` stop retrying aborts and cap server
+   delays. `fetchWithRetry` treats every rejection, including `AbortError`, as
+   retryable and sleeps through six attempts, `fetchPriceHistoryBatch` accepts
+   no signal and falls back per-symbol after an aborted batch, and
+   `parseRetryAfter` honors arbitrarily large finite `Retry-After` values.
+   Rethrow abort errors immediately, check `options.signal.aborted` before each
+   attempt and after sleeps, cap `Retry-After` at the existing backoff ceiling
+   or a documented limit, and accept and forward an optional signal through
+   the batch and per-symbol paths without retrying or falling back after an
+   abort. Add deterministic Node cases in `tests/test_web_request_queue.py`
+   for pre-aborted requests, abort during sleep, aborted batch fallback, and
+   oversized `Retry-After`.
+4. **(M)** Add stale-response and abort guards to the remaining inline page
+   loaders. `web/screener.html` `fetchData` can be re-triggered by sort, filter,
+   and reset clicks, and a late response overwrites the newer table;
+   `web/options.html` `loadOptionChain` has no ticker or sequence check across
+   its two requests; `web/compare-sectors.html` `loadAndCompare` lets late
+   sector responses mutate shared state after selection changes; and
+   `web/calendar.html` `fetchEarnings`/`loadSpyChart` and
+   `web/economic-calendar.html` `loadEarnings` render late results for an older
+   ticker. Capture a request token or `AbortController` per load, ignore stale
+   successes and errors as well as `AbortError`, and add deterministic Node
+   cases to `tests/test_web_screener.py`, `tests/test_web_options.py`,
+   `tests/test_web_compare_sectors.py`, `tests/test_web_calendar.py`, and
+   `tests/test_web_economic_calendar.py`. Leave the holdings pages alone.
+5. **(S)** Add `rel="noopener noreferrer"` to the remaining generated
+   `target="_blank"` links in `web/app.js`. The company website link in
+   `renderFundamentals`, the price-history news marker, and the news article
+   title links open new tabs without the rel guard, while
+   `web/news-timeline.html` already includes it. Update those templates and
+   add Node assertions in `tests/test_web_app_fundamentals_related.py`,
+   `tests/test_web_app_price_history_targets_calendar.py`, and
+   `tests/test_web_app_news_sentiment.py`, plus an offline static check that
+   literal `target="_blank"` markup in `web/*.html` also has `noopener`.
+6. **(S)** Refresh the README test snapshot and document the validation
+   bounds. The README badge and testing paragraph still report 1,779 passing
+   tests (1,789 collected, 10 skipped) and 98.08% coverage, while the 18
+   December run measures 1,803 passing (1,813 collected, 10 skipped) and
+   98.10%. The README `price-history` and `predict` bullets also omit the 422
+   date and horizon bounds from #362 and #363, and `docs/ML_PREDICTIONS.md`
+   lists 422 only for insufficient history. Refresh the counts, document the
+   date window, horizon 1..60, and the `top_n` bound from the first item, add
+   the missing 422 entries, and extend the docs checks in
+   `tests/test_ml_predictions_docs.py` or
+   `tests/test_ml_predictions_docs_routes.py` to pin the documented bounds.
 
 The remaining browser-script gaps for the three holdings pages that pull
 request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
@@ -701,14 +735,14 @@ change there is a maintainer decision.
 
 1. **(L)** Store portfolio, watchlist, and dividend holdings on the server. The
    export and import path landed in #247, and pull request
-   [#262](https://github.com/Greg-2600/oobir/pull/262) is the in-flight
+   [#262](https://github.com/Greg-2600/oobir/pull/262) is the open
    implementation. Do not duplicate it until that pull request merges or closes.
 2. **(S)** Execute the portfolio, watchlist, and dividends inline page scripts
    in Node once #262 lands, and finish their heading-level and storage-guard
    updates then. That branch edits all three pages, so a test or edit that
    parses their current inline scripts would conflict with it.
 3. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. The
-   current run measures 98.08% with the same flags, so a drop of more than 17
+   current run measures 98.10% with the same flags, so a drop of more than 17
    points still passes. This is a maintainer decision and a CI workflow change;
    automated roadmap pull requests should leave the workflow untouched.
 
@@ -717,7 +751,7 @@ Applying `deploy/k8s/` is no longer the production step. The Azure VM now uses
 
 ## Quality and DevOps
 
-Measured on 17 December 2026 from this tree, using a virtualenv installed from
+Measured on 18 December 2026 from this tree, using a virtualenv installed from
 `requirements.txt` and `dev-requirements.txt` on CPython 3.13.5. CI runs this
 suite on 3.13. The command matches the test job, including the coverage floor:
 
@@ -727,13 +761,13 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,779 |
+| Passed | 1,803 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 1 |
-| Statements | 21,927 |
-| Missed | 420 |
-| Coverage | 98.08% |
+| Statements | 22,192 |
+| Missed | 421 |
+| Coverage | 98.10% |
 | Floor in `ci.yml` | 81% |
 
 The 10 skips are the whole of `tests/test_postgres_integration.py`. The skip
@@ -803,7 +837,7 @@ Open pull requests are listed under [Current state](#current-state).
   small host.
 - Browser coverage in CI is still the two manual Selenium tests in
   `tests/ui/test_ui.py` (the since-last-view badge and the revisit-marker
-  toggle). `web/app.js` is 3,981 lines. The shared mobile nav from #136 has a
+  toggle). `web/app.js` is 4,036 lines. The shared mobile nav from #136 has a
   separate manual Selenium test, `tests/ui/test_nav_mobile.py`, which drives a
   375 by 812 viewport and is not part of `ui-selenium.yml`; the default suite's
   `tests/test_nav_mobile.py` executes the same menu open, Escape, and resize
@@ -856,10 +890,12 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,779 passing tests
-  (1,789 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
-  not a live lock; `tests/test_readme_public_counts.py` only rejects an
-  overstated suite. The coverage floor in `ci.yml` is still 81%.
+- The README's badge and testing paragraph report 1,779 passing tests
+  (1,789 collected, 10 skipped) and 98.08% coverage, while the 18 December run
+  measures 1,803 passing tests (1,813 collected, 10 skipped) and 98.10%
+  coverage. The figures are a snapshot, not a live lock;
+  `tests/test_readme_public_counts.py` only rejects an overstated suite. The
+  coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg
   Baker, Greg, and greg into `Gregory Baker <gregbakerstl@gmail.com>`, so
   `git shortlog` reports one contributor. `dependabot[bot]` and agent co-author
