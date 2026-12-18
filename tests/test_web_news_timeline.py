@@ -321,7 +321,7 @@ function flush() {
     page.renderArticles();
     assert.strictEqual(
         node('news-articles').innerHTML,
-        '<div class="empty-state"><h3>No articles to display</h3></div>'
+        '<div class="empty-state"><h2>No articles to display</h2></div>'
     );
 
     // A blank ticker makes no request.

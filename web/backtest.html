@@ -319,7 +319,7 @@
             gap: 12px;
         }
         .bt-empty .big-icon { font-size: 3rem; }
-        .bt-empty h3 { font-size: 1rem; font-weight: 700; color: var(--text-secondary); }
+        .bt-empty h2 { font-size: 1rem; font-weight: 700; color: var(--text-secondary); }
         .bt-empty p { font-size: 0.82rem; max-width: 400px; line-height: 1.5; }
         .bt-loading { display: flex; align-items: center; justify-content: center; min-height: 300px; gap: 12px; color: var(--text-secondary); }
         .bt-loading .spinner {
@@ -518,7 +518,7 @@
                 <!-- Empty state -->
                 <div id="bt-empty" class="bt-empty">
                     <div class="big-icon">📈</div>
-                    <h3>No backtest results yet</h3>
+                    <h2>No backtest results yet</h2>
                     <p>Enter a ticker, add entry conditions (or use a preset), then click <strong>▶ Run Backtest</strong> to simulate trades on historical data.</p>
                     <p style="color:var(--accent);font-size:0.8rem;">Try: <strong>Ticker: MSFT</strong> + click <strong>RSI &lt;30</strong> preset + <strong>▶ Run Backtest</strong></p>
                 </div>
@@ -824,7 +824,7 @@
         } catch (err) {
             $('bt-loading').style.display = 'none';
             $('bt-empty').style.display = 'flex';
-            $('bt-empty').querySelector('h3').textContent = 'Error: ' + err.message;
+            $('bt-empty').querySelector('h2').textContent = 'Error: ' + err.message;
             $('run-btn').disabled = false;
         }
     }
