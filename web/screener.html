@@ -300,8 +300,8 @@
 
         // ── Formatting helpers ──
         function fmtCurrency(v) {
-            if (v == null) return '—';
             const n = Number(v);
+            if (v == null || !Number.isFinite(n)) return '—';
             const abs = Math.abs(n);
             const sign = n < 0 ? '-' : '';
             if (abs >= 1e12) return sign + '$' + (abs / 1e12).toFixed(2) + 'T';
@@ -310,16 +310,19 @@
             return sign + '$' + abs.toLocaleString();
         }
         function fmtNum(v, dec) {
-            if (v == null) return '—';
-            return Number(v).toFixed(dec ?? 2);
+            const n = Number(v);
+            if (v == null || !Number.isFinite(n)) return '—';
+            return n.toFixed(dec ?? 2);
         }
         function fmtPct(v) {
-            if (v == null) return '—';
-            return (v * 100).toFixed(2) + '%';
+            const n = Number(v);
+            if (v == null || !Number.isFinite(n)) return '—';
+            return (n * 100).toFixed(2) + '%';
         }
         function fmtPrice(v) {
-            if (v == null) return '—';
-            return '$' + Number(v).toFixed(2);
+            const n = Number(v);
+            if (v == null || !Number.isFinite(n)) return '—';
+            return '$' + n.toFixed(2);
         }
         function recBadge(rec) {
             if (!rec) return '';

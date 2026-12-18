@@ -201,6 +201,27 @@ function sample(overrides) {
     assert.strictEqual(evalPage('formatPercent(0)'), '+0.00%');
     assert.strictEqual(evalPage('formatPercent(-1.5)'), '-1.50%');
 
+    // Non-finite and non-numeric inputs keep the N/A fallback. They must not
+    // render $Infinity, $NaN, or NaN%.
+    ['NaN', 'Infinity', '-Infinity', '"Infinity"', '"NaN"', '"nope"'].forEach(function (input) {
+        assert.strictEqual(evalPage('formatCurrency(' + input + ')'), 'N/A', input);
+        assert.strictEqual(evalPage('formatLargeNumber(' + input + ')'), 'N/A', input);
+        assert.strictEqual(evalPage('formatPercent(' + input + ')'), 'N/A', input);
+    });
+    assert.strictEqual(evalPage('formatLargeNumber(undefined)'), 'N/A');
+    assert.strictEqual(evalPage('formatCurrency(undefined)'), 'N/A');
+    assert.strictEqual(evalPage('formatPercent(undefined)'), 'N/A');
+
+    const badCard = evalPage(
+        'createMoneyFlowCard({symbol:"INF", shortName:"Infinite Co",'
+        + ' regularMarketPrice:Infinity, regularMarketChange:NaN,'
+        + ' regularMarketVolume:-Infinity, marketCap:"nope",'
+        + ' moneyFlow:Infinity, periodChangePercent:"NaN"}, 1)'
+    );
+    assert.strictEqual(badCard.innerHTML.indexOf('Infinity'), -1, badCard.innerHTML);
+    assert.strictEqual(badCard.innerHTML.indexOf('NaN'), -1, badCard.innerHTML);
+    assert.ok(badCard.innerHTML.indexOf('N/A') !== -1, badCard.innerHTML);
+
     assert.strictEqual(evalPage('escapeHtml(null)'), '');
     assert.strictEqual(evalPage('escapeHtml("<b>&</b>")'), '&lt;b&gt;&amp;&lt;/b&gt;');
 

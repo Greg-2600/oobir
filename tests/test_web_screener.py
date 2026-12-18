@@ -248,6 +248,31 @@ function sampleRow(overrides) {
 
     assert.strictEqual(evalPage('fmtPrice(null)'), '—');
     assert.strictEqual(evalPage('fmtPrice(12.3)'), '$12.30');
+    assert.strictEqual(evalPage('fmtPrice("12.5")'), '$12.50');
+    assert.strictEqual(evalPage('fmtPct("0.5")'), '50.00%');
+    assert.strictEqual(evalPage('fmtNum(undefined)'), '—');
+
+    // Null stays an em dash, and non-finite or non-numeric input does too.
+    ['null', 'undefined', 'NaN', 'Infinity', '-Infinity', '"nope"', '"NaN"', '"Infinity"'].forEach(function (input) {
+        assert.strictEqual(evalPage('fmtCurrency(' + input + ')'), '—', 'fmtCurrency ' + input);
+        assert.strictEqual(evalPage('fmtNum(' + input + ')'), '—', 'fmtNum ' + input);
+        assert.strictEqual(evalPage('fmtPct(' + input + ')'), '—', 'fmtPct ' + input);
+        assert.strictEqual(evalPage('fmtPrice(' + input + ')'), '—', 'fmtPrice ' + input);
+    });
+    assert.strictEqual(evalPage('fmtNum(Infinity, 1)'), '—');
+
+    evalPage(
+        'renderTable([{ticker:"INF", short_name:"Bad", sector:"Tech",'
+        + ' current_price:Infinity, market_cap:NaN, trailing_pe:"nope",'
+        + ' forward_pe:-Infinity, peg_ratio:Infinity, dividend_yield:NaN,'
+        + ' return_on_equity:Infinity, profit_margins:-Infinity,'
+        + ' revenue_growth:"bad", debt_to_equity:NaN, recommendation_key:null}])'
+    );
+    const nonFiniteHtml = node('table-container').innerHTML;
+    assert.ok(nonFiniteHtml.indexOf('data-ticker="INF"') !== -1, nonFiniteHtml);
+    assert.strictEqual(nonFiniteHtml.indexOf('Infinity'), -1, nonFiniteHtml);
+    assert.strictEqual(nonFiniteHtml.indexOf('NaN'), -1, nonFiniteHtml);
+    assert.ok(nonFiniteHtml.indexOf('>—</td>') !== -1, nonFiniteHtml);
 
     assert.strictEqual(
         evalPage("recBadge('strong_buy')"),

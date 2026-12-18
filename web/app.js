@@ -2068,24 +2068,31 @@ function renderFundamentals(data, container) {
         const avgVolume10 = data.averageDailyVolume10Day || data.averageVolume10days || 0;
 
         const formatLarge = (v) => {
-            if (!v) return '—';
-            if (v >= 1e12) return '$' + (v / 1e12).toFixed(1) + 'T';
-            if (v >= 1e9) return '$' + (v / 1e9).toFixed(1) + 'B';
-            if (v >= 1e6) return (v / 1e6).toFixed(1) + 'M';
-            if (v >= 1e3) return (v / 1e3).toFixed(1) + 'K';
-            return v.toString();
+            const num = Number(v);
+            if (!Number.isFinite(num) || !num) return '—';
+            if (num >= 1e12) return '$' + (num / 1e12).toFixed(1) + 'T';
+            if (num >= 1e9) return '$' + (num / 1e9).toFixed(1) + 'B';
+            if (num >= 1e6) return (num / 1e6).toFixed(1) + 'M';
+            if (num >= 1e3) return (num / 1e3).toFixed(1) + 'K';
+            return num.toString();
         };
 
         let statsHtml = '';
 
-        if (high52 && low52 && price) {
+        if (high52 && low52 && price
+            && Number.isFinite(Number(high52))
+            && Number.isFinite(Number(low52))
+            && Number.isFinite(Number(price))) {
             const pct = ((price - low52) / (high52 - low52) * 100).toFixed(0);
-            statsHtml += `<div class="stat-item"><span class="stat-label">52w Range:</span><span class="stat-value">${formatLarge(low52)} – ${formatLarge(high52)}</span><span style="color:#4b5563;font-size:0.75em;">(${pct}%现在的位置)</span></div>`;
+            if (Number.isFinite(Number(pct))) {
+                statsHtml += `<div class="stat-item"><span class="stat-label">52w Range:</span><span class="stat-value">${formatLarge(low52)} – ${formatLarge(high52)}</span><span style="color:#4b5563;font-size:0.75em;">(${pct}%现在的位置)</span></div>`;
+            }
         }
 
-        if (beta !== undefined && beta !== null) {
-            const betaColor = beta > 1.2 ? '#b91c1c' : beta < 0.8 ? '#047857' : '';
-            statsHtml += `<div class="stat-divider"></div><div class="stat-item"><span class="stat-label">Beta:</span><span class="stat-value" style="${betaColor ? 'color:'+betaColor : ''}">${beta.toFixed(2)}</span></div>`;
+        const betaNum = Number(beta);
+        if (beta !== undefined && beta !== null && Number.isFinite(betaNum)) {
+            const betaColor = betaNum > 1.2 ? '#b91c1c' : betaNum < 0.8 ? '#047857' : '';
+            statsHtml += `<div class="stat-divider"></div><div class="stat-item"><span class="stat-label">Beta:</span><span class="stat-value" style="${betaColor ? 'color:'+betaColor : ''}">${betaNum.toFixed(2)}</span></div>`;
         }
 
         if (volume) {
@@ -3022,11 +3029,19 @@ function renderOptionChain(data, container) {
         }
         return null;
     };
-    const formatNum = (val, decimals = 2) => (val === null || val === undefined || isNaN(val) ? '—' : Number(val).toFixed(decimals));
-    const formatInt = (val) => (val === null || val === undefined || isNaN(val) ? '—' : Number(val).toLocaleString());
-    const formatIV = (val) => {
-        if (val === null || val === undefined || isNaN(val)) return '—';
+    const formatNum = (val, decimals = 2) => {
         const num = Number(val);
+        if (val === null || val === undefined || !Number.isFinite(num)) return '—';
+        return num.toFixed(decimals);
+    };
+    const formatInt = (val) => {
+        const num = Number(val);
+        if (val === null || val === undefined || !Number.isFinite(num)) return '—';
+        return num.toLocaleString();
+    };
+    const formatIV = (val) => {
+        const num = Number(val);
+        if (val === null || val === undefined || !Number.isFinite(num)) return '—';
         return num > 5 ? `${num.toFixed(2)}` : `${(num * 100).toFixed(1)}%`;
     };
     const rows = normalize(data)

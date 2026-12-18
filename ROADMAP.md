@@ -647,6 +647,16 @@ done. `web/screener.html` `fetchData`, `web/options.html` `loadOptionChain`,
 errors, and `AbortError`. The matching Node tests cover out-of-order payloads
 and aborted loads. Holdings pages stay untouched for #262.
 
+The non-finite formatter item from the 18 December Next queue is done.
+`web/money-flow.html` and `web/stocks.html` reject non-finite currency,
+large-number, and percent values and keep the `N/A` fallback.
+`web/screener.html` does the same for `fmtCurrency`, `fmtNum`, `fmtPct`, and
+`fmtPrice`, keeping `—`. The `web/app.js` fundamentals header guards
+`formatLarge` and beta, and skips a 52-week position that would not be a
+finite percentage. The option-chain `formatNum`, `formatInt`, and `formatIV`
+helpers keep `—`. Node tests pin the finite scales and the non-finite
+fallbacks. Holdings pages stay untouched for #262.
+
 ## Next
 
 The previous Next queue is complete: its remaining `web/app.js` helpers and
@@ -674,21 +684,7 @@ infrastructure, DNS, CI workflow, Dockerfile, secret, and paid-resource changes.
    the same ticker. Cover invalid `top_n` bounds, the default, and duplicate
    batch lists in `tests/test_ml.py`, `tests/test_api_error_handling.py`, and
    `tests/test_batch_export.py`.
-2. **(M)** Guard the remaining non-finite formatters in the static pages and
-   `web/app.js` local helpers. `web/money-flow.html` and `web/stocks.html`
-   `formatCurrency`, `formatLargeNumber`, and `formatPercent` call
-   `parseFloat` without finiteness checks, rendering `$Infinity`, `$NaN`, or
-   `NaN%` for non-finite or non-numeric input; `web/screener.html` `fmtCurrency`,
-   `fmtNum`, `fmtPct`, and
-   `fmtPrice` check only for null. In `web/app.js`, the fundamentals-header
-   `formatLarge` and beta formatting and the option-chain `formatNum`,
-   `formatInt`, and `formatIV` helpers still accept non-finite values. Use
-   `Number.isFinite(Number(value))` guards with the existing fallbacks and pin
-   them in `tests/test_web_money_flow.py`, `tests/test_web_stocks_requests.py`,
-   `tests/test_web_screener.py`,
-   `tests/test_web_app_fundamentals_related.py`, and
-   `tests/test_web_app_option_chain.py`.
-3. **(M)** Make `web/request-queue.js` stop retrying aborts and cap server
+2. **(M)** Make `web/request-queue.js` stop retrying aborts and cap server
    delays. `fetchWithRetry` treats every rejection, including `AbortError`, as
    retryable and sleeps through six attempts, `fetchPriceHistoryBatch` accepts
    no signal and falls back per-symbol after an aborted batch, and
@@ -700,7 +696,7 @@ infrastructure, DNS, CI workflow, Dockerfile, secret, and paid-resource changes.
    abort. Add deterministic Node cases in `tests/test_web_request_queue.py`
    for pre-aborted requests, abort during sleep, aborted batch fallback, and
    oversized `Retry-After`.
-4. **(S)** Add `rel="noopener noreferrer"` to the remaining generated
+3. **(S)** Add `rel="noopener noreferrer"` to the remaining generated
    `target="_blank"` links in `web/app.js`. The company website link in
    `renderFundamentals`, the price-history news marker, and the news article
    title links open new tabs without the rel guard, while
@@ -709,7 +705,7 @@ infrastructure, DNS, CI workflow, Dockerfile, secret, and paid-resource changes.
    `tests/test_web_app_price_history_targets_calendar.py`, and
    `tests/test_web_app_news_sentiment.py`, plus an offline static check that
    literal `target="_blank"` markup in `web/*.html` also has `noopener`.
-5. **(S)** Refresh the README test snapshot and document the validation
+4. **(S)** Refresh the README test snapshot and document the validation
    bounds. The README badge and testing paragraph still report 1,779 passing
    tests (1,789 collected, 10 skipped) and 98.08% coverage, while the 18
    December run measures 1,803 passing (1,813 collected, 10 skipped) and
