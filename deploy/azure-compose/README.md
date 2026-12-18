@@ -42,6 +42,14 @@ On the host the deploy creates this layout. The bundle keeps the
 `remote-deploy.sh` replaces `deploy/azure-compose` and `db/init`, but leaves
 `.env`, `pgdata/`, `secrets/`, and `backups/` untouched.
 
+## memory-whole site
+
+The `memory-whole.westcountytech.com` block in `Caddyfile` proxies to the
+separate `memory-whole` Compose project on the VM (`/opt/memory-whole`), which
+joins the external `oobir_default` Docker network. If that container is absent,
+Caddy returns 502 only for `memory-whole.westcountytech.com`; the oobir and
+netweather sites are unaffected.
+
 ## Services and memory budget
 
 The production host is a 1 GiB Standard_B2ats_v2 (the free tier size on an

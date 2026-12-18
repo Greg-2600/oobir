@@ -11,3 +11,13 @@
 {$NETWEATHER_DOMAIN:netweather.westcountytech.com} {
     reverse_proxy {$NETWEATHER_UPSTREAM:10.240.1.5:2600}
 }
+
+# memory-whole (Greg-2600/memory-whole), compose project /opt/memory-whole, added 2026-12-17
+memory-whole.westcountytech.com {
+    encode gzip
+    @private {
+        path *.db *.db-* *.sqlite *.sqlite3 *.sqlite-* /logs/* /.*
+    }
+    respond @private 404
+    reverse_proxy memory-whole:4747
+}
