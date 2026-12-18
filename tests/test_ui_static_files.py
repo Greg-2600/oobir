@@ -2,10 +2,40 @@
 
 import re
 import unittest
+from html.parser import HTMLParser
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = REPO_ROOT / "web"
+
+
+class HTMLIDParser(HTMLParser):
+    """HTML parser extracting element IDs while ignoring script and style bodies."""
+
+    def __init__(self):
+        super().__init__()
+        self.ids: list[str] = []
+        self._in_script = False
+        self._in_style = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tag_lower = tag.lower()
+        if tag_lower == "script":
+            self._in_script = True
+        elif tag_lower == "style":
+            self._in_style = True
+
+        if not self._in_script and not self._in_style:
+            for attr, val in attrs:
+                if attr.lower() == "id" and val:
+                    self.ids.append(val)
+
+    def handle_endtag(self, tag: str) -> None:
+        tag_lower = tag.lower()
+        if tag_lower == "script":
+            self._in_script = False
+        elif tag_lower == "style":
+            self._in_style = False
 
 
 class TestIndexPageContracts(unittest.TestCase):
@@ -40,7 +70,9 @@ class TestIndexPageContracts(unittest.TestCase):
     def test_index_ids_are_unique(self):
         """Duplicate id values can break section-nav and document lookups."""
         html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
-        ids = re.findall(r'id="([^"]+)"', html)
+        parser = HTMLIDParser()
+        parser.feed(html)
+        ids = parser.ids
 
         duplicates = sorted({value for value in ids if ids.count(value) > 1})
         self.assertEqual(duplicates, [], f"Duplicate id values found: {duplicates}")
@@ -59,6 +91,58 @@ class TestIndexPageContracts(unittest.TestCase):
         self.assertIn('class="briefing-promo"', html)
         self.assertIn('href="dashboard.html"', html)
         self.assertIn("Market Briefing", html)
+
+
+class TestStaticPageIdUniqueness(unittest.TestCase):
+    """Ensure every static HTML page has unique element id attributes."""
+
+    def test_every_static_html_page_has_unique_ids(self):
+        """All web/*.html pages (ignoring script/style bodies) must have unique ids."""
+        html_files = sorted(WEB_DIR.glob("*.html"))
+        self.assertTrue(len(html_files) > 0, "No HTML files found in web/")
+
+        failures = {}
+        for path in html_files:
+            html = path.read_text(encoding="utf-8")
+            parser = HTMLIDParser()
+            parser.feed(html)
+            ids = parser.ids
+            duplicates = sorted({val for val in ids if ids.count(val) > 1})
+            if duplicates:
+                failures[path.name] = duplicates
+
+        self.assertEqual(
+            failures,
+            {},
+            f"Duplicate id attributes found across static pages: {failures}",
+        )
+
+    def test_duplicate_id_check_fails_on_duplicates(self):
+        """Verify HTMLIDParser and uniqueness check correctly identify duplicate IDs."""
+        markup_with_dup = '<div id="test-id"></div><span id="test-id"></span>'
+        parser = HTMLIDParser()
+        parser.feed(markup_with_dup)
+        duplicates = sorted({val for val in parser.ids if parser.ids.count(val) > 1})
+        self.assertEqual(duplicates, ["test-id"])
+
+    def test_duplicate_id_check_ignores_script_and_style_ids(self):
+        """Verify IDs inside <script> and <style> tags are ignored."""
+        markup_with_scripts = (
+            '<div id="good-id"></div>'
+            "<script>const x = '<div id=\"script-id\"></div>';</script>"
+            "<style>#style-id { color: red; }</style>"
+        )
+        parser = HTMLIDParser()
+        parser.feed(markup_with_scripts)
+        self.assertEqual(parser.ids, ["good-id"])
+
+    def test_unique_ids_pass(self):
+        """Verify unique element IDs pass without failure."""
+        unique_markup = '<div id="a"></div><div id="b"></div>'
+        parser = HTMLIDParser()
+        parser.feed(unique_markup)
+        duplicates = sorted({val for val in parser.ids if parser.ids.count(val) > 1})
+        self.assertEqual(duplicates, [])
 
 
 class TestAppJsContracts(unittest.TestCase):
@@ -463,8 +547,11 @@ class TestModelLabContracts(unittest.TestCase):
     def test_no_duplicate_ids_in_ml_section(self):
         """ML section IDs should not conflict with other page IDs."""
         html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
-        ids = re.findall(r'id="([^"]+)"', html)
-        duplicates = sorted({value for value in ids if ids.count(value) > 1})
+        parser = HTMLIDParser()
+        parser.feed(html)
+        duplicates = sorted(
+            {value for value in parser.ids if parser.ids.count(value) > 1}
+        )
         self.assertEqual(duplicates, [], f"Duplicate id values found: {duplicates}")
 
 
