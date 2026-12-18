@@ -639,10 +639,21 @@
     (function() {
         var btn = document.getElementById('theme-toggle');
         var KEY = 'oobir_theme';
-        function getPreferredTheme() { return localStorage.getItem(KEY) || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }
+        function getPreferredTheme() {
+            var saved = null;
+            try {
+                saved = localStorage.getItem(KEY);
+            } catch (_error) {
+                saved = null;
+            }
+            if (saved) return saved;
+            return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
         function applyTheme(theme) {
             document.documentElement.setAttribute('data-theme', theme);
-            localStorage.setItem(KEY, theme);
+            try {
+                localStorage.setItem(KEY, theme);
+            } catch (_error) {}
             if (btn) btn.textContent = theme === 'dark' ? '☀️' : '🌙';
         }
         if (btn) btn.addEventListener('click', () => applyTheme(getPreferredTheme() === 'dark' ? 'light' : 'dark'));

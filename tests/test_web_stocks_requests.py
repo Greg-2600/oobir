@@ -39,12 +39,15 @@ assert(source, 'stocks inline script with loadAllStocks was not found');
 const TTL = 3 * 60 * 1000;
 
 function makeElement(id) {
+    const attrs = {};
+    const listeners = {};
     return {
         id: id,
         innerHTML: '',
         textContent: '',
         style: {},
         children: [],
+        listeners: listeners,
         offsetWidth: 100,
         offsetHeight: 100,
         className: '',
@@ -54,11 +57,18 @@ function makeElement(id) {
             contains: function () { return false; },
             toggle: function () {}
         },
-        addEventListener: function () {},
+        addEventListener: function (type, handler) {
+            if (!listeners[type]) listeners[type] = [];
+            listeners[type].push(handler);
+        },
         appendChild: function (child) { this.children.push(child); },
         closest: function () { return null; },
-        setAttribute: function () {},
-        getAttribute: function () { return null; },
+        setAttribute: function (name, value) { attrs[name] = String(value); },
+        getAttribute: function (name) {
+            return Object.prototype.hasOwnProperty.call(attrs, name)
+                ? attrs[name]
+                : null;
+        },
         remove: function () {},
         getContext: function () {
             return {
@@ -157,8 +167,13 @@ function loadPage(options) {
             });
         },
         localStorage: {
-            getItem: function () { return null; },
-            setItem: function () {},
+            getItem: function () {
+                if (options.throwingStorage) throw new Error('storage blocked');
+                return null;
+            },
+            setItem: function () {
+                if (options.throwingStorage) throw new Error('storage blocked');
+            },
             removeItem: function () {}
         },
         document: {
@@ -179,8 +194,11 @@ function loadPage(options) {
 
     sandbox.window = sandbox;
     sandbox.window.location = { origin: 'http://example.test' };
-    sandbox.window.matchMedia = function () {
-        return { matches: false, addEventListener: function () {} };
+    sandbox.window.matchMedia = options.matchMedia === false ? undefined : function () {
+        return {
+            matches: Boolean(options.prefersDark),
+            addEventListener: function () {}
+        };
     };
 
     const RealDate = Date;
@@ -320,6 +338,31 @@ async function main() {
     await network.reload();
     assert.strictEqual(network.count('/api/batch/fundamentals'), 2,
         'a rejected batch must be retried on the next render');
+
+    // Blocked storage and missing matchMedia fall back to light without
+    // aborting the rest of the page initialization.
+    const blocked = loadPage({
+        screen: [],
+        throwingStorage: true,
+        matchMedia: false
+    });
+    const blockedElement = blocked.sandbox.document.documentElement;
+    assert.strictEqual(blockedElement.getAttribute('data-theme'), 'light');
+    const blockedToggle = blocked.sandbox.document.getElementById('theme-toggle');
+    assert.strictEqual(blockedToggle.textContent, '🌙');
+    blockedToggle.listeners.click[0]();
+    assert.strictEqual(blockedElement.getAttribute('data-theme'), 'dark');
+    assert.strictEqual(blockedToggle.textContent, '☀️');
+
+    const blockedDark = loadPage({
+        screen: [],
+        throwingStorage: true,
+        prefersDark: true
+    });
+    assert.strictEqual(
+        blockedDark.sandbox.document.documentElement.getAttribute('data-theme'),
+        'dark'
+    );
 }
 
 main().then(function () {

@@ -30,14 +30,21 @@ let deferredSectionObserver = null;
 const THEME_KEY = 'oobir_theme';
 
 function getPreferredTheme() {
-    const saved = localStorage.getItem(THEME_KEY);
+    let saved = null;
+    try {
+        saved = localStorage.getItem(THEME_KEY);
+    } catch (_error) {
+        saved = null;
+    }
     if (saved) return saved;
     return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
 function applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem(THEME_KEY, theme);
+    try {
+        localStorage.setItem(THEME_KEY, theme);
+    } catch (_error) {}
     const btn = document.getElementById('theme-toggle');
     if (btn) btn.textContent = theme === 'dark' ? '☀️' : '🌙';
 }

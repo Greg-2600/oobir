@@ -122,7 +122,7 @@ function boot(options) {
     const window = {
         OOBIR_API_BASE: options.apiBase === undefined ? '' : options.apiBase,
         location: { origin: 'http://example.test' },
-        matchMedia: function () {
+        matchMedia: options.matchMedia === false ? undefined : function () {
             return { matches: Boolean(options.prefersDark) };
         },
         addEventListener: function (name, handler) {
@@ -136,9 +136,13 @@ function boot(options) {
         window: window,
         localStorage: {
             getItem: function (key) {
+                if (options.throwingStorage) throw new Error('storage blocked');
                 return storage.has(key) ? storage.get(key) : null;
             },
-            setItem: function (key, value) { storage.set(key, String(value)); }
+            setItem: function (key, value) {
+                if (options.throwingStorage) throw new Error('storage blocked');
+                storage.set(key, String(value));
+            }
         },
         fetch: options.fetch || function () { return new Promise(function () {}); }
     };
@@ -251,6 +255,18 @@ const FALLING = series(300, 300, -1);
     assert.strictEqual(darkPage.node('theme-toggle').textContent, '🌙');
     darkPage.node('theme-toggle').listeners.click[0]();
     assert.strictEqual(darkPage.attributes['data-theme'], 'dark');
+
+    // Blocked storage and a missing matchMedia fall back safely.
+    const blocked = boot({ throwingStorage: true, matchMedia: false });
+    assert.strictEqual(blocked.attributes['data-theme'], 'light');
+    assert.strictEqual(blocked.node('theme-toggle').textContent, '🌙');
+    blocked.node('theme-toggle').listeners.click[0]();
+    assert.strictEqual(blocked.attributes['data-theme'], 'dark');
+    assert.strictEqual(blocked.node('theme-toggle').textContent, '☀️');
+
+    const blockedDark = boot({ throwingStorage: true, prefersDark: true });
+    assert.strictEqual(blockedDark.attributes['data-theme'], 'dark');
+    assert.strictEqual(blockedDark.node('theme-toggle').textContent, '☀️');
 
     // One selection shows the placeholder and hides the results.
     const compare = boot();

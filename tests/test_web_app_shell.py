@@ -154,11 +154,15 @@ function boot(options) {
         },
         localStorage: {
             getItem: function (key) {
+                if (options.throwingStorage) throw new Error('storage blocked');
                 return Object.prototype.hasOwnProperty.call(local, key)
                     ? local[key]
                     : null;
             },
-            setItem: function (key, value) { local[key] = String(value); },
+            setItem: function (key, value) {
+                if (options.throwingStorage) throw new Error('storage blocked');
+                local[key] = String(value);
+            },
             removeItem: function (key) { delete local[key]; }
         },
         sessionStorage: {
@@ -270,6 +274,26 @@ function boot(options) {
     const noMediaQuery = boot({ matchMedia: false, prefersDark: true });
     assert.strictEqual(noMediaQuery.documentElement.getAttribute('data-theme'), 'light');
     assert.strictEqual(noMediaQuery.local.oobir_theme, 'light');
+}
+
+// Blocked storage still uses the system preference, then falls back to light.
+{
+    const blockedDark = boot({ throwingStorage: true, prefersDark: true });
+    assert.strictEqual(blockedDark.documentElement.getAttribute('data-theme'), 'dark');
+    assert.strictEqual(blockedDark.toggle.textContent, '☀️');
+    const blockedHandlers = blockedDark.toggle._listeners.click || [];
+    assert.strictEqual(blockedHandlers.length, 1);
+    blockedHandlers[0]();
+    assert.strictEqual(blockedDark.documentElement.getAttribute('data-theme'), 'light');
+    assert.strictEqual(blockedDark.toggle.textContent, '🌙');
+
+    const blockedNoMedia = boot({
+        throwingStorage: true,
+        matchMedia: false,
+        prefersDark: true
+    });
+    assert.strictEqual(blockedNoMedia.documentElement.getAttribute('data-theme'), 'light');
+    assert.strictEqual(blockedNoMedia.toggle.textContent, '🌙');
 }
 
 // Toggling without a current data-theme falls back to the preferred theme.

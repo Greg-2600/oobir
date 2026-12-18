@@ -229,8 +229,13 @@ function renderHeatmap() {
 }
 
 function initTheme() {
-    const saved = localStorage.getItem('oobir_theme');
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    let saved = null;
+    try {
+        saved = localStorage.getItem('oobir_theme');
+    } catch (_error) {
+        saved = null;
+    }
+    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
     const theme = saved || (prefersDark ? 'dark' : 'light');
     document.documentElement.setAttribute('data-theme', theme);
     const toggle = document.getElementById('theme-toggle');
@@ -240,7 +245,9 @@ document.getElementById('theme-toggle').addEventListener('click', () => {
     const cur = document.documentElement.getAttribute('data-theme');
     const next = cur === 'dark' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', next);
-    localStorage.setItem('oobir_theme', next);
+    try {
+        localStorage.setItem('oobir_theme', next);
+    } catch (_error) {}
     const toggle = document.getElementById('theme-toggle');
     if (toggle) toggle.textContent = next === 'dark' ? '☀️' : '🌙';
 });
