@@ -667,6 +667,17 @@ news marker, and the news article titles in `web/app.js` now include
 `tests/test_ui_static_files.py` checks that literal `target="_blank"` markup
 in `web/*.html` also includes `noopener`. Holdings pages stay untouched for #262.
 
+The request-queue abort and Retry-After item from the 18 December Next queue
+is done. `web/request-queue.js` `fetchWithRetry` rethrows `AbortError`
+immediately, checks `options.signal.aborted` before each attempt and after
+every retry sleep, and caps numeric and HTTP-date `Retry-After` values at the
+8 second backoff ceiling (`MAX_BACKOFF_MS`). `fetchPriceHistoryBatch` accepts
+an optional `options.signal` and forwards it on the batch request and on each
+per-symbol fallback request. An abort rejects the call and does not retry or
+fall back. `tests/test_web_request_queue.py` covers pre-aborted requests,
+abort during sleep, aborted batch fallback, and oversized `Retry-After`.
+Holdings pages stay untouched for #262.
+
 ## Next
 
 The previous Next queue is complete: its remaining `web/app.js` helpers and
@@ -694,19 +705,7 @@ infrastructure, DNS, CI workflow, Dockerfile, secret, and paid-resource changes.
    the same ticker. Cover invalid `top_n` bounds, the default, and duplicate
    batch lists in `tests/test_ml.py`, `tests/test_api_error_handling.py`, and
    `tests/test_batch_export.py`.
-2. **(M)** Make `web/request-queue.js` stop retrying aborts and cap server
-   delays. `fetchWithRetry` treats every rejection, including `AbortError`, as
-   retryable and sleeps through six attempts, `fetchPriceHistoryBatch` accepts
-   no signal and falls back per-symbol after an aborted batch, and
-   `parseRetryAfter` honors arbitrarily large finite `Retry-After` values.
-   Rethrow abort errors immediately, check `options.signal.aborted` before each
-   attempt and after sleeps, cap `Retry-After` at the existing backoff ceiling
-   or a documented limit, and accept and forward an optional signal through
-   the batch and per-symbol paths without retrying or falling back after an
-   abort. Add deterministic Node cases in `tests/test_web_request_queue.py`
-   for pre-aborted requests, abort during sleep, aborted batch fallback, and
-   oversized `Retry-After`.
-3. **(S)** Refresh the README test snapshot and document the validation
+2. **(S)** Refresh the README test snapshot and document the validation
    bounds. The README badge and testing paragraph still report 1,779 passing
    tests (1,789 collected, 10 skipped) and 98.08% coverage, while the 18
    December run measures 1,803 passing (1,813 collected, 10 skipped) and

@@ -12,6 +12,9 @@
     var HEAVY_RATE = 1;        // requests per second
     var HEAVY_BURST = 3;       // tokens available at once
     var MAX_RETRIES = 5;
+    // Shared ceiling for exponential backoff and server Retry-After delays.
+    // A larger Retry-After cannot stall the page past 8 seconds.
+    var MAX_BACKOFF_MS = 8000;
     var RETRYABLE_STATUS = { 429: true, 502: true, 503: true, 504: true };
     var TICKER_ALIASES = { 'MATIC-USD': 'POL28321-USD' };
 
@@ -45,6 +48,11 @@
         return clock.sleep(waitMs).then(acquire);
     }
 
+    function capDelay(ms) {
+        if (!(ms > 0)) return 0;
+        return ms > MAX_BACKOFF_MS ? MAX_BACKOFF_MS : ms;
+    }
+
     function parseRetryAfter(response) {
         if (!response || !response.headers || typeof response.headers.get !== 'function') {
             return null;
@@ -53,28 +61,56 @@
         if (!header) return null;
 
         var seconds = Number(header);
-        if (isFinite(seconds) && seconds >= 0) return seconds * 1000;
+        if (isFinite(seconds) && seconds >= 0) return capDelay(seconds * 1000);
 
         var when = Date.parse(header);
         if (!isNaN(when)) {
             var delay = when - clock.now();
-            return delay > 0 ? delay : 0;
+            return delay > 0 ? capDelay(delay) : 0;
         }
         return null;
     }
 
     function backoffDelay(attempt) {
-        var base = Math.min(8000, 1000 * Math.pow(2, attempt));
+        var base = Math.min(MAX_BACKOFF_MS, 1000 * Math.pow(2, attempt));
         return Math.round(base + base * 0.25 * clock.random());
+    }
+
+    function isAbortError(err) {
+        return !!(err && err.name === 'AbortError');
+    }
+
+    function abortedError() {
+        var err = new Error('The operation was aborted.');
+        err.name = 'AbortError';
+        return err;
+    }
+
+    function throwIfAborted(signal) {
+        if (signal && signal.aborted) {
+            throw abortedError();
+        }
     }
 
     function fetchWithRetry(url, options) {
         var attempt = 0;
+        var signal = options && options.signal;
+
+        function continueAfter(delay) {
+            attempt += 1;
+            return clock.sleep(delay).then(function () {
+                throwIfAborted(signal);
+                return run();
+            });
+        }
 
         function run() {
+            throwIfAborted(signal);
             return acquire().then(function () {
+                throwIfAborted(signal);
                 return fetch(url, options);
             }).then(function (response) {
+                throwIfAborted(signal);
                 if (response && response.ok) return response;
                 var status = response ? response.status : 0;
                 if (attempt >= MAX_RETRIES || !RETRYABLE_STATUS[status]) {
@@ -82,17 +118,17 @@
                 }
                 var retryAfter = parseRetryAfter(response);
                 var delay = retryAfter === null ? backoffDelay(attempt) : retryAfter;
-                attempt += 1;
-                return clock.sleep(delay).then(run);
+                return continueAfter(delay);
             }, function (err) {
+                if (isAbortError(err) || (signal && signal.aborted)) {
+                    throw isAbortError(err) ? err : abortedError();
+                }
                 if (attempt >= MAX_RETRIES) throw err;
-                var delay = backoffDelay(attempt);
-                attempt += 1;
-                return clock.sleep(delay).then(run);
+                return continueAfter(backoffDelay(attempt));
             });
         }
 
-        return run();
+        return Promise.resolve().then(run);
     }
 
     function requestSymbol(ticker) {
@@ -110,32 +146,44 @@
         return [];
     }
 
-    function fetchOne(apiBase, ticker) {
+    function fetchOne(apiBase, ticker, signal) {
         var symbol = requestSymbol(ticker);
         var url = apiBase + '/api/price-history/' + encodeURIComponent(symbol) + '?days=30';
-        return fetchWithRetry(url).then(function (response) {
+        var fetchOptions = signal ? { signal: signal } : undefined;
+        return fetchWithRetry(url, fetchOptions).then(function (response) {
+            if (signal && signal.aborted) throw abortedError();
             if (!response || !response.ok) return [];
             return response.json().then(extractRows, function () { return []; });
-        }).catch(function () { return []; });
+        }).catch(function (err) {
+            if (isAbortError(err) || (signal && signal.aborted)) {
+                throw isAbortError(err) ? err : abortedError();
+            }
+            return [];
+        });
     }
 
-    function fetchPerSymbol(apiBase, tickers) {
+    function fetchPerSymbol(apiBase, tickers, signal) {
         var results = {};
         return tickers.reduce(function (chain, ticker) {
             return chain.then(function () {
-                return fetchOne(apiBase, ticker).then(function (rows) {
+                if (signal && signal.aborted) throw abortedError();
+                return fetchOne(apiBase, ticker, signal).then(function (rows) {
                     results[ticker] = rows;
                 });
             });
         }, Promise.resolve()).then(function () { return results; });
     }
 
-    function fetchPriceHistoryBatch(apiBase, tickers) {
+    // options.signal, when supplied, is forwarded to the batch request and to
+    // each per-symbol fallback request. An abort rejects immediately and does
+    // not retry or fall back.
+    function fetchPriceHistoryBatch(apiBase, tickers, options) {
         var wanted = (tickers || []).filter(function (ticker) {
             return typeof ticker === 'string' && ticker.length > 0;
         });
         if (wanted.length === 0) return Promise.resolve({});
 
+        var signal = options && options.signal;
         var seen = {};
         var requestSymbols = [];
         wanted.forEach(function (ticker) {
@@ -148,13 +196,16 @@
 
         var url = apiBase + '/api/batch/price-history?symbols='
             + requestSymbols.map(encodeURIComponent).join(',');
+        var fetchOptions = signal ? { signal: signal } : undefined;
 
-        return fetchWithRetry(url).then(function (response) {
+        return fetchWithRetry(url, fetchOptions).then(function (response) {
+            if (signal && signal.aborted) throw abortedError();
             if (!response || !response.ok) {
                 throw new Error('batch price history HTTP ' + (response ? response.status : 0));
             }
             return response.json();
         }).then(function (payload) {
+            if (signal && signal.aborted) throw abortedError();
             var results = {};
             wanted.forEach(function (ticker) {
                 var symbol = requestSymbol(ticker);
@@ -162,8 +213,11 @@
             });
             return results;
         }).catch(function (err) {
+            if (isAbortError(err) || (signal && signal.aborted)) {
+                throw isAbortError(err) ? err : abortedError();
+            }
             console.warn('Batch price history failed, falling back per symbol', err);
-            return fetchPerSymbol(apiBase, wanted);
+            return fetchPerSymbol(apiBase, wanted, signal);
         });
     }
 
