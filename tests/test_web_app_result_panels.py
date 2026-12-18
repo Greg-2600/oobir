@@ -634,6 +634,94 @@ async function run() {
         );
     }
 
+    // A stale decision-summary rejection must not render the fallback over the
+    // active ticker's panel, even after the active ticker rendered successfully.
+    {
+        const pending = {};
+        const app = boot({
+            fetch: function (url) {
+                const ticker = url.split('/api/decision-engine/')[1].split('?')[0];
+                return new Promise(function (resolve, reject) {
+                    pending[ticker] = { resolve: resolve, reject: reject };
+                });
+            }
+        });
+        const container = node(app, 'decision-summary-content');
+        setLexical(app, "currentTicker = 'AAPL';");
+        app.page.renderDecisionSummary();
+        setLexical(app, "currentTicker = 'MSFT';");
+        app.page.renderDecisionSummary();
+        pending.MSFT.resolve({
+            ok: true,
+            status: 200,
+            json: async function () {
+                return {
+                    score: 9.5,
+                    confidence: 0.6,
+                    action: 'CONSIDER_LONG',
+                    action_label: 'MSFT Buy'
+                };
+            }
+        });
+        await flush();
+        assert.ok(container.innerHTML.indexOf('Action: MSFT Buy') !== -1);
+        pending.AAPL.reject(new Error('network down'));
+        await flush();
+        assert.ok(container.innerHTML.indexOf('Action: MSFT Buy') !== -1);
+        assert.strictEqual(container.innerHTML.indexOf('Collecting additional signals...'), -1);
+        assert.strictEqual(
+            vm.runInContext('Object.keys(decisionEngineCache).join(",")', app.page),
+            'MSFT'
+        );
+        assert.strictEqual(app.errors.length, 0);
+    }
+
+    // An aborted decision-summary response or rejection is ignored, even when
+    // the ticker text has not changed yet.
+    for (const mode of ['resolve', 'reject']) {
+        let settle;
+        let requestSignal;
+        const app = boot({
+            fetch: function (_url, init) {
+                requestSignal = init && init.signal;
+                return new Promise(function (resolve, reject) {
+                    settle = mode === 'resolve'
+                        ? function () {
+                            resolve({
+                                ok: true,
+                                status: 200,
+                                json: async function () {
+                                    return {
+                                        score: 5,
+                                        confidence: 0.5,
+                                        action: 'CONSIDER_LONG',
+                                        action_label: 'Stale Buy'
+                                    };
+                                }
+                            });
+                        }
+                        : function () { reject(new Error('network down')); };
+                });
+            }
+        });
+        const container = node(app, 'decision-summary-content');
+        container.innerHTML = 'active panel';
+        const loadSignal = app.page.beginNewLoadSession();
+        setLexical(app, "currentTicker = 'AAPL';");
+        app.page.renderDecisionSummary();
+        assert.strictEqual(requestSignal, loadSignal, mode);
+        app.page.beginNewLoadSession();
+        assert.strictEqual(loadSignal.aborted, true, mode);
+        settle();
+        await flush();
+        assert.strictEqual(container.innerHTML, 'active panel', mode);
+        assert.strictEqual(
+            vm.runInContext('Object.keys(decisionEngineCache).length', app.page),
+            0,
+            mode
+        );
+    }
+
     // Decision summary HTTP errors and network failures fall back cleanly.
     for (const failure of ['http', 'network']) {
         const app = boot({
@@ -700,6 +788,89 @@ async function run() {
         assert.strictEqual(app.fetches.length, 1, failure);
         assert.strictEqual(app.errors.length, 1, failure);
         assert.ok(app.errors[0].indexOf('Error fetching trading strategy') !== -1, failure);
+    }
+
+    // A late trading-strategy resolution or rejection for a previous ticker
+    // must not overwrite the active ticker's panel.
+    for (const mode of ['resolve', 'reject']) {
+        let settle;
+        const app = boot({
+            fetch: function () {
+                return new Promise(function (resolve, reject) {
+                    settle = mode === 'resolve'
+                        ? function () {
+                            resolve({
+                                ok: true,
+                                status: 200,
+                                json: async function () {
+                                    return {
+                                        strategy_type: 'LONG',
+                                        confidence: 'HIGH',
+                                        current_price: 100
+                                    };
+                                }
+                            });
+                        }
+                        : function () { reject(new Error('network down')); };
+                });
+            }
+        });
+        const container = node(app, 'trading-strategy');
+        container.innerHTML = 'MSFT active';
+        container.style.display = 'block';
+        setLexical(app, "currentTicker = 'AAPL';");
+        node(app, 'stock-symbol').textContent = 'AAPL';
+        const pending = app.page.renderTradingStrategy();
+        setLexical(app, "currentTicker = 'MSFT';");
+        node(app, 'stock-symbol').textContent = 'MSFT';
+        settle();
+        await pending;
+        assert.strictEqual(container.innerHTML, 'MSFT active', mode);
+        assert.strictEqual(container.style.display, 'block', mode);
+        assert.strictEqual(app.errors.length, 0, mode);
+    }
+
+    // An aborted trading-strategy response or rejection is ignored and the
+    // active load signal is forwarded to fetch even if the ticker text matches.
+    for (const mode of ['resolve', 'reject']) {
+        let settle;
+        let requestSignal;
+        const app = boot({
+            fetch: function (_url, init) {
+                requestSignal = init && init.signal;
+                return new Promise(function (resolve, reject) {
+                    settle = mode === 'resolve'
+                        ? function () {
+                            resolve({
+                                ok: true,
+                                status: 200,
+                                json: async function () {
+                                    return {
+                                        strategy_type: 'SHORT',
+                                        confidence: 'LOW',
+                                        current_price: 200
+                                    };
+                                }
+                            });
+                        }
+                        : function () { reject(new Error('network down')); };
+                });
+            }
+        });
+        const container = node(app, 'trading-strategy');
+        container.innerHTML = 'active panel';
+        container.style.display = 'block';
+        node(app, 'stock-symbol').textContent = 'AAPL';
+        const loadSignal = app.page.beginNewLoadSession();
+        const pending = app.page.renderTradingStrategy();
+        assert.strictEqual(requestSignal, loadSignal, mode);
+        app.page.beginNewLoadSession();
+        assert.strictEqual(loadSignal.aborted, true, mode);
+        settle();
+        await pending;
+        assert.strictEqual(container.innerHTML, 'active panel', mode);
+        assert.strictEqual(container.style.display, 'block', mode);
+        assert.strictEqual(app.errors.length, 0, mode);
     }
 
     for (const strategy of [null, {}, { confidence: 'HIGH' }]) {
