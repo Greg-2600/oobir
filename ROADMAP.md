@@ -1,6 +1,6 @@
 # OOBIR roadmap (December 2026)
 
-This is the roadmap for `main` at `a629df4` (18 December 2026). It replaces the
+This is the roadmap for `main` at `170ad23` (18 December 2026). It replaces the
 10 December snapshot, which replaced the November plan in pull request
 [#75](https://github.com/Greg-2600/oobir/pull/75). That pull request was closed
 on 4 December 2026 without merging. There was no `ROADMAP.md` on `main` before
@@ -21,7 +21,7 @@ stays off unless `OOBIR_AI_ENABLED` is true. The image (`python:3.13-slim`),
 every CI workflow (`python-version: "3.13"`), and the README (`Python 3.13+`)
 agree on Python 3.13; #90 finished that alignment.
 
-`flow_api.py` is 1,757 lines. Every route group is included from `routers/`:
+`flow_api.py` is 1,760 lines. Every route group is included from `routers/`:
 
 | Router | File | Lines | What it serves |
 | --- | --- | --- | --- |
@@ -60,7 +60,7 @@ workflows, and the Kubernetes manifests do not set that variable.
 The web UI is 26 HTML pages. All 26 load `web/nav.js`. That script builds one
 list of 24 links, with Briefing last, and collapses it under `max-width:
 768px`. It also appends a shared footer that requests `GET /api/version` on the
-page origin, so the existing web proxy forwards the call. `web/app.js` is 4,036
+page origin, so the existing web proxy forwards the call. `web/app.js` is 4,051
 lines.
 
 Compose publishes the UI on host port 2009 and the API on host port 2010.
@@ -101,6 +101,8 @@ Roadmap-relevant pull requests open at the time of writing:
 | --- | --- | --- |
 | [#262](https://github.com/Greg-2600/oobir/pull/262) | Save portfolio, watchlist, and dividend holdings on the server | Adds `holdings_store.py`, `routers/holdings.py`, `web/holdings-sync.js`, tests, and README/operations updates. Leave it to that branch. |
 | [#73](https://github.com/Greg-2600/oobir/pull/73) | Keep Selenium UI smoke manual only and restrict workflow permissions | Touches `ui-selenium.yml` and two SQLite WAL files. It is unrelated to the roadmap items below. |
+| [#376](https://github.com/Greg-2600/oobir/pull/376) | Mark the API query and batch validation roadmap item done | Roadmap-only update recording #371; it leaves the README validation-docs item in Next. |
+| [#377](https://github.com/Greg-2600/oobir/pull/377) | Refresh the README test snapshot and document validation bounds | Updates README counts, `docs/ML_PREDICTIONS.md` 422 rows, and `tests/test_ml_predictions_docs.py`; not merged on `main` yet. |
 
 Routine Dependabot dependency updates are also open. They are not roadmap work
 and no item below depends on them.
@@ -627,6 +629,16 @@ non-numeric values before any ML work while preserving the omitted-horizon
 default. `tests/test_ml.py` and `tests/test_api_error_handling.py` cover 0, 61,
 non-numeric values, the 1 and 60 boundaries, and the omitted default.
 
+The API query and batch validation item from the 18 December Next queue is
+done in #371. `GET /api/predict/{symbol}/features` bounds `top_n` with FastAPI
+`Query` (`1..50`, default `5`) and returns HTTP 422 before the price frame or
+model loads. `_normalize_batch_symbols` now strips, uppercases, and deduplicates
+batch symbols while preserving first-seen order and the 500-symbol limit, so
+batch fundamentals, price history, calendar, and predict requests do not repeat
+cache, database, or provider work. `tests/test_ml.py`,
+`tests/test_api_error_handling.py`, and `tests/test_batch_export.py` cover the
+bounds, default, and duplicate batch lists.
+
 The remaining six items in the 17 December Next queue are also done. #364
 hardened `localStorage` and theme access across the shared shell, search,
 sectors, and
@@ -640,14 +652,14 @@ non-holdings heading-order fixes and extended
 untouched for #262.
 
 The inline page-loader stale-response item from the 18 December Next queue is
-done. `web/screener.html` `fetchData`, `web/options.html` `loadOptionChain`,
+done in #372. `web/screener.html` `fetchData`, `web/options.html` `loadOptionChain`,
 `web/compare-sectors.html` `loadAndCompare`, `web/calendar.html`
 `fetchEarnings` and `loadSpyChart`, and `web/economic-calendar.html`
 `loadEarnings` abort the previous request and ignore stale successes, stale
 errors, and `AbortError`. The matching Node tests cover out-of-order payloads
 and aborted loads. Holdings pages stay untouched for #262.
 
-The non-finite formatter item from the 18 December Next queue is done.
+The non-finite formatter item from the 18 December Next queue is done in #373.
 `web/money-flow.html` and `web/stocks.html` reject non-finite currency,
 large-number, and percent values and keep the `N/A` fallback.
 `web/screener.html` does the same for `fmtCurrency`, `fmtNum`, `fmtPct`, and
@@ -658,7 +670,7 @@ helpers keep `—`. Node tests pin the finite scales and the non-finite
 fallbacks. Holdings pages stay untouched for #262.
 
 The generated `target="_blank"` link item from the 18 December Next queue is
-done. The company website link in `renderFundamentals`, the price-history
+done in #374. The company website link in `renderFundamentals`, the price-history
 news marker, and the news article titles in `web/app.js` now include
 `rel="noopener noreferrer"`, matching `web/news-timeline.html`. Node tests in
 `tests/test_web_app_fundamentals_related.py`,
@@ -668,7 +680,7 @@ news marker, and the news article titles in `web/app.js` now include
 in `web/*.html` also includes `noopener`. Holdings pages stay untouched for #262.
 
 The request-queue abort and Retry-After item from the 18 December Next queue
-is done. `web/request-queue.js` `fetchWithRetry` rethrows `AbortError`
+is done in #375. `web/request-queue.js` `fetchWithRetry` rethrows `AbortError`
 immediately, checks `options.signal.aborted` before each attempt and after
 every retry sleep, and caps numeric and HTTP-date `Retry-After` values at the
 8 second backoff ceiling (`MAX_BACKOFF_MS`). `fetchPriceHistoryBatch` accepts
@@ -680,42 +692,77 @@ Holdings pages stay untouched for #262.
 
 ## Next
 
-The previous Next queue is complete: its remaining `web/app.js` helpers and
-renderers run in Node through `tests/test_web_app_shell.py`,
+The previous Next queue's remaining `web/app.js` helpers and renderers run in
+Node through `tests/test_web_app_shell.py`,
 `tests/test_web_app_visited_context.py`, `tests/test_web_app_news_loaders.py`,
 `tests/test_web_app_error_pdf.py`, `tests/test_web_app_trend_prediction.py`,
 `tests/test_web_app_transitions.py`, `tests/test_web_app_compare_controls.py`,
 `tests/test_web_app_compare_loaders.py`, `tests/test_web_app_state_storage.py`,
 `tests/test_web_app_search_stock_loaders.py`, and
 `tests/test_web_app_decision_summary_fallback.py`; #362 through #369 completed
-the API validation and browser fixes from that queue. The queue below is
-refreshed from `main` at `a629df4` and leaves the three pages touched by
+the API validation and browser fixes from that queue, and #371 through #375
+closed the 18 December follow-ups (`top_n` and batch validation, stale inline
+loader responses, non-finite formatters, `noopener` on blank-target links, and
+request-queue abort/`Retry-After` handling). The queue below is refreshed from
+`main` at `170ad23`, keeps the README validation-docs item still open on
+`main`, and leaves the three pages touched by
 [#262](https://github.com/Greg-2600/oobir/pull/262) alone. It also avoids
 infrastructure, DNS, CI workflow, Dockerfile, secret, and paid-resource changes.
 
-1. **(M)** Tighten the remaining API query and batch validation.
-   `GET /api/predict/{symbol}/features` declares an unbounded integer `top_n`,
-   so `top_n=-1` returns almost the whole stored importance list through
-   `stored[:-1]`, zero returns an empty list, and large values are accepted;
-   bound it with FastAPI `Query` (for example 1..50) so bad values return 422
-   before the model loads. Also deduplicate symbols in
-   `_normalize_batch_symbols` after normalization while preserving first-seen
-   order and the 500-symbol limit, so batch fundamentals, price history,
-   calendar, and predict requests do not repeat lookups or provider calls for
-   the same ticker. Cover invalid `top_n` bounds, the default, and duplicate
-   batch lists in `tests/test_ml.py`, `tests/test_api_error_handling.py`, and
-   `tests/test_batch_export.py`.
-2. **(S)** Refresh the README test snapshot and document the validation
+1. **(S)** Normalize the ticker on `POST /api/cache-flush`.
+   `routers/system.py:103-106` validates `symbol` with
+   `api_errors.is_valid_symbol`, which strips and uppercases for the check, then
+   passes the raw query value to `db.clear_cache`. As a result `?symbol=aapl` or
+   `?symbol=%20AAPL%20` returns 200 but matches no cache row or LRU key
+   (`db.py:293-324`), unlike `DELETE /api/cache/{symbol}`, which calls
+   `api_errors.require_symbol` (`routers/cache.py:48`). Normalize with
+   `api_errors.require_symbol` before clearing, and cover lowercase, whitespace,
+   mixed-case endpoint plus symbol, and invalid values in
+   `tests/test_system_router_coverage.py` or `tests/test_flow_api_coverage.py`.
+2. **(S)** Serialize non-finite `fundamentals-db` row values as `null`.
+   `routers/database.py:20-26` only checks `math.isnan`, so `+Infinity` and
+   `-Infinity` values from double precision columns survive the row loop at
+   `routers/database.py:143-147` and reach `JSONResponse` at line 150, where
+   strict JSON serialization raises and becomes a generic 500. Treat any
+   non-finite real as `None` like NaN and add `float("inf")` and
+   `float("-inf")` rows to the existing NaN serialization test in
+   `tests/test_flow_api_coverage.py:910-932`.
+3. **(S)** Reject unknown `feature_groups` on `/api/predict/{symbol}/explore`.
+   The other explore knobs have `ExploreParams` validators
+   (`routers/ml.py:23-75`), but `feature_groups` is an unvalidated string.
+   `routers/ml.py:338-346` splits it and `ml/explore.py:74-79` silently drops
+   unknown names and falls back to all feature groups when none remain, so a
+   typo can trigger the most expensive feature set. Validate supplied group
+   names against `ml.features.FEATURE_GROUPS` before the cache lookup or history
+   load and return 422 for unknown names while keeping the omitted or empty
+   default as all groups. Cover valid, unknown, mixed, and omitted groups in
+   `tests/test_ml.py`.
+4. **(M)** Add stale-response and abort guards to the remaining repeatable
+   non-holdings inline loaders. `web/money-flow.html` `loadMoneyFlow`
+   (`web/money-flow.html:440-455`) is triggered by the period and direction
+   controls (`:337-343`, `:378-383`); `web/correlations.html` `fetchPrice` and
+   `loadCorrelations` (`:252-273`) are triggered by `setDays` (`:425-430`);
+   `web/news-timeline.html` `loadNews` (`:217-229`) runs on every search; and
+   `web/volatility.html` `fetchPriceHistory` and `runAnalysis` (`:267-271`,
+   `:594-607`) run on every click or Enter. Abort the previous request and
+   ignore stale successes, stale errors, and `AbortError` as in #372, and extend
+   the Node tests in `tests/test_web_money_flow.py`,
+   `tests/test_web_correlations.py`, `tests/test_web_news_timeline.py`, and
+   `tests/test_web_volatility.py`. The three holdings pages stay untouched for
+   #262.
+5. **(S)** Refresh the README test snapshot and document the validation
    bounds. The README badge and testing paragraph still report 1,779 passing
    tests (1,789 collected, 10 skipped) and 98.08% coverage, while the 18
-   December run measures 1,803 passing (1,813 collected, 10 skipped) and
-   98.10%. The README `price-history` and `predict` bullets also omit the 422
-   date and horizon bounds from #362 and #363, and `docs/ML_PREDICTIONS.md`
-   lists 422 only for insufficient history. Refresh the counts, document the
-   date window, horizon 1..60, and the `top_n` bound from the first item, add
-   the missing 422 entries, and extend the docs checks in
+   December run measures 1,817 passing (1,827 collected, 10 skipped) and
+   98.11%. The README `price-history` and `predict` bullets also omit the 422
+   date, horizon, and `top_n` bounds from #362, #363, and #371, and
+   `docs/ML_PREDICTIONS.md` lists 422 only for insufficient history. Refresh the
+   counts, document the date window, horizon 1..60, and `top_n` 1..50, add the
+   missing 422 entries, and extend the docs checks in
    `tests/test_ml_predictions_docs.py` or
    `tests/test_ml_predictions_docs_routes.py` to pin the documented bounds.
+   Open PR [#377](https://github.com/Greg-2600/oobir/pull/377) makes this change
+   but is not merged on `main`; keep this item until it lands.
 
 The remaining browser-script gaps for the three holdings pages that pull
 request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
@@ -728,12 +775,13 @@ change there is a maintainer decision.
    export and import path landed in #247, and pull request
    [#262](https://github.com/Greg-2600/oobir/pull/262) is the open
    implementation. Do not duplicate it until that pull request merges or closes.
-2. **(S)** Execute the portfolio, watchlist, and dividends inline page scripts
-   in Node once #262 lands, and finish their heading-level and storage-guard
-   updates then. That branch edits all three pages, so a test or edit that
-   parses their current inline scripts would conflict with it.
+2. **(S)** Execute the `web/portfolio.html`, `web/watchlist.html`, and
+   `web/dividends.html` inline page scripts in Node once #262 lands, and finish
+   their heading-level and storage-guard updates then. That branch edits all
+   three pages, so a test or edit that parses their current inline scripts would
+   conflict with it.
 3. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. The
-   current run measures 98.10% with the same flags, so a drop of more than 17
+   current run measures 98.11% with the same flags, so a drop of more than 17
    points still passes. This is a maintainer decision and a CI workflow change;
    automated roadmap pull requests should leave the workflow untouched.
 
@@ -742,9 +790,10 @@ Applying `deploy/k8s/` is no longer the production step. The Azure VM now uses
 
 ## Quality and DevOps
 
-Measured on 18 December 2026 from this tree, using a virtualenv installed from
-`requirements.txt` and `dev-requirements.txt` on CPython 3.13.5. CI runs this
-suite on 3.13. The command matches the test job, including the coverage floor:
+Measured on 18 December 2026 from `main` at `170ad23`, using a virtualenv
+installed from `requirements.txt` and `dev-requirements.txt` on CPython 3.13.5.
+CI runs this suite on 3.13. The command matches the test job, including the
+coverage floor:
 
 ```bash
 python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
@@ -752,19 +801,19 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,803 |
+| Passed | 1,817 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 1 |
-| Statements | 22,192 |
-| Missed | 421 |
-| Coverage | 98.10% |
+| Statements | 22,330 |
+| Missed | 422 |
+| Coverage | 98.11% |
 | Floor in `ci.yml` | 81% |
 
 The 10 skips are the whole of `tests/test_postgres_integration.py`. The skip
 reason is that PostgreSQL server binaries are not installed
 (`OOBIR_TEST_PG_BINDIR` was unset). Every application module is at 100%,
-including `ml/backtest.py` (79 statements). `flow_api.py` (921 statements),
+including `ml/backtest.py` (79 statements). `flow_api.py` (924 statements),
 `flow.py` (1,138 statements), `db_timescale.py` (139 statements),
 `scripts/daily_sync.py` (491 statements),
 `routers/market_data.py`, `routers/ml.py`, `routers/screener.py`,
@@ -828,7 +877,7 @@ Open pull requests are listed under [Current state](#current-state).
   small host.
 - Browser coverage in CI is still the two manual Selenium tests in
   `tests/ui/test_ui.py` (the since-last-view badge and the revisit-marker
-  toggle). `web/app.js` is 4,036 lines. The shared mobile nav from #136 has a
+  toggle). `web/app.js` is 4,051 lines. The shared mobile nav from #136 has a
   separate manual Selenium test, `tests/ui/test_nav_mobile.py`, which drives a
   375 by 812 viewport and is not part of `ui-selenium.yml`; the default suite's
   `tests/test_nav_mobile.py` executes the same menu open, Escape, and resize
@@ -883,7 +932,7 @@ Open pull requests are listed under [Current state](#current-state).
   `tests/test_request_metrics.py` covers both states.
 - The README's badge and testing paragraph report 1,779 passing tests
   (1,789 collected, 10 skipped) and 98.08% coverage, while the 18 December run
-  measures 1,803 passing tests (1,813 collected, 10 skipped) and 98.10%
+  measures 1,817 passing tests (1,827 collected, 10 skipped) and 98.11%
   coverage. The figures are a snapshot, not a live lock;
   `tests/test_readme_public_counts.py` only rejects an overstated suite. The
   coverage floor in `ci.yml` is still 81%.
