@@ -60,7 +60,7 @@ workflows, and the Kubernetes manifests do not set that variable.
 The web UI is 26 HTML pages. All 26 load `web/nav.js`. That script builds one
 list of 24 links, with Briefing last, and collapses it under `max-width:
 768px`. It also appends a shared footer that requests `GET /api/version` on the
-page origin, so the existing web proxy forwards the call. `web/app.js` is 3,970
+page origin, so the existing web proxy forwards the call. `web/app.js` is 3,981
 lines.
 
 Compose publishes the UI on host port 2009 and the API on host port 2010.
@@ -255,11 +255,16 @@ data, price-series, and sparkline loaders (`fetchCompareRecord`,
 `populateSparklineNodes`) in Node under `tests/test_web_app_compare_loaders.py`.
 A further pass executes the revisit-marker and compare-state storage helpers
 (`isRevisitMarkersEnabled`, `getLastViewSnapshots`, `getCompareTickers`, and
-`saveCompareSets`) in Node under `tests/test_web_app_state_storage.py`. The
-latest pass executes the search and stock-load helpers (`handleSearch`,
+`saveCompareSets`) in Node under `tests/test_web_app_state_storage.py`. A
+further pass executes the search and stock-load helpers (`handleSearch`,
 `loadAllStocks`, and `loadStockData`) in Node under
 `tests/test_web_app_search_stock_loaders.py`, also ignoring malformed
-landing-screen entries and tolerating a missing stock header.
+landing-screen entries and tolerating a missing stock header. The latest pass
+executes the standalone decision-summary fallback
+(`renderDecisionSummaryFallback`) in Node under
+`tests/test_web_app_decision_summary_fallback.py`, also ignoring malformed
+indicators, non-finite indicator values, malformed fundamentals, and malformed
+current prices.
 
 ## Now
 
@@ -556,6 +561,15 @@ extraction and caps, results-page rendering, deferred section loaders,
 snapshot fallbacks, HTTP failures, and aborted loads. The pass also ignores
 malformed landing-screen entries and tolerates a missing stock header.
 
+The standalone decision-summary fallback in `web/app.js` is covered in Node.
+`tests/test_web_app_decision_summary_fallback.py` executes
+`renderDecisionSummaryFallback` with deterministic DOM stubs. It covers the
+missing-container guard, the RSI, MACD, moving-average, and P/E thresholds,
+bullish, bearish, and neutral action labels, the three-note cap, and malformed
+indicator and fundamentals payloads. The pass also ignores malformed
+indicators, non-finite indicator values, malformed fundamentals, and malformed
+current prices.
+
 The shared `web/app.js` shell is covered in Node.
 `tests/test_web_app_shell.py` executes `getPreferredTheme`, `applyTheme`,
 `toggleTheme`, `initTheme`, and `highlightActiveNavLink` with a deterministic
@@ -595,7 +609,7 @@ repository.
 
 ## Next
 
-The earlier Next items are done: the README
+All Next items are done. The README
 test-path check landed in #340, the shared `web/app.js` shell is covered in
 `tests/test_web_app_shell.py`, the test-path check for supporting docs landed in
 [#346](https://github.com/Greg-2600/oobir/pull/346),
@@ -607,18 +621,13 @@ export guards are covered in `tests/test_web_app_error_pdf.py`, the trend
 prediction renderer is covered in `tests/test_web_app_trend_prediction.py`,
 the landing and results page transitions plus `handleTickerClick` are covered
 in `tests/test_web_app_transitions.py`, the compare-set controls and ticker
-mutation helpers are covered in `tests/test_web_app_compare_controls.py`, and
-the compare data, price-series, and sparkline loaders are covered in
-`tests/test_web_app_compare_loaders.py`, and the revisit-marker and
-compare-state storage helpers are covered in
-`tests/test_web_app_state_storage.py`, and the search and stock-load helpers
-are covered in `tests/test_web_app_search_stock_loaders.py`.
-
-1. **(S)** Execute the standalone `web/app.js` decision-summary fallback
-   (`renderDecisionSummaryFallback`) in Node, covering its missing-container
-   guard, RSI, MACD, moving-average, and P/E thresholds, bullish and bearish
-   action labels, and malformed technical indicators with deterministic DOM
-   stubs.
+mutation helpers are covered in `tests/test_web_app_compare_controls.py`, the
+compare data, price-series, and sparkline loaders are covered in
+`tests/test_web_app_compare_loaders.py`, the revisit-marker and compare-state
+storage helpers are covered in `tests/test_web_app_state_storage.py`, the
+search and stock-load helpers are covered in
+`tests/test_web_app_search_stock_loaders.py`, and the standalone decision-summary
+fallback is covered in `tests/test_web_app_decision_summary_fallback.py`.
 
 The remaining browser-script gaps for the three holdings pages that pull
 request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
@@ -635,7 +644,7 @@ change there is a maintainer decision.
    in Node once #262 lands. That branch edits all three pages, so a test that
    parses their current inline scripts would conflict with it.
 3. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. The
-   current run measures 98.09% with the same flags, so a drop of more than 17
+   current run measures 98.08% with the same flags, so a drop of more than 17
    points still passes. This is a maintainer decision and a CI workflow change;
    automated roadmap pull requests should leave the workflow untouched.
 
@@ -654,13 +663,13 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 | Result | Value |
 | --- | --- |
-| Passed | 1,778 |
+| Passed | 1,779 |
 | Skipped | 10 |
 | Failed | 0 |
 | Warnings | 1 |
-| Statements | 21,909 |
-| Missed | 419 |
-| Coverage | 98.09% |
+| Statements | 21,927 |
+| Missed | 420 |
+| Coverage | 98.08% |
 | Floor in `ci.yml` | 81% |
 
 The 10 skips are the whole of `tests/test_postgres_integration.py`. The skip
@@ -730,7 +739,7 @@ Open pull requests are listed under [Current state](#current-state).
   small host.
 - Browser coverage in CI is still the two manual Selenium tests in
   `tests/ui/test_ui.py` (the since-last-view badge and the revisit-marker
-  toggle). `web/app.js` is 3,970 lines. The shared mobile nav from #136 has a
+  toggle). `web/app.js` is 3,981 lines. The shared mobile nav from #136 has a
   separate manual Selenium test, `tests/ui/test_nav_mobile.py`, which drives a
   375 by 812 viewport and is not part of `ui-selenium.yml`; the default suite's
   `tests/test_nav_mobile.py` executes the same menu open, Escape, and resize
@@ -761,9 +770,10 @@ Open pull requests are listed under [Current state](#current-state).
   and ticker mutation helpers, `tests/test_web_app_compare_loaders.py`
   executes the compare data, price-series, and sparkline loaders, and
   `tests/test_web_app_state_storage.py` executes the revisit-marker and
-  compare-state storage helpers, and
+  compare-state storage helpers,
   `tests/test_web_app_search_stock_loaders.py` executes the search and
-  stock-load helpers. Browser code
+  stock-load helpers, and `tests/test_web_app_decision_summary_fallback.py`
+  executes the standalone decision-summary fallback. Browser code
   now executes in Node for the shared
   scripts and the data pages, including `web/backtest.html`,
   `web/correlation-matrix.html`, `web/dashboard.html`,
@@ -782,8 +792,8 @@ Open pull requests are listed under [Current state](#current-state).
   `oobir_fastapi_native_telemetry_enabled` (`1` enabled, `0` disabled), so an
   operator can see why native telemetry is missing.
   `tests/test_request_metrics.py` covers both states.
-- The README's badge and testing paragraph now report 1,778 passing tests
-  (1,788 collected, 10 skipped) and 98.09% coverage. The figures are a snapshot,
+- The README's badge and testing paragraph now report 1,779 passing tests
+  (1,789 collected, 10 skipped) and 98.08% coverage. The figures are a snapshot,
   not a live lock; `tests/test_readme_public_counts.py` only rejects an
   overstated suite. The coverage floor in `ci.yml` is still 81%.
 - A root `.mailmap` folds the historical human author names Gregory Baker, Greg

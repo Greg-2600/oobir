@@ -3422,40 +3422,51 @@ function renderDecisionSummaryFromPayload(payload, container) {
 function renderDecisionSummaryFallback(container) {
     if (!container) return;
 
-    const ind = window.technicalIndicators || {};
-    const currentPrice = window.currentPrice || 0;
-    const pe = parseFloat(fundamentalsData.trailingPE || fundamentalsData.trailing_pe || '0') || 0;
-    const dividend = parseFloat(fundamentalsData.dividendYield || fundamentalsData.dividend_yield || '0') || 0;
+    const rawIndicators = window.technicalIndicators;
+    const ind = rawIndicators && typeof rawIndicators === 'object' ? rawIndicators : {};
+    const toFiniteNumber = function (value) {
+        return typeof value === 'number' && Number.isFinite(value) ? value : null;
+    };
+    const currentPrice = toFiniteNumber(window.currentPrice) || 0;
+    const fundamentals = fundamentalsData && typeof fundamentalsData === 'object'
+        ? fundamentalsData
+        : {};
+    const pe = parseFloat(fundamentals.trailingPE || fundamentals.trailing_pe || '0') || 0;
+    const dividend = parseFloat(fundamentals.dividendYield || fundamentals.dividend_yield || '0') || 0;
 
     let bullish = 0;
     let bearish = 0;
     const notes = [];
 
-    if (ind.rsi !== undefined && ind.rsi !== null) {
-        if (ind.rsi < 35) {
+    const rsi = toFiniteNumber(ind.rsi);
+    if (rsi !== null) {
+        if (rsi < 35) {
             bullish += 1;
             notes.push('RSI indicates oversold conditions');
-        } else if (ind.rsi > 70) {
+        } else if (rsi > 70) {
             bearish += 1;
             notes.push('RSI indicates overbought conditions');
         }
     }
 
-    if (ind.macdHistogram !== undefined && ind.macdHistogram !== null) {
-        if (ind.macdHistogram > 0) {
+    const macdHistogram = toFiniteNumber(ind.macdHistogram);
+    if (macdHistogram !== null) {
+        if (macdHistogram > 0) {
             bullish += 1;
             notes.push('MACD momentum is positive');
-        } else if (ind.macdHistogram < 0) {
+        } else if (macdHistogram < 0) {
             bearish += 1;
             notes.push('MACD momentum is negative');
         }
     }
 
-    if (ind.sma20 && ind.sma50 && currentPrice) {
-        if (currentPrice > ind.sma20 && ind.sma20 > ind.sma50) {
+    const sma20 = toFiniteNumber(ind.sma20);
+    const sma50 = toFiniteNumber(ind.sma50);
+    if (sma20 && sma50 && currentPrice) {
+        if (currentPrice > sma20 && sma20 > sma50) {
             bullish += 1;
             notes.push('Price is above key moving averages');
-        } else if (currentPrice < ind.sma20 && ind.sma20 < ind.sma50) {
+        } else if (currentPrice < sma20 && sma20 < sma50) {
             bearish += 1;
             notes.push('Price is below key moving averages');
         }

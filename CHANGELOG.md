@@ -9,6 +9,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_web_app_decision_summary_fallback.py` executes the standalone
+  `web/app.js` decision-summary fallback (`renderDecisionSummaryFallback`) in
+  Node. It covers the missing-container guard, the RSI, MACD, moving-average,
+  and P/E thresholds, bullish, bearish, and neutral action labels, the note
+  cap, and malformed indicator and fundamentals payloads. Malformed indicators,
+  non-finite values, and malformed fundamentals are now ignored instead of
+  producing stray signals or throwing.
 - `tests/test_web_app_search_stock_loaders.py` executes the `web/app.js`
   search and stock-load helpers (`handleSearch`, `loadAllStocks`, and
   `loadStockData`) in Node. It covers search validation, landing-page ticker
