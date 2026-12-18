@@ -422,6 +422,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- `GET /api/price-history/{symbol}` now validates optional `start` and `end`
+  query bounds as strict `YYYY-MM-DD` calendar dates and rejects reversed
+  windows (`start > end`) with HTTP 422 before calling the data provider.
+  Equal-boundary and open-ended windows still filter as before. The new route
+  tests in `tests/test_data_routes_coverage.py` and
+  `tests/test_flow_api_coverage.py` cover malformed formats, impossible dates,
+  reversed bounds without a provider call, equal boundaries, leap days, and
+  single-sided or absent filters.
 - The remaining inline page scripts now escape dynamic values before inserting
   them into markup or attributes. `web/screener.html` escapes provider-derived
   ticker, company, sector, and recommendation values plus its fetch error text;
