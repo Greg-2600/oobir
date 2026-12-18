@@ -355,6 +355,58 @@ function run() {
         assert.strictEqual(priceRefreshCalls.length, 0);
     }
 
+    // Provider links become anchors only for http(s); hostile or missing
+    // schemes keep the escaped article title as plain text.
+    {
+        const app = boot();
+        const container = node(app, 'news-data');
+        app.renderNews([
+            {
+                title: 'Safe HTTPS',
+                link: 'https://example.test/safe?a=1&b=2',
+                pubDate: '2026-12-14T12:00:00Z'
+            },
+            {
+                title: 'Safe HTTP',
+                link: 'http://example.test/plain',
+                pubDate: '2026-12-14T12:00:00Z'
+            },
+            {
+                title: 'JS Scheme',
+                link: 'javascript:alert(1)',
+                pubDate: '2026-12-14T12:00:00Z'
+            },
+            {
+                title: 'Data Scheme',
+                link: 'data:text/html,<script>alert(1)</script>',
+                pubDate: '2026-12-14T12:00:00Z'
+            },
+            {
+                title: 'Missing Link',
+                pubDate: '2026-12-14T12:00:00Z'
+            }
+        ], container);
+        const html = container.innerHTML;
+        assert.strictEqual((html.match(/<a /g) || []).length, 2);
+        assert.strictEqual((html.match(/target="_blank"/g) || []).length, 2);
+        assert.ok(html.indexOf('href="https://example.test/safe?a=1&amp;b=2"') !== -1);
+        assert.ok(html.indexOf('href="http://example.test/plain"') !== -1);
+        assert.strictEqual(html.indexOf('href="javascript:'), -1);
+        assert.strictEqual(html.indexOf('href="data:'), -1);
+        assert.strictEqual(html.indexOf('<script>'), -1);
+        assert.ok(html.indexOf('>Safe HTTPS</a>') !== -1);
+        assert.ok(html.indexOf('>Safe HTTP</a>') !== -1);
+        assert.ok(html.indexOf('<span class="news-title">JS Scheme</span>') !== -1);
+        assert.ok(html.indexOf('<span class="news-title">Data Scheme</span>') !== -1);
+        assert.ok(html.indexOf('<span class="news-title">Missing Link</span>') !== -1);
+        assert.strictEqual(app.newsArticles.length, 5);
+        assert.strictEqual(app.newsArticles[0].link, 'https://example.test/safe?a=1&b=2');
+        assert.strictEqual(app.newsArticles[1].link, 'http://example.test/plain');
+        assert.strictEqual(app.newsArticles[2].link, '');
+        assert.strictEqual(app.newsArticles[3].link, '');
+        assert.strictEqual(app.newsArticles[4].link, '');
+    }
+
     // applyNewsSentiment maps the AI text to one overall label for every
     // stored article, defaulting to neutral.
     {

@@ -439,6 +439,15 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- Provider-supplied website and news links in `web/app.js` and
+  `web/news-timeline.html` now pass through a shared `safeExternalUrl` guard
+  that accepts only absolute `http://` and `https://` URLs. Missing or unsafe
+  schemes such as `javascript:` and `data:` render as plain text or inert
+  markers instead of `href` targets. Node tests in
+  `tests/test_web_app_fundamentals_related.py`,
+  `tests/test_web_app_price_history_targets_calendar.py`,
+  `tests/test_web_app_news_sentiment.py`, and
+  `tests/test_web_news_timeline.py` cover safe, missing, and hostile schemes.
 - `web/request-queue.js` stops retrying aborted requests and caps server
   `Retry-After` delays. `fetchWithRetry` rethrows `AbortError` immediately and
   checks `options.signal.aborted` before each attempt and after retry sleeps.
