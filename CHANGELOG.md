@@ -331,6 +331,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- `ROADMAP.md` is refreshed from `main` at `420e462` (17 December 2026). The
+  previous Next queue is marked complete, the open-PR table includes #354, and
+  the new Next queue lists eight small or medium items covering price-history
+  date validation, ML horizon bounds, browser storage/theme hardening,
+  finite-number formatters, stale async response guards, remaining heading-order
+  fixes, all-page duplicate-ID checks, and sectors zero-data guards.
 - The local mypy slice now covers the `scripts/` directory in addition to the
   routers, the `ml` package, the version helper, the helpers, `flow_api.py`, and
   `flow.py`. `scripts/daily_sync.py` now types its omitted-last-date sentinel as
