@@ -198,7 +198,7 @@ function boot(options) {
             origin: 'https://page.example',
             pathname: '/sector-rotation.html'
         },
-        matchMedia: function () {
+        matchMedia: options.matchMedia === false ? undefined : function () {
             return {
                 matches: Boolean(options.prefersDark),
                 addEventListener: function () {},
@@ -215,9 +215,11 @@ function boot(options) {
         document: document,
         localStorage: {
             getItem: function (key) {
+                if (options.throwingStorage) throw new Error('storage blocked');
                 return storage.has(key) ? storage.get(key) : null;
             },
             setItem: function (key, value) {
+                if (options.throwingStorage) throw new Error('storage blocked');
                 storage.set(key, String(value));
             }
         },
@@ -528,6 +530,27 @@ function signalTickers(page) {
     );
     assert.strictEqual(stored.node('theme-toggle').textContent, '☀️');
     assert.strictEqual(stored.storage.get('oobir_theme'), 'dark');
+
+    // Blocked storage and a missing matchMedia fall back safely.
+    const blocked = boot({ throwingStorage: true, matchMedia: false });
+    assert.strictEqual(
+        blocked.sandbox.document.documentElement.getAttribute('data-theme'),
+        'light'
+    );
+    assert.strictEqual(blocked.node('theme-toggle').textContent, '🌙');
+    blocked.node('theme-toggle').listeners.click[0]();
+    assert.strictEqual(
+        blocked.sandbox.document.documentElement.getAttribute('data-theme'),
+        'dark'
+    );
+    assert.strictEqual(blocked.node('theme-toggle').textContent, '☀️');
+
+    const blockedDark = boot({ throwingStorage: true, prefersDark: true });
+    assert.strictEqual(
+        blockedDark.sandbox.document.documentElement.getAttribute('data-theme'),
+        'dark'
+    );
+    assert.strictEqual(blockedDark.node('theme-toggle').textContent, '☀️');
 
     process.stdout.write('sector-rotation node tests passed\n');
 })();

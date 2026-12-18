@@ -458,6 +458,47 @@ function sampleRow(overrides) {
     assert.strictEqual(node('theme-toggle').textContent, '☀️');
     assert.strictEqual(sandbox.localStorage.getItem('oobir_theme'), 'dark');
 
+    // Blocked storage and a missing matchMedia fall back to light safely.
+    function bootBlockedTheme(options) {
+        options = options || {};
+        const blocked = Object.assign({}, sandbox, {
+            localStorage: {
+                getItem: function () { throw new Error('storage blocked'); },
+                setItem: function () { throw new Error('storage blocked'); }
+            },
+            window: Object.assign({}, sandbox.window, {
+                matchMedia: options.matchMedia === false ? undefined : function () {
+                    return { matches: Boolean(options.prefersDark) };
+                }
+            }),
+            fetch: function () { return new Promise(function () {}); }
+        });
+        vm.createContext(blocked);
+        vm.runInContext(source, blocked, { filename: 'screener.html' });
+    }
+
+    sandbox.document.documentElement.setAttribute('data-theme', 'sentinel');
+    bootBlockedTheme({ matchMedia: false });
+    assert.strictEqual(
+        sandbox.document.documentElement.getAttribute('data-theme'),
+        'light'
+    );
+    assert.strictEqual(node('theme-toggle').textContent, '🌙');
+    const blockedScreenerHandlers = node('theme-toggle').listeners.click;
+    blockedScreenerHandlers[blockedScreenerHandlers.length - 1]();
+    assert.strictEqual(
+        sandbox.document.documentElement.getAttribute('data-theme'),
+        'dark'
+    );
+    assert.strictEqual(node('theme-toggle').textContent, '☀️');
+
+    bootBlockedTheme({ prefersDark: true });
+    assert.strictEqual(
+        sandbox.document.documentElement.getAttribute('data-theme'),
+        'dark'
+    );
+    assert.strictEqual(node('theme-toggle').textContent, '☀️');
+
     process.stdout.write('screener node tests passed\n');
 })().catch(function (error) {
     console.error(error);

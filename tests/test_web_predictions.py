@@ -774,7 +774,7 @@ function boot(options) {
         }
     };
     const window = {
-        matchMedia: function (query) {
+        matchMedia: options.matchMedia === false ? undefined : function (query) {
             queries.push(query);
             return { matches: Boolean(options.prefersDark) };
         }
@@ -784,9 +784,11 @@ function boot(options) {
         document: document,
         localStorage: {
             getItem: function (key) {
+                if (options.throwingStorage) throw new Error('storage blocked');
                 return storage.has(key) ? storage.get(key) : null;
             },
             setItem: function (key, value) {
+                if (options.throwingStorage) throw new Error('storage blocked');
                 storage.set(key, String(value));
             }
         }
@@ -852,6 +854,22 @@ assert.strictEqual(missingToggle.toggle, null);
 assert.strictEqual(missingToggle.listeners.click, undefined);
 assert.strictEqual(missingToggle.attributes['data-theme'], 'dark');
 assert.strictEqual(missingToggle.storage.get('oobir_theme'), 'dark');
+
+// Blocked storage falls through to the system preference and still toggles.
+const blockedDark = boot({ throwingStorage: true, prefersDark: true });
+assert.strictEqual(blockedDark.attributes['data-theme'], 'dark');
+assert.strictEqual(blockedDark.toggle.textContent, '☀️');
+assert.strictEqual(blockedDark.storage.size, 0);
+assert.strictEqual(blockedDark.listeners.click.length, 1);
+blockedDark.listeners.click[0]();
+assert.strictEqual(blockedDark.attributes['data-theme'], 'light');
+assert.strictEqual(blockedDark.toggle.textContent, '🌙');
+
+// With blocked storage and no matchMedia, the page falls back to light.
+const blockedNoMedia = boot({ throwingStorage: true, matchMedia: false });
+assert.strictEqual(blockedNoMedia.attributes['data-theme'], 'light');
+assert.strictEqual(blockedNoMedia.toggle.textContent, '🌙');
+assert.strictEqual(blockedNoMedia.queries.length, 0);
 
 process.stdout.write('predictions inline theme tests passed\n');
 """

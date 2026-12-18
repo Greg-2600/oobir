@@ -139,9 +139,11 @@ function loadPage(options) {
 
     const localStorage = {
         getItem: function (key) {
+            if (options.throwingStorage) throw new Error('storage blocked');
             return storageValues.has(key) ? storageValues.get(key) : null;
         },
         setItem: function (key, value) {
+            if (options.throwingStorage) throw new Error('storage blocked');
             storageValues.set(key, String(value));
         }
     };
@@ -160,7 +162,7 @@ function loadPage(options) {
         window: {
             localStorage: localStorage,
             location: location,
-            matchMedia: function () {
+            matchMedia: options.matchMedia === false ? undefined : function () {
                 return { matches: Boolean(options.matchDark) };
             }
         }
@@ -454,6 +456,33 @@ assert.strictEqual(
     'light'
 );
 assert.strictEqual(noToggle.storageValues.get('oobir_theme'), 'light');
+
+// Blocked storage and a missing matchMedia do not abort initialization,
+// recent-ticker writes, theme toggling, or navigation.
+const blocked = loadPage({ throwingStorage: true, matchMedia: false });
+assert.strictEqual(
+    blocked.document.documentElement.getAttribute('data-theme'),
+    'light'
+);
+assert.strictEqual(blocked.node('theme-toggle').textContent, '🌙');
+click(blocked.node('theme-toggle'));
+assert.strictEqual(
+    blocked.document.documentElement.getAttribute('data-theme'),
+    'dark'
+);
+assert.strictEqual(blocked.node('theme-toggle').textContent, '☀️');
+assert.strictEqual(JSON.stringify(evalPage(blocked, 'getRecentTickers()')), '[]');
+blocked.location.href = 'about:blank';
+assert.strictEqual(submit(blocked, ' msft '), true);
+assert.strictEqual(blocked.location.href, 'index.html?ticker=msft');
+
+// With storage blocked but matchMedia available, the OS preference still wins.
+const blockedDark = loadPage({ throwingStorage: true, matchDark: true });
+assert.strictEqual(
+    blockedDark.document.documentElement.getAttribute('data-theme'),
+    'dark'
+);
+assert.strictEqual(blockedDark.node('theme-toggle').textContent, '☀️');
 
 // A missing recent-search container does not stop the form from working.
 const noRecent = loadPage({ skip: ['recent-wrap'] });

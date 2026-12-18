@@ -580,6 +580,38 @@ sandbox.fetch = function (url) {
     assert.strictEqual(storage['oobir_theme'], 'dark');
     assert.strictEqual(node('theme-toggle').textContent, '☀️');
 
+    // Blocked storage and a missing matchMedia fall back to light safely.
+    function bootBlockedTheme(options) {
+        options = options || {};
+        const blocked = Object.assign({}, sandbox, {
+            localStorage: {
+                getItem: function () { throw new Error('storage blocked'); },
+                setItem: function () { throw new Error('storage blocked'); }
+            },
+            window: Object.assign({}, sandbox.window, {
+                matchMedia: options.matchMedia === false ? undefined : function () {
+                    return { matches: Boolean(options.prefersDark) };
+                }
+            }),
+            fetch: function () { throw new Error('fetch was not stubbed'); }
+        });
+        vm.createContext(blocked);
+        vm.runInContext(match[1], blocked, { filename: 'options.html' });
+    }
+
+    delete documentElement.attributes['data-theme'];
+    bootBlockedTheme({ matchMedia: false });
+    assert.strictEqual(documentElement.attributes['data-theme'], 'light');
+    assert.strictEqual(node('theme-toggle').textContent, '🌙');
+    const blockedOptionHandlers = node('theme-toggle').listeners.click;
+    blockedOptionHandlers[blockedOptionHandlers.length - 1]();
+    assert.strictEqual(documentElement.attributes['data-theme'], 'dark');
+    assert.strictEqual(node('theme-toggle').textContent, '☀️');
+
+    bootBlockedTheme({ prefersDark: true });
+    assert.strictEqual(documentElement.attributes['data-theme'], 'dark');
+    assert.strictEqual(node('theme-toggle').textContent, '☀️');
+
     process.stdout.write('options node tests passed\n');
 })().catch(function (error) {
     console.error(error);
