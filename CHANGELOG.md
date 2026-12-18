@@ -526,6 +526,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   after a 429 response ([#203](https://github.com/Greg-2600/oobir/pull/203)).
 - Stocks pages no longer call unregistered featured-ticker or screener routes
   ([#156](https://github.com/Greg-2600/oobir/pull/156)).
+- `GET /api/predict/{symbol}/features` bounds `top_n` to 1..50 with HTTP 422
+  validation before the model loads, and batch endpoints deduplicate normalized
+  ticker symbols in first-seen order before cache, database, or provider work.
 
 ### Performance
 
