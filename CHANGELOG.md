@@ -442,6 +442,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- `job_lock.file_lock` now verifies that the file it just locked is still the
+  file at the lock path and retries when the lock file was removed or replaced
+  during the acquisition, raising `LockReplaced` after three attempts. A job
+  can no longer run on an orphaned lock while another job locks a recreated
+  file. Locks remain kernel `flock` locks with no PID, timestamp, or age-based
+  expiry: the OS releases a crashed holder and a wall-clock change cannot
+  expire a live lock. `docs/OPERATIONS.md` tells operators not to delete the
+  lock file. `tests/test_job_lock_121816.py` covers a killed holder, old and
+  future-dated lock files, replaced and repeatedly removed lock files,
+  contention without retry, and the close-on-exec lock descriptor.
 - Provider-supplied website and news links in `web/app.js` and
   `web/news-timeline.html` now pass through a shared `safeExternalUrl` guard
   that accepts only absolute `http://` and `https://` URLs. Missing or unsafe
