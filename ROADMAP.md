@@ -35,6 +35,7 @@ agree on Python 3.13; #90 finished that alignment.
 | Screener | `routers/screener.py` | 121 | `/api/screen-undervalued` and `/api/screener/money-flow` |
 | Strategy | `routers/strategy.py` | 49 | `/api/trading-strategy/{symbol}` and `/api/decision-engine/{symbol}` |
 | System | `routers/system.py` | 297 | `/api/health`, `/api/version`, `/api/cache-info`, `/api/cache-flush`, `/`, `/health`, `/health/ollama`, `/health/deps` |
+| Holdings | `routers/holdings.py` | 61 | `GET` and `PUT /api/holdings/{kind}` for portfolio, watchlist, and dividends |
 
 No route handler is defined on the app object any more. `flow_api.py` keeps the
 middleware, the lifespan, the exception handlers, and the helpers the routers
@@ -44,12 +45,12 @@ FastAPI's positional call. In-process Prometheus text at `GET /metrics` is
 unchanged.
 
 `tests/snapshots/flow_api_routes.json` is the route table that
-`tests/test_flow_api_route_table.py` locks to the running app. It lists 60
+`tests/test_flow_api_route_table.py` locks to the running app. It lists 62
 routes. Four are FastAPI documentation routes (`/openapi.json`, `/docs`,
-`/docs/oauth2-redirect`, `/redoc`). The other 56 are application routes: 51
+`/docs/oauth2-redirect`, `/redoc`). The other 58 are application routes: 53
 under `/api/`, plus `/`, `/health`, `/health/ollama`, `/health/deps`, and
-`/metrics`. The README says 51 endpoints in every public section, matching the
-51 `/api/` routes, and `tests/test_readme_public_counts.py` plus
+`/metrics`. The README says 53 endpoints in every public section, matching the
+53 `/api/` routes, and `tests/test_readme_public_counts.py` plus
 `tests/test_api_docs_routes.py` pin that contract. `tests/test_api_docs_routes.py`
 also checks that every README route bullet matches the route snapshot.
 `GET /api/version` is one of
@@ -67,20 +68,24 @@ Compose publishes the UI on host port 2009 and the API on host port 2010.
 `web/nginx.conf` proxies `/api/`, `/docs`, `/openapi.json`, and `/redoc` to
 `http://app:2009`, the Compose service name; `deploy/k8s/web.yaml` proxies to
 `http://oobir-app:2009`. The nginx config accepts only `GET` and `HEAD` on
-`/api/` and returns 405 for every other method. It injects `X-API-Key` from the
-first entry in `OOBIR_API_KEYS`. General `/api/` traffic is limited to 5
-requests per second per client with a burst of 10. `/api/ml/`, `/api/predict/`,
-`/api/price-history/`, `/api/option-chain/`, and `/api/export/price-history/`
-are limited to 1 request per second with a burst of 3. `GET /api/health` is
-exempt from that limit. The three `POST` routes and two `DELETE` cache routes in
-the snapshot are therefore unreachable through the web proxy. They remain
-reachable on the API port.
+`/api/`, plus `PUT` on `/api/holdings/`, and returns 405 for every other method.
+`deploy/k8s/web.yaml` is unchanged and still returns 405 for that `PUT`. It
+injects `X-API-Key` from the first entry in `OOBIR_API_KEYS`. General `/api/`
+traffic is limited to 5 requests per second per client with a burst of 10.
+`/api/ml/`, `/api/predict/`, `/api/price-history/`, `/api/option-chain/`, and
+`/api/export/price-history/` are limited to 1 request per second with a burst
+of 3. `GET /api/health` is exempt from that limit. The three `POST` routes and
+two `DELETE` cache routes in the snapshot are therefore unreachable through the
+web proxy. They remain reachable on the API port. `PUT /api/holdings/{kind}` is
+reachable through the Compose proxy. On the Kubernetes proxy it is still 405,
+and the page keeps the browser copy.
 
-Portfolio, watchlist, and dividend holdings are stored in `localStorage`.
-Export and import landed in #247 through `web/holdings-transfer.js`. Server-side
-storage is still open in pull request
-[#262](https://github.com/Greg-2600/oobir/pull/262); that branch is the only
-open work on the holdings store.
+Portfolio, watchlist, and dividend holdings are stored in `holdings.json` and
+mirrored in `localStorage`. Export and import landed in #247 through
+`web/holdings-transfer.js`. `web/holdings-sync.js` loads a newer server copy
+and PUTs local edits. `OOBIR_HOLDINGS_PATH` selects the file. There is no
+database migration. Compose does not mount a volume for the file, so a new
+container starts empty until a browser that still has the list opens the page.
 
 Deployment now has three paths. `DEPLOY.md` documents AWS (the default) and
 Azure. `deploy/aws/` is the Lightsail path. `deploy/azure-compose/` is the
@@ -99,7 +104,7 @@ Roadmap-relevant pull requests open at the time of writing:
 
 | PR | What it contains | How it compares with `main` |
 | --- | --- | --- |
-| [#262](https://github.com/Greg-2600/oobir/pull/262) | Save portfolio, watchlist, and dividend holdings on the server | Adds `holdings_store.py`, `routers/holdings.py`, `web/holdings-sync.js`, tests, and README/operations updates. Leave it to that branch. |
+| [#262](https://github.com/Greg-2600/oobir/pull/262) | Save portfolio, watchlist, and dividend holdings on the server | This pull request. It adds `holdings_store.py`, `routers/holdings.py`, `web/holdings-sync.js`, and the holdings tests. |
 | [#73](https://github.com/Greg-2600/oobir/pull/73) | Keep Selenium UI smoke manual only and restrict workflow permissions | Touches `ui-selenium.yml` and two SQLite WAL files. It is unrelated to the roadmap items below. |
 
 Routine Dependabot dependency updates are also open. They are not roadmap work
@@ -761,25 +766,29 @@ infrastructure, DNS, CI workflow, Dockerfile, secret, and paid-resource changes.
    passing and 1,829 collected, keeping 98.11% coverage, and leave
    `tests/test_readme_public_counts.py` as the understated-snapshot contract.
 
-The remaining browser-script gaps for the three holdings pages that pull
-request [#262](https://github.com/Greg-2600/oobir/pull/262) edits wait under
-[Later](#later) until that branch merges or closes, and the coverage-floor
-change there is a maintainer decision.
+The server holdings store is in this pull request. The remaining Node coverage
+for the three holdings pages' inline scripts, and the coverage-floor change,
+stay under [Later](#later).
 
 ## Later
 
-1. **(L)** Store portfolio, watchlist, and dividend holdings on the server. The
-   export and import path landed in #247, and pull request
-   [#262](https://github.com/Greg-2600/oobir/pull/262) is the open
-   implementation. Do not duplicate it until that pull request merges or closes.
+1. **(L)** Store portfolio, watchlist, and dividend holdings on the server, done
+   for the running app and Compose in #262. `GET` and `PUT /api/holdings/{kind}`
+   read and replace one list in `holdings.json`. The three pages still download
+   and restore a versioned JSON backup through `web/holdings-transfer.js`, and
+   `web/holdings-sync.js` keeps a browser copy in step with the server. Compose
+   `web/nginx.conf` forwards that `PUT`. `deploy/k8s/web.yaml` is unchanged, so
+   that proxy still returns 405 and the page keeps the browser copy.
+   `tests/test_holdings_api.py` and `tests/test_holdings_sync.py` cover the
+   store, the routes, and the sync decisions.
 2. **(S)** Execute the portfolio, watchlist, and dividends inline page scripts
-   in Node once #262 lands, and finish their heading-level and storage-guard
-   updates then. That branch edits all three pages, so a test or edit that
-   parses their current inline scripts would conflict with it.
+   in Node, and finish their heading-level and storage-guard updates. #262
+   edits all three pages; this item is the follow-up once that pull request
+   merges.
 3. **(S)** Raise `--cov-fail-under` in `.github/workflows/ci.yml` from 81. The
-   current run measures 98.11% with the same flags, so a drop of more than 17
-   points still passes. This is a maintainer decision and a CI workflow change;
-   automated roadmap pull requests should leave the workflow untouched.
+   18 December run measures 98.11% with the same flags, so a drop of more than
+   17 points still passes. This is a maintainer decision and a CI workflow
+   change; automated roadmap pull requests should leave the workflow untouched.
 
 Applying `deploy/k8s/` is no longer the production step. The Azure VM now uses
 `deploy/azure-compose/`, and `deploy/k8s/` stays as rollback material.
@@ -807,7 +816,7 @@ python -m pytest --ignore=tests/ui --cov=. --cov-report=term --cov-fail-under=81
 
 The 10 skips are the whole of `tests/test_postgres_integration.py`. The skip
 reason is that PostgreSQL server binaries are not installed
-(`OOBIR_TEST_PG_BINDIR` was unset). Every application module is at 100%,
+(`OOBIR_TEST_PG_BINDIR` was unset). Every application module in that 18 December measurement is at 100%,
 including `ml/backtest.py` (79 statements). `flow_api.py` (924 statements),
 `flow.py` (1,138 statements), `db_timescale.py` (139 statements),
 `scripts/daily_sync.py` (491 statements),
@@ -858,6 +867,7 @@ Open pull requests are listed under [Current state](#current-state).
   method filter. Health probes and the read-only cache stats routes stay public;
   #225 requires `X-API-Key` for `POST /api/cache-flush` and the two cache
   `DELETE` routes on both ports. The web proxy blocks those writes with 405.
+  `PUT /api/holdings/{kind}` is the exception on the Compose proxy.
 - `models/` is gitignored. The registry and the weekday trainer write local
   artifacts. A new environment has no model file until something trains one.
   `GET /health/deps` reports `ml_model` as `ready` with its registry version or
