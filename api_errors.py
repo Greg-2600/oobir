@@ -22,7 +22,11 @@ from lazy_import import LazyModule
 requests = LazyModule("requests")
 
 SYMBOL_PATTERN = re.compile(r"^[A-Z0-9^][A-Z0-9.\-=^]{0,14}$")
+ENDPOINT_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 INVALID_SYMBOL_DETAIL = "Ticker symbol is not valid"
+INVALID_ENDPOINT_DETAIL = "Cache endpoint is not valid"
+INVALID_FORMAT_DETAIL = "Format must be 'csv' or 'json'"
+REPEATED_QUERY_PARAMETER_DETAIL = "Query parameter must not be repeated"
 SERVICE_UNAVAILABLE = "A required data service is unavailable"
 MARKET_DATA_UNREADABLE = "Market data response could not be read"
 INTERNAL_ERROR = "Internal server error"
@@ -40,6 +44,47 @@ def require_symbol(symbol: str) -> str:
     if not is_valid_symbol(symbol):
         raise HTTPException(status_code=400, detail=INVALID_SYMBOL_DETAIL)
     return symbol.strip().upper()
+
+
+def normalize_endpoint(endpoint: str) -> str:
+    """Return a stripped lowercase cache endpoint or raise HTTP 400."""
+    normalized = endpoint.strip().lower()
+    if ENDPOINT_PATTERN.fullmatch(normalized) is None:
+        raise HTTPException(status_code=400, detail=INVALID_ENDPOINT_DETAIL)
+    return normalized
+
+
+def require_format(format_value: str) -> str:
+    """Return an export format or raise HTTP 400 for anything but csv/json."""
+    if format_value not in ("csv", "json"):
+        raise HTTPException(status_code=400, detail=INVALID_FORMAT_DETAIL)
+    return format_value
+
+
+def parse_symbol_query(values: list[str]) -> list[str]:
+    """Parse one comma-separated symbol query value into normalized tickers.
+
+    Missing, repeated, blank, and malformed query values are rejected with
+    HTTP 400 instead of being ignored.
+    """
+    if len(values) > 1:
+        raise HTTPException(status_code=400, detail=REPEATED_QUERY_PARAMETER_DETAIL)
+    if not values or not values[0].strip():
+        raise HTTPException(status_code=400, detail=INVALID_SYMBOL_DETAIL)
+    symbols = []
+    for item in values[0].split(","):
+        token = item.strip()
+        if not token or not is_valid_symbol(token):
+            raise HTTPException(status_code=400, detail=INVALID_SYMBOL_DETAIL)
+        symbols.append(token.upper())
+    return symbols
+
+
+def parse_format_query(values: list[str], default: str = "csv") -> str:
+    """Parse one export format query value, defaulting when omitted."""
+    if len(values) > 1:
+        raise HTTPException(status_code=400, detail=REPEATED_QUERY_PARAMETER_DETAIL)
+    return require_format(values[0] if values else default)
 
 
 def require_symbol_list(raw: str) -> None:

@@ -529,7 +529,11 @@ class TestBatchSymbolValidation(unittest.TestCase):
             "/api/batch/fundamentals?symbols=,,",
             headers={"X-API-Key": self.api_key},
         )
-        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json(),
+            {"detail": "Ticker symbol is not valid"},
+        )
 
     @patch("flow_api.get_price_history_payload")
     def test_batch_price_history_rejects_invalid_symbol(self, mock_payload):

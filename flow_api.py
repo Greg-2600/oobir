@@ -25,7 +25,6 @@ from fastapi import (
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
-from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.routing import Match
@@ -41,7 +40,7 @@ import ml
 import runtime_env
 from fastapi_app import build_fastapi
 from lazy_import import LazyModule
-from rate_limit import limiter
+from rate_limit import limiter, rate_limit_exceeded_handler
 from request_metrics import REQUEST_METRICS
 from routers.ai import router as ai_router
 from routers.batch_export import router as batch_export_router
@@ -369,7 +368,7 @@ async def record_request_metrics(request: Request, call_next):
     return response
 
 
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore[arg-type]
+app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)  # type: ignore[arg-type]
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -984,7 +983,7 @@ def _normalize_batch_symbols(symbols: list[str]) -> list[str]:
         if not _SYMBOL_PATTERN.fullmatch(candidate):
             raise HTTPException(
                 status_code=400,
-                detail=f"Ticker symbol at index {index} is not valid",
+                detail=api_errors.INVALID_SYMBOL_DETAIL,
             )
         if candidate not in seen:
             seen.add(candidate)

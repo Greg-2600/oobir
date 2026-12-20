@@ -356,6 +356,48 @@ function run() {
         }
     }
 
+    // News markers only link absolute http(s) URLs; missing or hostile
+    // provider schemes render an inert marker with the escaped title.
+    {
+        const app = makeApp();
+        const page = app.page;
+        const container = node(app, 'price-history-data');
+        const history = makeHistory(3);
+        const last = history[history.length - 1];
+        const cases = [
+            ['http://example.test/news?a=1&b=2', true],
+            ['https://example.test/secure', true],
+            ['javascript:alert(1)', false],
+            ['data:text/html,<script>alert(1)</script>', false],
+            [null, false]
+        ];
+        for (const [link, safe] of cases) {
+            page.newsArticles = [{
+                dateStr: last.Date,
+                title: 'Marker <title>',
+                link: link,
+                sentiment: 'negative'
+            }];
+            page.renderPriceHistory({ data: history }, container);
+            const html = container.innerHTML;
+            assert.ok(html.indexOf('title="Marker &lt;title&gt;"') !== -1);
+            assert.ok(html.indexOf('🔴') !== -1);
+            assert.strictEqual(html.indexOf('<script>'), -1);
+            if (safe) {
+                assert.ok(html.indexOf('href="' + link.replace(/&/g, '&amp;') + '"') !== -1);
+                assert.strictEqual(
+                    (html.match(/target="_blank" rel="noopener noreferrer"/g) || []).length,
+                    1
+                );
+            } else {
+                assert.strictEqual(html.indexOf('href='), -1);
+                assert.strictEqual(html.indexOf('target="_blank"'), -1);
+                assert.strictEqual(html.indexOf('javascript:'), -1);
+                assert.strictEqual(html.indexOf('data:text'), -1);
+            }
+        }
+    }
+
     // A short history omits the unavailable weekly and monthly changes but
     // still renders the chart statistics.
     {
