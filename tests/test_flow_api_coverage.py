@@ -3,6 +3,7 @@
 import concurrent.futures
 import json
 import os
+import sqlite3
 import sys
 import unittest
 from datetime import date, datetime
@@ -15,6 +16,7 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import api_errors
 import flow_api
 from routers import cache as cache_routes
 
@@ -74,7 +76,7 @@ class TestAppLifecycleAndSystemEndpoints(unittest.TestCase):
         response = self.client.post("/api/cache-flush?endpoint=news&symbol=AAPL")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["cleared"], 3)
-        mock_clear.assert_called_once_with(endpoint="news", symbol="AAPL")
+        mock_clear.assert_called_once_with(endpoint="news", symbol="AAPL", strict=True)
 
     def test_root_endpoint(self):
         response = self.client.get("/")
@@ -838,6 +840,27 @@ class TestCacheEndpointBranches(unittest.TestCase):
         with self.assertRaises(flow_api.HTTPException) as ctx:
             cache_routes.clear_expired_cache()
         self.assertEqual(ctx.exception.status_code, 500)
+
+    def test_cache_management_database_outages_are_503(self):
+        cases = (
+            ("get", "/api/cache-info"),
+            ("get", "/api/cache/stats"),
+            ("post", "/api/cache-flush"),
+            ("delete", "/api/cache/expired"),
+            ("delete", "/api/cache/AAPL"),
+        )
+        for method, path in cases:
+            with self.subTest(path=path):
+                with patch(
+                    "db.get_db_connection",
+                    side_effect=sqlite3.OperationalError("/secret/cache.db is locked"),
+                ):
+                    response = getattr(self.client, method)(path)
+                self.assertEqual(response.status_code, 503)
+                self.assertEqual(
+                    response.json(), {"detail": api_errors.SERVICE_UNAVAILABLE}
+                )
+                self.assertNotIn("/secret", response.text)
 
 
 class TestAiEndpointErrorBranches(unittest.TestCase):

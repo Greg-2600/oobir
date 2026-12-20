@@ -18,7 +18,7 @@ def get_cache_stats():
     """Get cache statistics."""
     logger.info("Cache stats requested")
     try:
-        stats = db.get_cache_stats()
+        stats = db.get_cache_stats(strict=True)
         return JSONResponse(content=stats)
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Error getting cache stats: %s", str(exc))
@@ -30,7 +30,7 @@ def clear_expired_cache():
     """Clear all expired cache entries."""
     logger.info("Clearing expired cache entries")
     try:
-        deleted_count = db.clear_expired_cache()
+        deleted_count = db.clear_expired_cache(strict=True)
         return JSONResponse(
             content={
                 "deleted_entries": deleted_count,
@@ -48,7 +48,7 @@ def clear_symbol_cache(symbol: str):
     symbol = api_errors.require_symbol(symbol)
     logger.info("Clearing cache for %s", symbol)
     try:
-        deleted_count = db.clear_symbol_cache(symbol)
+        deleted_count = db.clear_symbol_cache(symbol, strict=True)
         return JSONResponse(
             content={
                 "symbol": symbol,
