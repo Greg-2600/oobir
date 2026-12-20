@@ -87,7 +87,7 @@ def test_cache_flush_normalizes_symbol_and_endpoint(client):
 
     assert response.status_code == 200
     assert response.json()["cleared"] == 2
-    clear_cache.assert_called_once_with(endpoint="price-history", symbol="AAPL")
+    clear_cache.assert_called_once_with(endpoint="price-history", symbol="AAPL", strict=True)
 
 
 @pytest.mark.parametrize("symbol", ["", "   "])
