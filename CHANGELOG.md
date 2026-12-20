@@ -9,6 +9,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_job_lock.py` now covers the remaining `job_lock.py` lock
+  lifecycle paths: the lock is released when the lock body raises, an
+  unlock from a non-owner file descriptor does not release the owner's
+  lock, a second acquisition in the same process raises `LockBusy`, a
+  crashed holder process leaves no stale lock behind, and a lock held by
+  another process is reported as busy.
 - `tests/test_doc_test_paths.py` now also checks offline that `tests/...py`
   paths named in `ROADMAP.md`, `CHANGELOG.md`, and `AGENTS.md` resolve to
   existing test files, reusing the extractor and path-escape checks
