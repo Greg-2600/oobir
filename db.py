@@ -290,8 +290,17 @@ def set_cached_data(
         return False
 
 
-def clear_cache(endpoint: str | None = None, symbol: str | None = None) -> int:
-    """Clear cache entries."""
+def clear_cache(
+    endpoint: str | None = None,
+    symbol: str | None = None,
+    *,
+    strict: bool = False,
+) -> int:
+    """Clear cache entries.
+
+    With ``strict=True`` a database failure is re-raised so callers can report
+    a classified outage instead of silently returning a zero count.
+    """
     try:
         with get_db_connection() as conn:
             if endpoint and symbol:
@@ -327,11 +336,17 @@ def clear_cache(endpoint: str | None = None, symbol: str | None = None) -> int:
         return count
     except Exception as e:
         logger.error(f"Error clearing cache: {e}")
+        if strict:
+            raise
         return 0
 
 
-def get_cache_stats() -> dict:
-    """Get cache statistics."""
+def get_cache_stats(*, strict: bool = False) -> dict:
+    """Get cache statistics.
+
+    With ``strict=True`` a database failure is re-raised instead of being
+    returned as an ``{"error": ...}`` payload.
+    """
     try:
         with get_db_connection() as conn:
             cursor = conn.execute("SELECT COUNT(*) FROM cache")
@@ -351,6 +366,8 @@ def get_cache_stats() -> dict:
             }
     except Exception as e:
         logger.error(f"Error getting cache stats: {e}")
+        if strict:
+            raise
         return {"error": str(e)}
 
 
@@ -379,13 +396,17 @@ def check_cache_health():
     return {"status": "ok", "stats": stats}
 
 
-def clear_symbol_cache(symbol: str) -> int:
+def clear_symbol_cache(symbol: str, *, strict: bool = False) -> int:
     """Clear cache for a specific symbol."""
-    return clear_cache(symbol=symbol)
+    return clear_cache(symbol=symbol, strict=strict)
 
 
-def clear_expired_cache() -> int:
-    """Clear all expired cache entries."""
+def clear_expired_cache(*, strict: bool = False) -> int:
+    """Clear all expired cache entries.
+
+    With ``strict=True`` a database failure is re-raised instead of returning
+    a zero count.
+    """
     try:
         with get_db_connection() as conn:
             rows = conn.execute(
@@ -414,6 +435,8 @@ def clear_expired_cache() -> int:
         return count
     except Exception as e:
         logger.error(f"Error clearing expired cache: {e}")
+        if strict:
+            raise
         return 0
 
 

@@ -44,7 +44,7 @@ def get_batch_fundamentals_query(request: Request, symbols: str = Query(...)):
     Returns:
         Dict mapping each symbol to its fundamentals payload
     """
-    requested = [symbol for symbol in symbols.split(",") if symbol.strip()]
+    requested = api_errors.parse_symbol_query(request.query_params.getlist("symbols"))
     return flow_api._batch_fundamentals_response(requested)
 
 
@@ -74,7 +74,7 @@ def get_batch_price_history_query(request: Request, symbols: str = Query(...)):
     callers and keeps a briefing refresh in one normal-zone request instead of
     a burst of per-symbol calls against the heavy rate-limit zone.
     """
-    requested = [symbol for symbol in symbols.split(",") if symbol.strip()]
+    requested = api_errors.parse_symbol_query(request.query_params.getlist("symbols"))
     return flow_api._batch_price_history_response(requested)
 
 
@@ -87,7 +87,7 @@ def get_batch_calendar_query(request: Request, symbols: str = Query(...)):
     Returns a dict keyed by symbol. One symbol's provider failure is isolated
     to that symbol's entry.
     """
-    requested = [symbol for symbol in symbols.split(",") if symbol.strip()]
+    requested = api_errors.parse_symbol_query(request.query_params.getlist("symbols"))
     return flow_api._batch_calendar_response(requested)
 
 
@@ -110,7 +110,7 @@ def get_batch_predict_query(
     from routers.ml import predict_payload, sanitize_prediction_payload
 
     requested = flow_api._normalize_batch_symbols(
-        [symbol for symbol in symbols.split(",") if symbol.strip()]
+        api_errors.parse_symbol_query(request.query_params.getlist("symbols"))
     )
     # Warm the long histories with one query instead of one connection and
     # query per ticker inside the prediction loop.
@@ -142,9 +142,10 @@ def export_fundamentals(request: Request, symbol: str, format: str = "csv"):
         symbol: Stock ticker symbol
         format: Export format - 'csv' or 'json' (default: csv)
     """
-    symbol = symbol.upper()
-    if format not in ("csv", "json"):
-        raise HTTPException(status_code=400, detail="Format must be 'csv' or 'json'")
+    symbol = api_errors.require_symbol(symbol)
+    format = api_errors.parse_format_query(
+        request.query_params.getlist("format"), default=format
+    )
 
     try:
         data = flow_api.get_fundamentals_payload(symbol)
@@ -188,9 +189,10 @@ def export_price_history(request: Request, symbol: str, format: str = "csv"):
         symbol: Stock ticker symbol
         format: Export format - 'csv' or 'json' (default: csv)
     """
-    symbol = symbol.upper()
-    if format not in ("csv", "json"):
-        raise HTTPException(status_code=400, detail="Format must be 'csv' or 'json'")
+    symbol = api_errors.require_symbol(symbol)
+    format = api_errors.parse_format_query(
+        request.query_params.getlist("format"), default=format
+    )
 
     try:
         data = flow_api.get_price_history_payload(symbol)
