@@ -104,3 +104,73 @@ def test_failed_import_is_retried_on_the_next_access(monkeypatch):
 
     assert proxy.MARKER == "available"
     assert import_calls == ["fake_lazy_module", "fake_lazy_module"]
+
+
+def test_slot_attribute_assignment_does_not_import(monkeypatch):
+    """Slot names (``_name``, ``_module``) must be stored on the proxy itself.
+
+    Writes to slot attributes go through ``object.__setattr__`` instead of
+    forwarding to the wrapped module, so they must not trigger the import.
+    """
+
+    def fail_import(name: str):
+        raise AssertionError(f"slot write imported {name!r}")
+
+    monkeypatch.setattr(lazy_import.importlib, "import_module", fail_import)
+
+    proxy = lazy_import.LazyModule("fake_lazy_module")
+    proxy._name = "renamed"
+
+    assert proxy._name == "renamed"
+    assert repr(proxy) == "<lazy module 'renamed'>"
+
+
+def test_preassigned_module_is_used_without_importing(monkeypatch):
+    """Assigning ``_module`` seeds the cache so no import ever happens."""
+
+    def fail_import(name: str):
+        raise AssertionError(f"cached module triggered import of {name!r}")
+
+    monkeypatch.setattr(lazy_import.importlib, "import_module", fail_import)
+
+    module = _fake_module("fake_lazy_module", MARKER="seeded")
+    proxy = lazy_import.LazyModule("fake_lazy_module")
+    proxy._module = module
+
+    assert proxy.MARKER == "seeded"
+    assert proxy._resolve() is module
+
+
+def test_assignment_of_new_attribute_triggers_import_once(monkeypatch):
+    """Writing an attribute the module does not define yet still imports once."""
+    module = _fake_module("fake_lazy_module")
+    import_calls: list[str] = []
+
+    def fake_import(name: str):
+        import_calls.append(name)
+        return module
+
+    monkeypatch.setattr(lazy_import.importlib, "import_module", fake_import)
+
+    proxy = lazy_import.LazyModule("fake_lazy_module")
+    assert not hasattr(module, "NEW_ATTRIBUTE")
+
+    proxy.NEW_ATTRIBUTE = 42
+
+    assert module.NEW_ATTRIBUTE == 42
+    assert proxy.NEW_ATTRIBUTE == 42
+    assert import_calls == ["fake_lazy_module"]
+
+
+def test_missing_module_error_is_raised_on_assignment(monkeypatch):
+    """Assignment resolves the module, so a missing module raises there too."""
+
+    def failing_import(name: str):
+        raise ModuleNotFoundError(f"No module named '{name}'")
+
+    monkeypatch.setattr(lazy_import.importlib, "import_module", failing_import)
+
+    proxy = lazy_import.LazyModule("completely_missing_module")
+
+    with pytest.raises(ModuleNotFoundError, match="completely_missing_module"):
+        proxy.SOME_ATTRIBUTE = 1

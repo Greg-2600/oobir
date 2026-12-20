@@ -169,3 +169,53 @@ class TestStartup:
     def test_development_startup_succeeds_without_keys(self):
         result = _import_flow_api({"OOBIR_ENV": "development"})
         assert result.returncode == 0, result.stderr
+
+
+class TestProcessEnvironmentDefaults:
+    """Default-to-process-environment paths, i.e. ``environ=None`` calls."""
+
+    def test_environment_name_defaults_to_development(self, monkeypatch):
+        monkeypatch.delenv("OOBIR_ENV", raising=False)
+        assert runtime_env.environment_name() == "development"
+        assert runtime_env.is_production() is False
+
+    def test_environment_name_reads_process_environment(self, monkeypatch):
+        monkeypatch.setenv("OOBIR_ENV", "prod")
+        assert runtime_env.environment_name() == "prod"
+        assert runtime_env.is_production() is True
+
+    def test_blank_environment_name_falls_back_to_development(self, monkeypatch):
+        monkeypatch.setenv("OOBIR_ENV", "   ")
+        assert runtime_env.environment_name() == "development"
+        assert runtime_env.is_production() is False
+
+    def test_resolve_api_keys_reads_environ_when_raw_keys_is_none(self):
+        assert runtime_env.resolve_api_keys(None, {"OOBIR_API_KEYS": "a,b, ,a"}) == {
+            "a",
+            "b",
+        }
+
+    def test_resolve_api_keys_reads_process_environment(self, monkeypatch):
+        monkeypatch.setenv("OOBIR_API_KEYS", "env-key, env-key-two")
+        assert runtime_env.resolve_api_keys(None) == {"env-key", "env-key-two"}
+
+    def test_production_keys_from_process_environment(self, monkeypatch):
+        monkeypatch.setenv("OOBIR_ENV", "production")
+        monkeypatch.setenv("OOBIR_API_KEYS", "env-key")
+        assert runtime_env.resolve_api_keys(None) == {"env-key"}
+
+    def test_production_missing_process_environment_keys_fail(self, monkeypatch):
+        monkeypatch.setenv("OOBIR_ENV", "prod")
+        monkeypatch.delenv("OOBIR_API_KEYS", raising=False)
+        with pytest.raises(RuntimeError, match="OOBIR_API_KEYS"):
+            runtime_env.resolve_api_keys(None)
+
+    def test_pg_password_reads_process_environment_and_trims(self, monkeypatch):
+        monkeypatch.setenv("PGPASSWORD", "  from-env  ")
+        assert runtime_env.resolve_pg_password() == "from-env"
+
+    def test_production_missing_process_environment_password_fails(self, monkeypatch):
+        monkeypatch.setenv("OOBIR_ENV", "production")
+        monkeypatch.delenv("PGPASSWORD", raising=False)
+        with pytest.raises(RuntimeError, match="PGPASSWORD"):
+            runtime_env.resolve_pg_password()
