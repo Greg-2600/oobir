@@ -219,3 +219,56 @@ class TestProcessEnvironmentDefaults:
         monkeypatch.delenv("PGPASSWORD", raising=False)
         with pytest.raises(RuntimeError, match="PGPASSWORD"):
             runtime_env.resolve_pg_password()
+
+
+class TestRuntimeEnvEdgeCases:
+    @pytest.mark.parametrize("value", ["true", "false", "1", "0", "42"])
+    def test_boolean_and_number_like_environment_names_are_not_production(self, value):
+        assert runtime_env.is_production({"OOBIR_ENV": value}) is False
+
+    @pytest.mark.parametrize("value", [None, "", "   ", " , , "])
+    def test_missing_or_blank_process_api_keys_use_development_fallback(
+        self, value, monkeypatch
+    ):
+        monkeypatch.setenv("OOBIR_ENV", "development")
+        if value is None:
+            monkeypatch.delenv("OOBIR_API_KEYS", raising=False)
+        else:
+            monkeypatch.setenv("OOBIR_API_KEYS", value)
+
+        assert runtime_env.resolve_api_keys() == {runtime_env.DEV_API_KEY_FALLBACK}
+
+    def test_explicit_api_keys_take_precedence_over_environments(self, monkeypatch):
+        monkeypatch.setenv("OOBIR_API_KEYS", "process-key")
+        assert runtime_env.resolve_api_keys(
+            " explicit-key ",
+            {
+                "OOBIR_ENV": "development",
+                "OOBIR_API_KEYS": "mapping-key",
+            },
+        ) == {"explicit-key"}
+
+    def test_explicit_environment_mapping_precedes_process_api_keys(self, monkeypatch):
+        monkeypatch.setenv("OOBIR_ENV", "production")
+        monkeypatch.setenv("OOBIR_API_KEYS", "process-key")
+
+        assert runtime_env.resolve_api_keys(
+            None, {"OOBIR_ENV": "development", "OOBIR_API_KEYS": "  "}
+        ) == {runtime_env.DEV_API_KEY_FALLBACK}
+
+    def test_blank_process_password_uses_development_fallback(self, monkeypatch):
+        monkeypatch.setenv("OOBIR_ENV", "development")
+        monkeypatch.setenv("PGPASSWORD", "   ")
+
+        assert runtime_env.resolve_pg_password() == runtime_env.DEV_PGPASSWORD_FALLBACK
+
+    def test_explicit_environment_mapping_precedes_process_password(self, monkeypatch):
+        monkeypatch.setenv("OOBIR_ENV", "production")
+        monkeypatch.setenv("PGPASSWORD", "process-password")
+
+        assert (
+            runtime_env.resolve_pg_password(
+                {"OOBIR_ENV": "development", "PGPASSWORD": "  mapped-password  "}
+            )
+            == "mapped-password"
+        )
