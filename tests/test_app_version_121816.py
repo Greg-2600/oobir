@@ -44,3 +44,37 @@ def test_app_version_module_reload_isolation():
     assert hasattr(app_version, "version_payload")
     assert hasattr(app_version, "GIT_SHA_ENV")
     assert hasattr(app_version, "UNKNOWN_COMMIT")
+
+
+def test_app_version_edge_cases_and_missing_sources():
+    """Test missing or empty version sources, malformed version strings, and fallback ordering."""
+    original_version = app_version.APP_VERSION
+
+    try:
+        # 1. Missing or empty version sources / attributes fallback handling
+        app_version.APP_VERSION = ""
+        payload_empty = app_version.version_payload({})
+        assert payload_empty["version"] == ""
+        assert payload_empty["commit"] == app_version.UNKNOWN_COMMIT
+
+        # 2. Malformed version strings (non-semver, weird chars)
+        for malformed in ["not-a-version", "999", "1.2.3.4.5", "v1.2.3", ""]:
+            app_version.APP_VERSION = malformed
+            p = app_version.version_payload({app_version.GIT_SHA_ENV: "validsha"})
+            assert p["version"] == malformed
+            assert p["commit"] == "validsha"
+
+        # 3. Fallback ordering for git_commit with multiple/missing env keys
+        # If GIT_SHA_ENV is missing, returns unknown. If present and valid, returns stripped sha.
+        assert app_version.git_commit({}) == app_version.UNKNOWN_COMMIT
+        assert (
+            app_version.git_commit({app_version.GIT_SHA_ENV: "   "})
+            == app_version.UNKNOWN_COMMIT
+        )
+        assert (
+            app_version.git_commit({app_version.GIT_SHA_ENV: "  my-commit-123  "})
+            == "my-commit-123"
+        )
+
+    finally:
+        app_version.APP_VERSION = original_version
