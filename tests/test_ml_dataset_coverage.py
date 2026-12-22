@@ -98,3 +98,29 @@ class TestTickerFilenamesEdgeCases(unittest.TestCase):
             ),
         ):
             self.assertEqual(dataset.ticker_filenames(), ["ZZZ"])
+
+
+class TestPayloadToFrameAdditionalEdges(unittest.TestCase):
+    def test_empty_normalized_frame_is_not_labelled(self):
+        frame = dataset.pd.DataFrame()
+        with (
+            patch.object(dataset, "payload_to_frame", return_value=frame),
+            patch.object(dataset.labels, "build_labelled_frame") as build_labelled,
+        ):
+            result = dataset.labelled_frame_for_payload({"data": []})
+
+        self.assertTrue(result.empty)
+        build_labelled.assert_not_called()
+
+    def test_payload_without_close_column_returns_none(self):
+        payload = {
+            "data": [
+                {"Date": "2024-01-01", "Open": 1.0, "High": 2.0, "Low": 0.5}
+            ]
+        }
+        self.assertIsNone(dataset.payload_to_frame(payload))
+
+    def test_malformed_row_dataframe_error_returns_none(self):
+        payload = {"data": [{"Close": 1.0}, 42]}
+        with patch.object(dataset.pd, "DataFrame", side_effect=ValueError):
+            self.assertIsNone(dataset.payload_to_frame(payload))
