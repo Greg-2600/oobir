@@ -114,9 +114,7 @@ class TestPayloadToFrameAdditionalEdges(unittest.TestCase):
 
     def test_payload_without_close_column_returns_none(self):
         payload = {
-            "data": [
-                {"Date": "2024-01-01", "Open": 1.0, "High": 2.0, "Low": 0.5}
-            ]
+            "data": [{"Date": "2024-01-01", "Open": 1.0, "High": 2.0, "Low": 0.5}]
         }
         self.assertIsNone(dataset.payload_to_frame(payload))
 
