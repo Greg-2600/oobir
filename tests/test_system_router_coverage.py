@@ -47,6 +47,38 @@ def test_cache_flush_dependency_error_is_503(client):
     assert "database is locked" not in response.text
 
 
+@pytest.mark.parametrize(
+    "method,path",
+    [("GET", "/api/cache-info"), ("POST", "/api/cache-flush")],
+)
+def test_cache_routes_surface_sqlite_outages_as_503(client, method, path):
+    """Real cache-layer SQLite failures become a sanitized 503."""
+    with patch.object(
+        system_routes.db,
+        "get_db_connection",
+        side_effect=sqlite3.OperationalError("/secret/cache.db is locked"),
+    ):
+        response = client.request(method, path)
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": api_errors.SERVICE_UNAVAILABLE}
+    assert "/secret" not in response.text
+
+
+def test_cache_info_unexpected_error_is_generic_500(client):
+    """Unexpected cache failures stay generic and do not leak exception text."""
+    with patch.object(
+        system_routes.db,
+        "get_db_connection",
+        side_effect=RuntimeError("secret database path"),
+    ):
+        response = client.get("/api/cache-info")
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": api_errors.INTERNAL_ERROR}
+    assert "secret database path" not in response.text
+
+
 def test_cache_flush_normalizes_symbol_and_endpoint(client):
     """Lowercase and whitespace-padded values reach the cache normalized."""
     with patch.object(system_routes.db, "clear_cache", return_value=2) as clear_cache:
@@ -57,7 +89,9 @@ def test_cache_flush_normalizes_symbol_and_endpoint(client):
 
     assert response.status_code == 200
     assert response.json()["cleared"] == 2
-    clear_cache.assert_called_once_with(endpoint="price-history", symbol="AAPL")
+    clear_cache.assert_called_once_with(
+        endpoint="price-history", symbol="AAPL", strict=True
+    )
 
 
 @pytest.mark.parametrize("symbol", ["", "   "])

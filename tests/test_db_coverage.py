@@ -1,6 +1,7 @@
 """Offline coverage tests for db.py error, eviction, and expiry branches."""
 
 import os
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -199,6 +200,36 @@ class TestConnectionErrors(_DbTestCase):
             stats = db.get_cache_stats()
 
         self.assertEqual(stats, {"error": "db unavailable"})
+
+    def test_strict_cache_operations_reraise_database_errors(self):
+        operations = {
+            "clear_cache": lambda: db.clear_cache(strict=True),
+            "clear_symbol_cache": lambda: db.clear_symbol_cache("AAPL", strict=True),
+            "clear_expired_cache": lambda: db.clear_expired_cache(strict=True),
+            "get_cache_stats": lambda: db.get_cache_stats(strict=True),
+        }
+        for name, operation in operations.items():
+            with (
+                self.subTest(operation=name),
+                patch.object(
+                    db,
+                    "get_db_connection",
+                    side_effect=sqlite3.OperationalError("database is locked"),
+                ),
+                self.assertRaises(sqlite3.OperationalError),
+            ):
+                operation()
+
+    def test_check_cache_health_degrades_on_database_outage(self):
+        with patch.object(
+            db,
+            "get_db_connection",
+            side_effect=sqlite3.OperationalError("/secret/cache.db is locked"),
+        ):
+            result = db.check_cache_health()
+
+        self.assertEqual(result["status"], "degraded")
+        self.assertNotIn("/secret", str(result))
 
 
 class TestLruEviction(_DbTestCase):

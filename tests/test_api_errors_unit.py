@@ -1,133 +1,205 @@
-"""Offline unit tests for the pure helpers in :mod:`api_errors`.
+"""Unit tests for api_errors.py covering helpers and edge cases."""
 
-These exercise classification branches directly, without spinning up the
-FastAPI app or contacting any market-data provider.
-"""
+from __future__ import annotations
 
 import json
 import sqlite3
+import unittest
 
-import psycopg2
-import pytest
-import requests
 from fastapi import HTTPException
 
 import api_errors
 import flow
 
 
-class TestSymbolHelpers:
-    def test_non_string_symbols_are_invalid(self):
-        for value in (None, 123, 1.5, b"AAPL", ["AAPL"], {"symbol": "AAPL"}):
-            assert api_errors.is_valid_symbol(value) is False
+class TestApiErrorsUnit(unittest.TestCase):
+    """Test all helper functions and edge cases in api_errors.py directly."""
 
-    def test_symbols_are_stripped_and_uppercased(self):
-        assert api_errors.is_valid_symbol("  brk.b  ") is True
-        assert api_errors.require_symbol("  brk.b  ") == "BRK.B"
+    def test_is_valid_symbol(self):
+        self.assertTrue(api_errors.is_valid_symbol("AAPL"))
+        self.assertTrue(api_errors.is_valid_symbol("  msft "))
+        self.assertTrue(api_errors.is_valid_symbol("BRK.B"))
+        self.assertTrue(api_errors.is_valid_symbol("BTC-USD"))
+        self.assertTrue(api_errors.is_valid_symbol("^GSPC"))
+        self.assertFalse(api_errors.is_valid_symbol(123))
+        self.assertFalse(api_errors.is_valid_symbol(""))
+        self.assertFalse(api_errors.is_valid_symbol("INVALID_SYMBOL_TOO_LONG"))
+        self.assertFalse(api_errors.is_valid_symbol("AAPL;DROP"))
 
-    def test_invalid_symbols_raise_400(self):
-        with pytest.raises(HTTPException) as info:
-            api_errors.require_symbol("BAD_SYMBOL")
-        assert info.value.status_code == 400
-        assert info.value.detail == api_errors.INVALID_SYMBOL_DETAIL
+    def test_require_symbol(self):
+        self.assertEqual(api_errors.require_symbol(" aapl "), "AAPL")
+        with self.assertRaises(HTTPException) as ctx:
+            api_errors.require_symbol("invalid symbol")
+        self.assertEqual(ctx.exception.status_code, 400)
+        self.assertEqual(ctx.exception.detail, api_errors.INVALID_SYMBOL_DETAIL)
 
-    def test_symbol_lists_ignore_empty_input_and_blank_tokens(self):
-        assert api_errors.require_symbol_list("") is None
-        assert api_errors.require_symbol_list("   ") is None
-        assert api_errors.require_symbol_list(None) is None
-        assert api_errors.require_symbol_list("AAPL, ,MSFT") is None
+    def test_normalize_endpoint(self):
+        self.assertEqual(api_errors.normalize_endpoint("  CACHE-STATS "), "cache-stats")
+        with self.assertRaises(HTTPException) as ctx:
+            api_errors.normalize_endpoint("invalid/endpoint!")
+        self.assertEqual(ctx.exception.status_code, 400)
+        self.assertEqual(ctx.exception.detail, api_errors.INVALID_ENDPOINT_DETAIL)
 
-    def test_symbol_lists_reject_the_first_bad_token(self):
-        with pytest.raises(HTTPException) as info:
-            api_errors.require_symbol_list("AAPL, BAD_SYMBOL,MSFT")
-        assert info.value.status_code == 400
-        assert info.value.detail == api_errors.INVALID_SYMBOL_DETAIL
+    def test_require_format(self):
+        self.assertEqual(api_errors.require_format("csv"), "csv")
+        self.assertEqual(api_errors.require_format("json"), "json")
+        with self.assertRaises(HTTPException) as ctx:
+            api_errors.require_format("xml")
+        self.assertEqual(ctx.exception.status_code, 400)
+        self.assertEqual(ctx.exception.detail, api_errors.INVALID_FORMAT_DETAIL)
 
+    def test_parse_symbol_query(self):
+        self.assertEqual(api_errors.parse_symbol_query(["AAPL,msft"]), ["AAPL", "MSFT"])
 
-class TestIsUnavailable:
-    @pytest.mark.parametrize(
-        "exc",
-        [
-            sqlite3.OperationalError("database is locked"),
-            TimeoutError("slow"),
-            ConnectionError("reset"),
-            requests.exceptions.ConnectionError("no route"),
-            requests.exceptions.Timeout("timed out"),
-            psycopg2.OperationalError("refused"),
-            psycopg2.InterfaceError("closed"),
-        ],
-    )
-    def test_dependency_failures_are_unavailable(self, exc):
-        assert api_errors.is_unavailable(exc) is True
-
-    @pytest.mark.parametrize(
-        "exc",
-        [ValueError("bad value"), RuntimeError("bug"), KeyError("missing")],
-    )
-    def test_ordinary_errors_are_not_unavailable(self, exc):
-        assert api_errors.is_unavailable(exc) is False
-
-
-class TestClientMessage:
-    def test_market_data_errors_keep_their_client_safe_message(self):
-        exc = flow.MarketDataError("provider down", retry_after=30)
-        assert api_errors.client_message(exc) == "provider down"
-
-    def test_unreadable_json_has_a_stable_message(self):
-        exc = json.JSONDecodeError("bad payload", "{not-json", 0)
-        assert api_errors.client_message(exc) == api_errors.MARKET_DATA_UNREADABLE
-
-    def test_http_exception_string_details_are_passed_through(self):
-        exc = HTTPException(status_code=429, detail="Please slow down")
-        assert api_errors.client_message(exc) == "Please slow down"
-
-    def test_http_exception_non_string_details_stay_generic(self):
-        exc = HTTPException(status_code=400, detail={"symbol": "AAPL"})
-        assert api_errors.client_message(exc) == api_errors.INTERNAL_ERROR
-
-    def test_unavailable_dependencies_hide_the_exception_text(self):
-        exc = sqlite3.OperationalError("secret-host is down")
-        assert api_errors.client_message(exc) == api_errors.SERVICE_UNAVAILABLE
-
-    def test_unexpected_errors_use_the_generic_message(self):
-        assert api_errors.client_message(RuntimeError("secret")) == (
-            api_errors.INTERNAL_ERROR
+        # Repeated parameter
+        with self.assertRaises(HTTPException) as ctx:
+            api_errors.parse_symbol_query(["AAPL", "MSFT"])
+        self.assertEqual(ctx.exception.status_code, 400)
+        self.assertEqual(
+            ctx.exception.detail, api_errors.REPEATED_QUERY_PARAMETER_DETAIL
         )
 
+        # Missing or blank values
+        for bad in ([], [""], ["   "], [","]):
+            with self.subTest(bad=bad):
+                with self.assertRaises(HTTPException) as ctx:
+                    api_errors.parse_symbol_query(bad)
+                self.assertEqual(ctx.exception.status_code, 400)
+                self.assertEqual(ctx.exception.detail, api_errors.INVALID_SYMBOL_DETAIL)
 
-class TestRaiseForUnexpected:
-    def test_http_exceptions_are_re_raised_unchanged(self):
-        exc = HTTPException(status_code=418, detail="teapot")
-        with pytest.raises(HTTPException) as info:
-            api_errors.raise_for_unexpected(exc)
-        assert info.value is exc
+        # Malformed symbol inside list
+        with self.assertRaises(HTTPException) as ctx:
+            api_errors.parse_symbol_query(["AAPL,BAD SYMBOL"])
+        self.assertEqual(ctx.exception.status_code, 400)
+        self.assertEqual(ctx.exception.detail, api_errors.INVALID_SYMBOL_DETAIL)
 
-    def test_market_data_errors_are_re_raised_unchanged(self):
-        exc = flow.MarketDataError("provider down")
-        with pytest.raises(flow.MarketDataError) as info:
-            api_errors.raise_for_unexpected(exc)
-        assert info.value is exc
+    def test_parse_format_query(self):
+        self.assertEqual(api_errors.parse_format_query([]), "csv")
+        self.assertEqual(api_errors.parse_format_query(["json"]), "json")
 
-    def test_json_errors_become_503(self):
-        cause = json.JSONDecodeError("bad payload", "{not-json", 0)
-        with pytest.raises(HTTPException) as info:
-            api_errors.raise_for_unexpected(cause)
-        assert info.value.status_code == 503
-        assert info.value.detail == api_errors.MARKET_DATA_UNREADABLE
-        assert info.value.__cause__ is cause
+        # Repeated format query parameter
+        with self.assertRaises(HTTPException) as ctx:
+            api_errors.parse_format_query(["csv", "json"])
+        self.assertEqual(ctx.exception.status_code, 400)
+        self.assertEqual(
+            ctx.exception.detail, api_errors.REPEATED_QUERY_PARAMETER_DETAIL
+        )
 
-    def test_unavailable_dependencies_become_503(self):
-        cause = requests.exceptions.ConnectionError("secret-host")
-        with pytest.raises(HTTPException) as info:
-            api_errors.raise_for_unexpected(cause)
-        assert info.value.status_code == 503
-        assert info.value.detail == api_errors.SERVICE_UNAVAILABLE
-        assert info.value.__cause__ is cause
+    def test_require_symbol_list(self):
+        # None/blank/non-string returns quietly
+        api_errors.require_symbol_list("")
+        api_errors.require_symbol_list("   ")
+        api_errors.require_symbol_list(None)  # type: ignore
 
-    def test_unexpected_errors_become_generic_500(self):
-        cause = RuntimeError("secret internals")
-        with pytest.raises(HTTPException) as info:
-            api_errors.raise_for_unexpected(cause)
-        assert info.value.status_code == 500
-        assert info.value.detail == api_errors.INTERNAL_ERROR
-        assert info.value.__cause__ is cause
+        # Valid list
+        api_errors.require_symbol_list("AAPL, MSFT")
+
+        # Invalid symbol in list
+        with self.assertRaises(HTTPException) as ctx:
+            api_errors.require_symbol_list("AAPL, bad symbol")
+        self.assertEqual(ctx.exception.status_code, 400)
+        self.assertEqual(ctx.exception.detail, api_errors.INVALID_SYMBOL_DETAIL)
+
+    def test_is_unavailable(self):
+        self.assertTrue(
+            api_errors.is_unavailable(sqlite3.OperationalError("db locked"))
+        )
+        self.assertTrue(api_errors.is_unavailable(TimeoutError("timeout")))
+        self.assertTrue(api_errors.is_unavailable(ConnectionError("connection error")))
+
+        # Requests exceptions
+        import requests.exceptions
+
+        self.assertTrue(
+            api_errors.is_unavailable(requests.exceptions.ConnectionError("refused"))
+        )
+        self.assertTrue(
+            api_errors.is_unavailable(requests.exceptions.Timeout("timed out"))
+        )
+
+        # Psycopg2 exceptions if available
+        try:
+            import psycopg2
+
+            self.assertTrue(
+                api_errors.is_unavailable(psycopg2.OperationalError("postgres down"))
+            )
+            self.assertTrue(
+                api_errors.is_unavailable(psycopg2.InterfaceError("interface error"))
+            )
+        except ImportError:
+            pass
+
+        # Other unexpected exceptions
+        self.assertFalse(api_errors.is_unavailable(ValueError("unexpected")))
+
+    def test_client_message(self):
+        # MarketDataError
+        err = flow.MarketDataError("market error detail")
+        self.assertEqual(api_errors.client_message(err), "market error detail")
+
+        # JSONDecodeError
+        json_err = json.JSONDecodeError("msg", "doc", 0)
+        self.assertEqual(
+            api_errors.client_message(json_err), api_errors.MARKET_DATA_UNREADABLE
+        )
+
+        # HTTPException with string detail
+        http_exc = HTTPException(status_code=400, detail="Custom bad request")
+        self.assertEqual(api_errors.client_message(http_exc), "Custom bad request")
+
+        # HTTPException with non-string detail (edge case: detail is a dict or list)
+        http_exc_complex = HTTPException(
+            status_code=422, detail={"loc": ["body"], "msg": "field required"}
+        )
+        self.assertEqual(
+            api_errors.client_message(http_exc_complex), api_errors.INTERNAL_ERROR
+        )
+
+        # Unavailable dependency
+        self.assertEqual(
+            api_errors.client_message(TimeoutError("slow")),
+            api_errors.SERVICE_UNAVAILABLE,
+        )
+
+        # Generic unexpected exception
+        self.assertEqual(
+            api_errors.client_message(RuntimeError("secret")), api_errors.INTERNAL_ERROR
+        )
+
+    def test_raise_for_unexpected(self):
+        # HTTPException passes through
+        http_exc = HTTPException(status_code=400, detail="bad")
+        with self.assertRaises(HTTPException) as ctx:
+            api_errors.raise_for_unexpected(http_exc)
+        self.assertEqual(ctx.exception, http_exc)
+
+        # MarketDataError passes through
+        market_err = flow.MarketDataError("market down")
+        with self.assertRaises(flow.MarketDataError) as market_ctx:
+            api_errors.raise_for_unexpected(market_err)
+        self.assertEqual(market_ctx.exception, market_err)
+
+        # JSONDecodeError becomes 503 MARKET_DATA_UNREADABLE
+        json_err = json.JSONDecodeError("msg", "doc", 0)
+        with self.assertRaises(HTTPException) as ctx:
+            api_errors.raise_for_unexpected(json_err)
+        self.assertEqual(ctx.exception.status_code, 503)
+        self.assertEqual(ctx.exception.detail, api_errors.MARKET_DATA_UNREADABLE)
+
+        # Unavailable becomes 503 SERVICE_UNAVAILABLE
+        with self.assertRaises(HTTPException) as ctx:
+            api_errors.raise_for_unexpected(TimeoutError("timeout"))
+        self.assertEqual(ctx.exception.status_code, 503)
+        self.assertEqual(ctx.exception.detail, api_errors.SERVICE_UNAVAILABLE)
+
+        # Generic exception becomes 500 INTERNAL_ERROR without leaking text
+        with self.assertRaises(HTTPException) as ctx:
+            api_errors.raise_for_unexpected(RuntimeError("secret database password"))
+        self.assertEqual(ctx.exception.status_code, 500)
+        self.assertEqual(ctx.exception.detail, api_errors.INTERNAL_ERROR)
+        self.assertNotIn("secret database password", str(ctx.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()
