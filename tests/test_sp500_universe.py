@@ -192,10 +192,7 @@ class TestAdditionalParsingEdges(unittest.TestCase):
 
     def test_cell_content_without_row_markers_is_ignored(self):
         wikitext = (
-            '{| class="wikitable" id="constituents"\n'
-            "|| {{NyseSymbol|MMM}}\n"
-            "|| 3M\n"
-            "|}\n"
+            '{| class="wikitable" id="constituents"\n|| {{NyseSymbol|MMM}}\n|| 3M\n|}\n'
         )
         self.assertEqual(universe.parse_constituents(wikitext), [])
 
