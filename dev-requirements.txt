@@ -12,7 +12,7 @@ mypy>=2.5.0
 djlint>=1.54.8
 
 # Web UI testing
-selenium>=4.54.0
+selenium>=4.55.0
 webdriver-manager>=4.1.2
 
 # Type checking
