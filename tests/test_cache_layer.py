@@ -2,6 +2,9 @@
 
 This module tests the SQLite-based caching system with market-aware expiration logic.
 Tests cover cache operations, market state detection, and expiration behavior.
+Edge-case classes pin the exact TTL and session-open boundaries, zero and
+negative TTL handling, literal (unnormalized) cache keys, and missing or
+corrupt cache rows.
 """
 
 import os
@@ -361,6 +364,309 @@ class TestDataSerialization(unittest.TestCase):
         db.set_cached_data("tickers", list_data, "WATCHLIST")
         cached = db.get_cached_data("tickers", "WATCHLIST")
         self.assertEqual(cached, list_data)
+
+
+def _et(year, month, day, hour, minute, second=0):
+    """Return an aware datetime on the America/New_York clock."""
+    return datetime(
+        year, month, day, hour, minute, second, tzinfo=ZoneInfo("America/New_York")
+    )
+
+
+def _insert_raw(endpoint, symbol, data_str, cached_at, market_aware):
+    """Insert a cache row verbatim, bypassing set_cached_data serialization."""
+    with db._lru_lock:
+        db._lru_cache.pop(f"{endpoint}:{symbol}", None)
+    with db.get_db_connection() as conn:
+        conn.execute(
+            "DELETE FROM cache WHERE endpoint = ? AND symbol = ?", (endpoint, symbol)
+        )
+        conn.execute(
+            """INSERT INTO cache (endpoint, symbol, data, cached_at, market_aware)
+               VALUES (?, ?, ?, ?, ?)""",
+            (endpoint, symbol, data_str, cached_at, market_aware),
+        )
+
+
+class _EdgeCaseBase(unittest.TestCase):
+    """Base case pointing db.py at a throwaway database and an empty LRU."""
+
+    def setUp(self):
+        """Set up test database."""
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".db") as test_db:
+            self.db_path = test_db.name
+
+        self.db_patcher = patch.object(db, "DB_FILE", Path(self.db_path))
+        self.db_patcher.start()
+        if db._conn is not None:
+            db._conn.close()
+        db._conn = None
+        db.init_db()
+        with db._lru_lock:
+            db._lru_cache.clear()
+
+    def tearDown(self):
+        """Clean up test database."""
+        if db._conn is not None:
+            db._conn.close()
+            db._conn = None
+        self.db_patcher.stop()
+        if os.path.exists(self.db_path):
+            os.remove(self.db_path)
+        with db._lru_lock:
+            db._lru_cache.clear()
+
+
+class TestTtlExpiryBoundary(_EdgeCaseBase):
+    """Expiry draws its boundaries exclusively: exact TTL and exact open."""
+
+    def test_entry_at_exact_ttl_is_still_served(self):
+        """A 24-hour-old entry is valid; expiry needs more than the TTL."""
+        now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)  # Saturday: cap only
+        cached_at = (now - timedelta(seconds=db.ABSOLUTE_TTL_SECONDS)).isoformat()
+        _insert_raw("test", "EDGE", '{"test": true}', cached_at, 1)
+
+        with patch.object(db, "_utcnow", return_value=now):
+            self.assertEqual(db.get_cached_data("test", "EDGE"), {"test": True})
+
+    def test_entry_one_second_past_ttl_is_expired(self):
+        now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+        cached_at = (now - timedelta(seconds=db.ABSOLUTE_TTL_SECONDS + 1)).isoformat()
+        _insert_raw("test", "EDGE", '{"test": true}', cached_at, 1)
+
+        with patch.object(db, "_utcnow", return_value=now):
+            self.assertIsNone(db.get_cached_data("test", "EDGE"))
+
+    def test_should_expire_cache_draws_the_ttl_boundary_exactly(self):
+        now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+        exact = (now - timedelta(seconds=db.ABSOLUTE_TTL_SECONDS)).isoformat()
+        past = (now - timedelta(seconds=db.ABSOLUTE_TTL_SECONDS + 1)).isoformat()
+
+        self.assertFalse(db._should_expire_cache(exact, now=now))
+        self.assertTrue(db._should_expire_cache(past, now=now))
+
+    def test_clear_expired_cache_keeps_entry_at_exact_ttl(self):
+        now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+        exact = (now - timedelta(seconds=db.ABSOLUTE_TTL_SECONDS)).isoformat()
+        _insert_raw("test", "KEEP", '{"test": true}', exact, 1)
+
+        with patch.object(db, "_utcnow", return_value=now):
+            self.assertEqual(db.clear_expired_cache(), 0)
+            self.assertIsNotNone(db.get_cached_data("test", "KEEP"))
+
+    def test_clear_expired_cache_removes_entry_past_ttl(self):
+        now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+        past = (now - timedelta(seconds=db.ABSOLUTE_TTL_SECONDS + 1)).isoformat()
+        _insert_raw("test", "OLD", '{"test": true}', past, 1)
+
+        with patch.object(db, "_utcnow", return_value=now):
+            self.assertEqual(db.clear_expired_cache(), 1)
+            self.assertIsNone(db.get_cached_data("test", "OLD"))
+
+    def test_stale_read_serves_entries_beyond_the_ttl(self):
+        """get_stale_cached_data is the fallback once the 24-hour cap trips."""
+        now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+        past = (now - timedelta(seconds=db.ABSOLUTE_TTL_SECONDS + 1)).isoformat()
+        _insert_raw("test", "OLD", '{"test": true}', past, 1)
+
+        with patch.object(db, "_utcnow", return_value=now):
+            self.assertIsNone(db.get_cached_data("test", "OLD"))
+            self.assertEqual(db.get_stale_cached_data("test", "OLD"), {"test": True})
+
+    def test_entry_cached_exactly_at_the_open_is_served(self):
+        """An entry written at 9:30:00 ET is not older than the session open."""
+        now = _et(2026, 12, 14, 10, 0).astimezone(UTC)  # Monday, mid-session
+        cached_at = _et(2026, 12, 14, 9, 30, 0).astimezone(UTC).isoformat()
+        _insert_raw("test", "ATOPEN", '{"test": true}', cached_at, 1)
+
+        with patch.object(db, "_utcnow", return_value=now):
+            self.assertEqual(db.get_cached_data("test", "ATOPEN"), {"test": True})
+
+    def test_entry_cached_one_second_before_the_open_expires(self):
+        now = _et(2026, 12, 14, 10, 0).astimezone(UTC)
+        cached_at = _et(2026, 12, 14, 9, 29, 59).astimezone(UTC).isoformat()
+        _insert_raw("test", "PREOPEN", '{"test": true}', cached_at, 1)
+
+        with patch.object(db, "_utcnow", return_value=now):
+            self.assertIsNone(db.get_cached_data("test", "PREOPEN"))
+
+
+class TestTtlZeroAndNegative(_EdgeCaseBase):
+    """A zero or negative ABSOLUTE_TTL_SECONDS expires entries immediately."""
+
+    def test_should_expire_with_zero_and_negative_ttl(self):
+        now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+        fresh = now.isoformat()
+        aged = (now - timedelta(seconds=1)).isoformat()
+
+        with patch.object(db, "ABSOLUTE_TTL_SECONDS", 0):
+            self.assertFalse(db._should_expire_cache(fresh, now=now))
+            self.assertTrue(db._should_expire_cache(aged, now=now))
+        with patch.object(db, "ABSOLUTE_TTL_SECONDS", -1):
+            self.assertTrue(db._should_expire_cache(fresh, now=now))
+            self.assertTrue(db._should_expire_cache(aged, now=now))
+
+    def test_zero_ttl_expires_any_aged_entry(self):
+        now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+        cached_at = (now - timedelta(seconds=1)).isoformat()
+        _insert_raw("test", "ZERO", '{"test": true}', cached_at, 1)
+
+        with (
+            patch.object(db, "ABSOLUTE_TTL_SECONDS", 0),
+            patch.object(db, "_utcnow", return_value=now),
+        ):
+            self.assertIsNone(db.get_cached_data("test", "ZERO"))
+
+    def test_zero_ttl_serves_entry_written_at_the_current_instant(self):
+        """Only an entry with exactly zero age survives a zero TTL."""
+        now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+        _insert_raw("test", "NOW", '{"test": true}', now.isoformat(), 1)
+
+        with (
+            patch.object(db, "ABSOLUTE_TTL_SECONDS", 0),
+            patch.object(db, "_utcnow", return_value=now),
+        ):
+            self.assertEqual(db.get_cached_data("test", "NOW"), {"test": True})
+
+    def test_negative_ttl_expires_even_a_zero_age_entry(self):
+        """A negative TTL marks every entry, including just-written ones."""
+        now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+        _insert_raw("test", "NEG", '{"test": true}', now.isoformat(), 1)
+
+        with (
+            patch.object(db, "ABSOLUTE_TTL_SECONDS", -1),
+            patch.object(db, "_utcnow", return_value=now),
+        ):
+            self.assertIsNone(db.get_cached_data("test", "NEG"))
+
+    def test_zero_ttl_maintenance_clears_all_market_aware_rows(self):
+        now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+        cached_at = (now - timedelta(seconds=5)).isoformat()
+        _insert_raw("test", "ZERO", '{"test": true}', cached_at, 1)
+
+        with (
+            patch.object(db, "ABSOLUTE_TTL_SECONDS", 0),
+            patch.object(db, "_utcnow", return_value=now),
+        ):
+            self.assertEqual(db.clear_expired_cache(), 1)
+        self.assertIsNone(db.get_stale_cached_data("test", "ZERO"))
+
+    def test_future_cached_at_is_treated_as_fresh(self):
+        """A timestamp ahead of the clock has negative age and is not expired."""
+        now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+        future = (now + timedelta(hours=1)).isoformat()
+        _insert_raw("test", "FUTURE", '{"test": true}', future, 1)
+
+        with patch.object(db, "_utcnow", return_value=now):
+            self.assertEqual(db.get_cached_data("test", "FUTURE"), {"test": True})
+            self.assertEqual(db.clear_expired_cache(), 0)
+
+
+class TestCacheKeyNormalization(_EdgeCaseBase):
+    """Cache keys are the literal endpoint:symbol pair, with no normalization."""
+
+    def test_symbol_case_is_significant(self):
+        """Keys are not case-folded: aapl and AAPL are different entries."""
+        db.set_cached_data("fundamentals", {"case": "upper"}, "AAPL")
+
+        self.assertIsNone(db.get_cached_data("fundamentals", "aapl"))
+        self.assertEqual(db.get_cached_data("fundamentals", "AAPL"), {"case": "upper"})
+
+    def test_endpoint_case_is_significant(self):
+        db.set_cached_data("Fundamentals", {"case": "upper"}, "AAPL")
+
+        self.assertIsNone(db.get_cached_data("fundamentals", "AAPL"))
+
+    def test_surrounding_whitespace_is_significant(self):
+        """Keys are not trimmed: padded variants miss the cached row."""
+        db.set_cached_data("fundamentals", {"v": 1}, "AAPL")
+
+        self.assertIsNone(db.get_cached_data("fundamentals", " AAPL"))
+        self.assertIsNone(db.get_cached_data("fundamentals", "AAPL "))
+        self.assertEqual(db.get_cached_data("fundamentals", "AAPL"), {"v": 1})
+
+    def test_case_variants_are_stored_as_distinct_rows(self):
+        db.set_cached_data("fundamentals", {"v": 1}, "BRK.B")
+        db.set_cached_data("fundamentals", {"v": 2}, "brk.b")
+        db.set_cached_data("fundamentals", {"v": 3}, "Brk.B")
+
+        self.assertEqual(db.get_cached_data("fundamentals", "BRK.B"), {"v": 1})
+        self.assertEqual(db.get_cached_data("fundamentals", "brk.b"), {"v": 2})
+        self.assertEqual(db.get_cached_data("fundamentals", "Brk.B"), {"v": 3})
+        self.assertEqual(db.get_cache_stats()["total_entries"], 3)
+
+    def test_clear_symbol_cache_matches_the_exact_symbol_only(self):
+        db.set_cached_data("fundamentals", {"v": 1}, "AAPL")
+        db.set_cached_data("news", {"v": 2}, "AAPL")
+
+        self.assertEqual(db.clear_symbol_cache("aapl"), 0)
+        self.assertIsNotNone(db.get_cached_data("fundamentals", "AAPL"))
+        self.assertIsNotNone(db.get_cached_data("news", "AAPL"))
+
+        self.assertEqual(db.clear_symbol_cache("AAPL"), 2)
+        self.assertIsNone(db.get_cached_data("fundamentals", "AAPL"))
+        self.assertIsNone(db.get_cached_data("news", "AAPL"))
+
+
+class TestMissingAndCorruptEntries(_EdgeCaseBase):
+    """Missing rows read as misses; corrupt rows never raise to callers."""
+
+    def test_missing_entry_has_no_stale_fallback(self):
+        self.assertIsNone(db.get_stale_cached_data("test", "MISSING"))
+
+    def test_corrupt_json_payload_is_not_served(self):
+        """A truncated JSON payload reads as a miss, not an exception."""
+        now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+        cached_at = (now - timedelta(minutes=1)).isoformat()
+        _insert_raw("test", "CORRUPT", '{"price": 150.', cached_at, 1)
+
+        with patch.object(db, "_utcnow", return_value=now):
+            self.assertIsNone(db.get_cached_data("test", "CORRUPT"))
+
+    def test_corrupt_json_payload_has_no_stale_fallback(self):
+        now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+        cached_at = (now - timedelta(minutes=1)).isoformat()
+        _insert_raw("test", "CORRUPT", '{"price": 150.', cached_at, 1)
+
+        with patch.object(db, "_utcnow", return_value=now):
+            self.assertIsNone(db.get_stale_cached_data("test", "CORRUPT"))
+
+    def test_corrupt_json_row_is_still_counted_and_cleared(self):
+        now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+        cached_at = (now - timedelta(minutes=1)).isoformat()
+        _insert_raw("test", "CORRUPT", "{not json", cached_at, 1)
+
+        self.assertEqual(db.get_cache_stats()["total_entries"], 1)
+        self.assertEqual(db.clear_cache(), 1)
+        self.assertIsNone(db.get_cached_data("test", "CORRUPT"))
+
+    def test_corrupt_timestamp_row_is_expired_but_stale_served(self):
+        """An unreadable cached_at expires the row; fallback still serves it."""
+        now = _et(2026, 12, 14, 10, 0).astimezone(UTC)
+        _insert_raw("test", "BADTIME", '{"test": true}', "not-a-timestamp", 1)
+
+        with patch.object(db, "_utcnow", return_value=now):
+            self.assertIsNone(db.get_cached_data("test", "BADTIME"))
+            self.assertEqual(
+                db.get_stale_cached_data("test", "BADTIME"), {"test": True}
+            )
+
+    def test_corrupt_timestamp_row_is_removed_by_maintenance(self):
+        now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+        _insert_raw("test", "BADTIME", '{"test": true}', "not-a-timestamp", 1)
+
+        with patch.object(db, "_utcnow", return_value=now):
+            self.assertEqual(db.clear_expired_cache(), 1)
+        self.assertIsNone(db.get_stale_cached_data("test", "BADTIME"))
+
+    def test_row_with_null_market_aware_is_served_within_the_ttl(self):
+        """A missing market_aware flag degrades to non-market-aware behavior."""
+        now = _et(2026, 12, 14, 10, 0).astimezone(UTC)
+        cached_at = _et(2026, 12, 14, 8, 0).astimezone(UTC).isoformat()
+        _insert_raw("test", "NULLFLAG", '{"test": true}', cached_at, None)
+
+        with patch.object(db, "_utcnow", return_value=now):
+            self.assertEqual(db.get_cached_data("test", "NULLFLAG"), {"test": True})
 
 
 if __name__ == "__main__":
