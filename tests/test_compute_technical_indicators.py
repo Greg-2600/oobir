@@ -490,6 +490,45 @@ class TestComputeEdgeCases(unittest.TestCase):
         self.assertTrue(result["volume_avg_20"].iloc[19:].notna().all())
         self.assertTrue(result["volume_ratio"].iloc[19:].notna().all())
 
+    def test_all_zero_volume_yields_zero_average_and_undefined_ratio(self):
+        frame = price_frame(30)
+        frame["volume"] = 0.0
+
+        result = indicators.compute(frame)
+
+        # A zero-volume window averages to exactly 0 once it fills in.
+        self.assertTrue(result["volume_avg_20"].iloc[:19].isna().all())
+        self.assertTrue((result["volume_avg_20"].iloc[19:] == 0.0).all())
+        # 0 / 0 leaves the ratio undefined for every row.
+        self.assertTrue(result["volume_ratio"].isna().all())
+        # Price indicators do not depend on volume.
+        self.assertTrue(result["sma_20"].iloc[19:].notna().all())
+        self.assertTrue((result["rsi_14"].iloc[14:] == 100).all())
+        self.assertTrue(result["macd"].notna().all())
+
+    def test_single_zero_volume_row_zeroes_only_its_own_ratio(self):
+        frame = price_frame(30)
+        frame.loc[22, "volume"] = 0.0
+
+        result = indicators.compute(frame)
+
+        # The zero row itself reports a ratio of 0 against a positive average.
+        self.assertEqual(result["volume_ratio"].iloc[22], 0.0)
+        # Neighboring rows stay defined; the average dips but never hits 0.
+        self.assertTrue(result["volume_ratio"].iloc[19:22].notna().all())
+        self.assertTrue(result["volume_ratio"].iloc[23:].notna().all())
+        self.assertTrue((result["volume_avg_20"].dropna() > 0).all())
+
+    def test_compute_requires_close_and_volume_columns(self):
+        frame = pd.DataFrame(
+            {
+                "date": pd.date_range("2024-01-01", periods=5, freq="D", tz="UTC"),
+            }
+        )
+
+        with self.assertRaises(KeyError):
+            indicators.compute(frame)
+
     def test_missing_volume_only_breaks_volume_indicators(self):
         frame = price_frame(30)
         frame.loc[22, "volume"] = float("nan")
@@ -544,6 +583,23 @@ class TestStoreIndicatorsEdgeCases(unittest.TestCase):
             self.assertEqual(row[6], 0.0)  # macd_signal
             self.assertEqual(row[7], 0.0)  # macd_histogram
             self.assertAlmostEqual(row[12], 1.0)  # volume_ratio
+
+    def test_zero_volume_frame_stores_rows_with_undefined_ratio_as_none(self):
+        conn, _ = fake_conn()
+        frame = price_frame(25)
+        frame["volume"] = 0.0
+        frame = indicators.compute(frame)
+
+        with patch.object(indicators, "execute_values") as execute:
+            count = indicators.store_indicators(conn, "AAPL", frame)
+
+        self.assertEqual(count, 6)  # rows 19..24 have a filled sma_20
+        for row, (_, source) in zip(
+            execute.call_args.args[2], frame.iloc[19:].iterrows()
+        ):
+            self.assertAlmostEqual(row[2], source["sma_20"])  # rising closes
+            self.assertEqual(row[11], 0.0)  # volume_avg_20 is a real zero
+            self.assertIsNone(row[12])  # volume_ratio undefined (0 / 0)
 
 
 class TestMainEdgeCases(unittest.TestCase):
