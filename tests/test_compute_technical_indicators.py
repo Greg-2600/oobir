@@ -584,7 +584,6 @@ class TestStoreIndicatorsEdgeCases(unittest.TestCase):
             self.assertEqual(row[7], 0.0)  # macd_histogram
             self.assertAlmostEqual(row[12], 1.0)  # volume_ratio
 
-
     def test_zero_volume_frame_stores_rows_with_undefined_ratio_as_none(self):
         conn, _ = fake_conn()
         frame = price_frame(25)
