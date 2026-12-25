@@ -3,17 +3,31 @@
     email greg@westcountytech.com
 }
 
+(security_headers) {
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        ?X-Content-Type-Options "nosniff"
+        ?Referrer-Policy "strict-origin-when-cross-origin"
+        ?Permissions-Policy "camera=(), microphone=(), geolocation=()"
+        ?X-Frame-Options "SAMEORIGIN"
+        -Server
+    }
+}
+
 {$OOBIR_DOMAIN:oobir.westcountytech.com} {
+    import security_headers
     encode gzip
     reverse_proxy web:80
 }
 
 {$NETWEATHER_DOMAIN:netweather.westcountytech.com} {
+    import security_headers
     reverse_proxy {$NETWEATHER_UPSTREAM:10.240.1.5:2600}
 }
 
 # memory-whole (Greg-2600/memory-whole), compose project /opt/memory-whole, added 2026-12-17
 memory-whole.westcountytech.com {
+    import security_headers
     encode gzip
     @private {
         path *.db *.db-* *.sqlite *.sqlite3 *.sqlite-* /logs/* /.*
