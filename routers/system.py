@@ -83,7 +83,7 @@ def version_endpoint():
 def cache_info():
     """Get cache information."""
     try:
-        return db.get_cache_stats()
+        return db.get_cache_stats(strict=True)
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Cache info failed: %s", exc)
         api_errors.raise_for_unexpected(exc)
@@ -105,7 +105,7 @@ def flush_cache(endpoint: str | None = None, symbol: str | None = None):
     if endpoint is not None:
         endpoint = api_errors.normalize_endpoint(endpoint)
     try:
-        count = db.clear_cache(endpoint=endpoint, symbol=symbol)
+        count = db.clear_cache(endpoint=endpoint, symbol=symbol, strict=True)
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Cache flush failed: %s", exc)
         api_errors.raise_for_unexpected(exc)

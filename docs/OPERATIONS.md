@@ -490,7 +490,11 @@ processed in batches of `OOBIR_SYNC_BATCH_SIZE` (default `50`) with an
 directory, `tempfile.gettempdir()`, often `/tmp` and overridable with `TMPDIR`)
 for its whole duration; a second sync logs the lock path and exits with status `75` before
 connecting to the database or fetching anything. The OS releases the lock when
-the process exits, including after an error.
+the process exits, including after an error, so a crashed sync leaves no stale
+lock behind. A busy lock always belongs to a running process: never delete the
+lock file to clear it, because the next job would lock a new file and run next
+to the active holder. Locks do not expire by age, so clock changes do not
+affect them.
 
 Do not run a full daily sync and an ML train/backtest at the same time on a
 4 GB host. For an explicit cross-guard, set `OOBIR_HEAVY_JOB_LOCK` to the same

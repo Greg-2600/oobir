@@ -9,6 +9,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_job_lock.py` now covers the remaining `job_lock.py` lock
+  lifecycle paths: the lock is released when the lock body raises, an
+  unlock from a non-owner file descriptor does not release the owner's
+  lock, a second acquisition in the same process raises `LockBusy`, a
+  crashed holder process leaves no stale lock behind, and a lock held by
+  another process is reported as busy.
 - `tests/test_doc_test_paths.py` now also checks offline that `tests/...py`
   paths named in `ROADMAP.md`, `CHANGELOG.md`, and `AGENTS.md` resolve to
   existing test files, reusing the extractor and path-escape checks
@@ -444,6 +450,22 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- `job_lock.file_lock` now verifies that the file it just locked is still the
+  file at the lock path and retries when the lock file was removed or replaced
+  during the acquisition, raising `LockReplaced` after three attempts. A job
+  can no longer run on an orphaned lock while another job locks a recreated
+  file. Locks remain kernel `flock` locks with no PID, timestamp, or age-based
+  expiry: the OS releases a crashed holder and a wall-clock change cannot
+  expire a live lock. `docs/OPERATIONS.md` tells operators not to delete the
+  lock file. `tests/test_job_lock_121816.py` covers a killed holder, old and
+  future-dated lock files, replaced and repeatedly removed lock files,
+  contention without retry, and the close-on-exec lock descriptor.
+
+- `market_data_fallback.py` now treats provider exceptions, invalid provider
+  entries, malformed CSV payloads, and malformed provider row lists as misses
+  so the next provider in the chain can run. Failure warnings log only the
+  exception type instead of exception details or payload contents. Offline
+  tests in `tests/test_market_data_fallback_121816.py` cover these paths.
 - Batch and export routes now reject blank, malformed, and repeated
   `symbols`/`format` query parameters with a classified HTTP 400 from
   `api_errors`. Blank comma-separated tokens and repeated query keys no longer
