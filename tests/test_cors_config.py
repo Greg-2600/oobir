@@ -47,6 +47,16 @@ class TestCORSOriginsFromEnv(unittest.TestCase):
         )
         self.assertTrue(credentials)
 
+    def test_trailing_slashes_are_preserved_in_origin_entries(self):
+        origins, credentials = flow_api.cors_origins_from_env(
+            "https://app.example.com/, https://admin.example.com"
+        )
+        self.assertEqual(
+            origins,
+            ["https://app.example.com/", "https://admin.example.com"],
+        )
+        self.assertTrue(credentials)
+
     def test_wildcard_disables_credentials(self):
         origins, credentials = flow_api.cors_origins_from_env(" * ")
         self.assertEqual(origins, ["*"])
