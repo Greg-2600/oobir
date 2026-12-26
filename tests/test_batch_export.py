@@ -1,5 +1,7 @@
 """Tests for batch endpoints and data export functionality."""
 
+import csv
+import io
 import json
 import os
 import sys
@@ -359,6 +361,77 @@ class TestBatchPriceHistoryLookup(unittest.TestCase):
         self.assertEqual(len(data["AAPL"]["data"]), flow_api.PRICE_HISTORY_WINDOW)
         mock_set.assert_any_call("price-history", data["AAPL"], "AAPL")
 
+    @patch("flow_api.db.set_cached_data")
+    @patch("flow_api._price_history_from_provider")
+    @patch("flow_api.db_timescale.fetch_price_history")
+    @patch("flow_api.db_timescale.fetch_price_history_bulk")
+    @patch("flow_api.db_timescale.get_conn")
+    @patch("flow_api.db.get_cached_data", return_value=None)
+    def test_empty_bulk_rows_fall_back_to_provider(
+        self,
+        _mock_get,
+        mock_conn,
+        mock_bulk,
+        mock_single_fetch,
+        mock_provider,
+        mock_set,
+    ):
+        """An empty row list counts as missing, not as an empty history."""
+        rows = self._rows()
+        mock_bulk.return_value = {"AAPL": rows, "MSFT": []}
+        mock_provider.return_value = {"data": rows}
+
+        response = flow_api._batch_price_history_response(["AAPL", "MSFT"])
+        data = json.loads(response.body)
+
+        self.assertEqual(mock_conn.call_count, 1)
+        mock_provider.assert_called_once_with("MSFT")
+        # The bulk query succeeded, so no per-symbol database retry runs and
+        # only the symbol served from the bulk rows is written back to cache.
+        mock_single_fetch.assert_not_called()
+        self.assertEqual(mock_set.call_count, 1)
+        self.assertEqual(mock_set.call_args.args[0], "price-history")
+        self.assertEqual(mock_set.call_args.args[2], "AAPL")
+        self.assertEqual(data["AAPL"], {"data": rows})
+        self.assertEqual(data["MSFT"], {"data": rows})
+
+    @patch("flow_api.db.set_cached_data")
+    @patch("flow_api._price_history_from_provider")
+    @patch("flow_api.db_timescale.fetch_price_history_bulk")
+    @patch("flow_api.db_timescale.get_conn")
+    @patch("flow_api.db.get_cached_data", return_value=None)
+    def test_partial_bulk_rows_pass_through_without_provider(
+        self, _mock_get, _mock_conn, mock_bulk, mock_provider, _mock_set
+    ):
+        """Rows missing columns are returned as stored, without a provider call."""
+        mock_bulk.return_value = {"AAPL": [{"Close": 1.0}]}
+
+        response = flow_api._batch_price_history_response(["AAPL"])
+        data = json.loads(response.body)
+
+        self.assertEqual(data["AAPL"], {"data": [{"Close": 1.0}]})
+        mock_provider.assert_not_called()
+
+    @patch("flow_api.db.set_cached_data")
+    @patch("flow_api._price_history_from_provider")
+    @patch("flow_api.db_timescale.fetch_price_history_bulk")
+    @patch("flow_api.db_timescale.get_conn")
+    @patch("flow_api.db.get_cached_data", return_value=None)
+    def test_provider_failure_in_batch_is_isolated_per_symbol(
+        self, _mock_get, _mock_conn, mock_bulk, mock_provider, _mock_set
+    ):
+        """One symbol's provider failure must not sink the whole batch."""
+        rows = self._rows()
+        mock_bulk.return_value = {"AAPL": rows}
+        mock_provider.side_effect = RuntimeError("boom")
+
+        response = flow_api._batch_price_history_response(["AAPL", "MSFT"])
+        data = json.loads(response.body)
+
+        self.assertEqual(data["AAPL"], {"data": rows})
+        self.assertEqual(set(data["MSFT"]), {"error", "detail"})
+        self.assertNotIn("boom", response.body.decode())
+
 
 class TestBatchPredictLookup(unittest.TestCase):
     """Cold batch predictions should warm histories with one database query."""
@@ -652,6 +725,60 @@ class TestBatchSymbolValidation(unittest.TestCase):
         self.assertEqual(calls, ["AAPL", "MSFT"])
         self.assertEqual(list(response.json()), ["AAPL", "MSFT"])
 
+    def test_batch_price_history_get_rejects_empty_symbols_query(self):
+        response = self.client.get(
+            "/api/batch/price-history?symbols=",
+            headers={"X-API-Key": self.api_key},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json(),
+            {"detail": "Ticker symbol is not valid"},
+        )
+
+    def test_batch_price_history_get_requires_symbols_query(self):
+        response = self.client.get(
+            "/api/batch/price-history",
+            headers={"X-API-Key": self.api_key},
+        )
+        self.assertEqual(response.status_code, 422)
+
+    def test_batch_price_history_get_deduplicates_symbols(self):
+        calls = []
+
+        def fake_payload(symbol):
+            calls.append(symbol)
+            return {"data": [{"Close": 1.0}]}
+
+        with (
+            patch(
+                "flow_api.get_price_history_payload",
+                side_effect=fake_payload,
+            ),
+            patch("flow_api.db.get_cached_data", return_value=None),
+            patch("flow_api.db.set_cached_data"),
+            patch("flow_api.db_timescale.get_conn", side_effect=RuntimeError("down")),
+        ):
+            response = self.client.get(
+                "/api/batch/price-history?symbols=AAPL,aapl,MSFT,msft,AAPL",
+                headers={"X-API-Key": self.api_key},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(calls, ["AAPL", "MSFT"])
+        self.assertEqual(list(response.json()), ["AAPL", "MSFT"])
+
+    def test_normalize_batch_symbols_rejects_non_string_entries(self):
+        with self.assertRaises(HTTPException) as ctx:
+            flow_api._normalize_batch_symbols(["AAPL", 42])
+        self.assertEqual(ctx.exception.status_code, 400)
+        self.assertIn("must be a string", ctx.exception.detail)
+
+    def test_normalize_batch_symbols_rejects_blank_entry(self):
+        with self.assertRaises(HTTPException) as ctx:
+            flow_api._normalize_batch_symbols(["AAPL", "   "])
+        self.assertEqual(ctx.exception.status_code, 400)
+        self.assertEqual(ctx.exception.detail, "Ticker symbol is not valid")
+
     def test_batch_predict_deduplicates_symbols(self):
         calls = []
 
@@ -714,6 +841,108 @@ class TestExportEndpoints(unittest.TestCase):
             headers={"X-API-Key": self.api_key},
         )
         self.assertEqual(response.status_code, 400)
+
+    @patch("flow_api.get_price_history_payload")
+    def test_export_price_history_invalid_format(self, mock_payload):
+        """The price-history export rejects malformed format flags too."""
+        response = self.client.get(
+            "/api/export/price-history/AAPL?format=xml",
+            headers={"X-API-Key": self.api_key},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json(),
+            {"detail": "Format must be 'csv' or 'json'"},
+        )
+        mock_payload.assert_not_called()
+
+    @patch("flow_api.get_price_history_payload")
+    def test_export_format_must_be_lowercase(self, mock_payload):
+        response = self.client.get(
+            "/api/export/price-history/AAPL?format=CSV",
+            headers={"X-API-Key": self.api_key},
+        )
+        self.assertEqual(response.status_code, 400)
+        mock_payload.assert_not_called()
+
+    def test_export_rejects_repeated_format_parameter(self):
+        endpoints = (
+            "/api/export/fundamentals/AAPL",
+            "/api/export/price-history/AAPL",
+        )
+        for endpoint in endpoints:
+            with self.subTest(endpoint=endpoint):
+                response = self.client.get(
+                    endpoint + "?format=csv&format=json",
+                    headers={"X-API-Key": self.api_key},
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(
+                    response.json(),
+                    {"detail": "Query parameter must not be repeated"},
+                )
+
+    @patch("flow_api.get_price_history_payload")
+    def test_export_price_history_empty_rows_produce_empty_csv(self, mock_payload):
+        """Missing price rows export as an empty file, not a header-only CSV."""
+        mock_payload.return_value = {"data": []}
+
+        response = self.client.get(
+            "/api/export/price-history/AAPL?format=csv",
+            headers={"X-API-Key": self.api_key},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["content-type"], "text/csv; charset=utf-8")
+        self.assertEqual(response.text, "")
+
+    @patch("flow_api.get_fundamentals_payload")
+    def test_export_fundamentals_empty_list_produces_empty_csv(self, mock_payload):
+        mock_payload.return_value = []
+
+        response = self.client.get(
+            "/api/export/fundamentals/AAPL?format=csv",
+            headers={"X-API-Key": self.api_key},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.text, "")
+
+    @patch("flow_api.get_price_history_payload")
+    def test_export_price_history_partial_rows_fill_missing_cells(self, mock_payload):
+        """Rows with missing columns export with empty cells, never a crash."""
+        mock_payload.return_value = {
+            "data": [
+                {"Date": "2024-01-01", "Close": 1.0, "Volume": 10},
+                {"Date": "2024-01-02"},
+            ]
+        }
+
+        response = self.client.get(
+            "/api/export/price-history/AAPL?format=csv",
+            headers={"X-API-Key": self.api_key},
+        )
+        self.assertEqual(response.status_code, 200)
+        rows = list(csv.reader(io.StringIO(response.text)))
+        self.assertEqual(
+            rows,
+            [
+                ["Date", "Close", "Volume"],
+                ["2024-01-01", "1.0", "10"],
+                ["2024-01-02", "", ""],
+            ],
+        )
+
+    @patch("flow_api.get_price_history_payload")
+    def test_export_price_history_top_level_list_rows(self, mock_payload):
+        """A bare list of row dicts exports as CSV through the same path."""
+        mock_payload.return_value = [{"Close": 2.5}]
+
+        response = self.client.get(
+            "/api/export/price-history/AAPL?format=csv",
+            headers={"X-API-Key": self.api_key},
+        )
+        self.assertEqual(response.status_code, 200)
+        rows = list(csv.reader(io.StringIO(response.text)))
+        self.assertEqual(rows, [["Close"], ["2.5"]])
 
 
 class TestHealthEndpoints(unittest.TestCase):
