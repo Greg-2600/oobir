@@ -32,11 +32,16 @@ class TestCORSOriginsFromEnv(unittest.TestCase):
     """Verify parsing of OOBIR_CORS_ORIGINS."""
 
     def test_default_origins_when_unset_or_empty(self):
-        for raw in (None, "", "   ", " , "):
+        for raw in (None, "", "   ", " , ", ",,"):
             with self.subTest(raw=raw):
                 origins, credentials = flow_api.cors_origins_from_env(raw)
                 self.assertEqual(origins, flow_api.DEFAULT_ALLOWED_ORIGINS)
                 self.assertTrue(credentials)
+
+    def test_whitespace_only_or_empty_comma_segments_are_ignored(self):
+        origins, credentials = flow_api.cors_origins_from_env("   , , \t , \n ")
+        self.assertEqual(origins, flow_api.DEFAULT_ALLOWED_ORIGINS)
+        self.assertTrue(credentials)
 
     def test_custom_origins_trim_whitespace_and_drop_empty_entries(self):
         origins, credentials = flow_api.cors_origins_from_env(
