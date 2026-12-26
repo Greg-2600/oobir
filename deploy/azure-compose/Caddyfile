@@ -1,3 +1,7 @@
+# Reference only. Since the edge proxy cutover, TLS routing for this VM is
+# served by /opt/edge-proxy (container edge-caddy). The oobir site block is
+# /opt/edge-proxy/sites.d/10-oobir.caddy, which proxies to oobir-web:80.
+# This file is kept for reference and is not mounted by any container.
 {
     admin off
     email greg@westcountytech.com
