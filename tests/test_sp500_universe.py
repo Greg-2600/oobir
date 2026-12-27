@@ -184,5 +184,33 @@ class TestFallback(unittest.TestCase):
             self.assertEqual(universe.get_sp500_tickers(), (["AAA"], "fallback"))
 
 
+class TestAdditionalParsingEdges(unittest.TestCase):
+    def test_empty_input_returns_nothing(self):
+        for wikitext in ("", " \n\t"):
+            with self.subTest(wikitext=repr(wikitext)):
+                self.assertEqual(universe.parse_constituents(wikitext), [])
+
+    def test_cell_content_without_row_markers_is_ignored(self):
+        wikitext = (
+            '{| class="wikitable" id="constituents"\n|| {{NyseSymbol|MMM}}\n|| 3M\n|}\n'
+        )
+        self.assertEqual(universe.parse_constituents(wikitext), [])
+
+    def test_malformed_and_empty_rows_do_not_hide_valid_constituents(self):
+        wikitext = (
+            '{| class="wikitable" id="constituents"\n'
+            "|-\n"
+            ' style="text-align:center"\n'
+            "|\n"
+            "|-\n"
+            "! malformed header row\n"
+            "|-\n"
+            "|| {{NyseSymbol|MMM}}\n"
+            "|| 3M\n"
+            "|}\n"
+        )
+        self.assertEqual(universe.parse_constituents(wikitext), ["MMM"])
+
+
 if __name__ == "__main__":
     unittest.main()

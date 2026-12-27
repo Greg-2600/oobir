@@ -144,6 +144,28 @@ class TestRequestMetrics(unittest.TestCase):
             metrics.render(),
         )
 
+    def test_snapshot_returns_copies(self):
+        metrics = RequestMetrics()
+        metrics.record("POST", "/api/analyze", 201, 1.0)
+        requests, errors, counts, sums = metrics._snapshot()
+        self.assertIn(("POST", "/api/analyze", "2xx"), requests)
+        self.assertNotIn(("POST", "/api/analyze", "2xx"), errors)
+        self.assertIn(("POST", "/api/analyze"), counts)
+        self.assertIn(("POST", "/api/analyze"), sums)
+
+        # Mutate local snapshot dicts to verify they are isolated copies
+        requests.clear()
+        self.assertTrue(metrics._requests)
+
+    def test_unknown_or_other_status_classes_and_methods(self):
+        metrics = RequestMetrics()
+        metrics.record("TRACE", "/custom", 100, 0.05)
+        metrics.record("CUSTOM", "/custom", 600, 0.05)
+        body = metrics.render()
+        self.assertIn('method="TRACE', body)
+        self.assertIn('status_class="other"', body)
+        self.assertIn('method="OTHER', body)
+
 
 class TestMetricsEndpoint(unittest.TestCase):
     """Tests for /metrics authentication and request recording."""

@@ -3,7 +3,7 @@
 
 import time
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright  # pylint: disable=import-error
 
 SCREENSHOTS_DIR = "docs/screenshots"
 BASE_URL = "http://localhost:8081"

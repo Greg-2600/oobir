@@ -501,5 +501,229 @@ class TestDbTimescale(unittest.TestCase):
         self.assertIsNone(result)
 
 
+class TestDbTimescaleEdgeCases(unittest.TestCase):
+    """Edge cases for db_timescale.py missing configuration and query paths."""
+
+    def _mock_conn(self):
+        return MagicMock()
+
+    def _cursor_for(self, mock_conn, rows=None, row=None):
+        mock_cursor = MagicMock()
+        mock_conn.cursor.return_value.__enter__ = MagicMock(return_value=mock_cursor)
+        mock_conn.cursor.return_value.__exit__ = MagicMock(return_value=False)
+        if rows is not None:
+            mock_cursor.fetchall.return_value = rows
+        if row is not None:
+            mock_cursor.fetchone.return_value = row
+        return mock_cursor
+
+    def _price_row(self, day):
+        return {
+            "date": datetime(2024, 1, day, tzinfo=UTC),
+            "open": 100.0,
+            "high": 105.0,
+            "low": 99.0,
+            "close": 103.0,
+            "volume": 1000,
+            "dividends": 0.0,
+            "stock_splits": 0.0,
+        }
+
+    def _indicator_row(self, day):
+        return {
+            "date": datetime(2024, 1, day, tzinfo=UTC),
+            "sma_20": 150.0,
+            "sma_50": 145.0,
+            "rsi_14": 55.0,
+            "macd": 2.5,
+            "macd_signal": 2.0,
+            "macd_histogram": 0.5,
+            "bb_upper": 160.0,
+            "bb_middle": 150.0,
+            "bb_lower": 140.0,
+            "volume_avg_20": 1000000.0,
+            "volume_ratio": 1.2,
+        }
+
+    def test_is_configured_false_when_all_pg_env_vars_empty(self):
+        import os
+
+        import db_timescale
+
+        empty_env = {name: "" for name in db_timescale.PG_ENV_VARS}
+        with patch.dict(os.environ, empty_env):
+            self.assertFalse(db_timescale.is_configured())
+
+    def test_is_configured_true_when_any_pg_env_var_set(self):
+        import os
+
+        import db_timescale
+
+        with patch.dict(os.environ, {"PGUSER": "oobir"}):
+            self.assertTrue(db_timescale.is_configured())
+
+    def test_get_conn_defaults_without_connect_timeout(self):
+        import os
+
+        import db_timescale
+
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            patch("db_timescale.runtime_env.resolve_pg_password", return_value="pw"),
+            patch("db_timescale.psycopg2.connect") as mock_connect,
+        ):
+            db_timescale.get_conn()
+
+        kwargs = mock_connect.call_args.kwargs
+        self.assertEqual(kwargs["host"], "localhost")
+        self.assertEqual(kwargs["port"], 5432)
+        self.assertEqual(kwargs["dbname"], "oobir")
+        self.assertEqual(kwargs["user"], "oobir")
+        self.assertEqual(kwargs["password"], "pw")
+        self.assertNotIn("connect_timeout", kwargs)
+
+    def test_get_conn_uses_env_overrides_and_timeout(self):
+        import os
+
+        import db_timescale
+
+        env = {
+            "PGHOST": "db.internal",
+            "PGPORT": "6543",
+            "PGDATABASE": "prices",
+            "PGUSER": "reader",
+        }
+        with (
+            patch.dict(os.environ, env),
+            patch("db_timescale.runtime_env.resolve_pg_password", return_value="pw"),
+            patch("db_timescale.psycopg2.connect") as mock_connect,
+        ):
+            db_timescale.get_conn(connect_timeout=5)
+
+        kwargs = mock_connect.call_args.kwargs
+        self.assertEqual(kwargs["host"], "db.internal")
+        self.assertEqual(kwargs["port"], 6543)
+        self.assertEqual(kwargs["dbname"], "prices")
+        self.assertEqual(kwargs["user"], "reader")
+        self.assertEqual(kwargs["connect_timeout"], 5)
+
+    def test_check_health_degraded_when_query_fails_and_closes_conn(self):
+        import db_timescale
+
+        mock_conn = MagicMock()
+        mock_cursor = MagicMock()
+        mock_conn.cursor.return_value.__enter__ = MagicMock(return_value=mock_cursor)
+        mock_conn.cursor.return_value.__exit__ = MagicMock(return_value=False)
+        mock_cursor.execute.side_effect = RuntimeError("query failed")
+
+        with (
+            patch("db_timescale.is_configured", return_value=True),
+            patch("db_timescale.get_conn", return_value=mock_conn),
+        ):
+            result = db_timescale.check_health()
+
+        self.assertEqual(result["status"], "degraded")
+        self.assertEqual(result["error"], "database health check failed")
+        mock_conn.close.assert_called_once()
+
+    def test_fetch_price_history_since_days_and_limit_build_params(self):
+        from datetime import timedelta
+
+        from db_timescale import fetch_price_history
+
+        mock_conn = self._mock_conn()
+        mock_cursor = self._cursor_for(mock_conn, rows=[])
+
+        before = datetime.now(UTC)
+        fetch_price_history(mock_conn, "AAPL", limit=5, since_days=30)
+        after = datetime.now(UTC)
+
+        sql, params = mock_cursor.execute.call_args.args
+        self.assertIn("date >= %s", sql)
+        self.assertIn("LIMIT %s", sql)
+        self.assertEqual(params[0], "AAPL")
+        self.assertIsInstance(params[1], datetime)
+        self.assertEqual(params[2], 5)
+        self.assertGreaterEqual(params[1], before - timedelta(days=30))
+        self.assertLessEqual(params[1], after - timedelta(days=30))
+
+    def test_fetch_price_history_returns_rows_oldest_first(self):
+        from db_timescale import fetch_price_history
+
+        mock_conn = self._mock_conn()
+        self._cursor_for(
+            mock_conn,
+            rows=[self._price_row(2), self._price_row(1)],
+        )
+
+        result = fetch_price_history(mock_conn, "AAPL")
+
+        self.assertEqual(
+            [row["Date"] for row in result],
+            ["2024-01-01T00:00:00+00:00", "2024-01-02T00:00:00+00:00"],
+        )
+
+    def test_fetch_related_fundamentals_empty_result(self):
+        from db_timescale import fetch_related_fundamentals
+
+        mock_conn = self._mock_conn()
+        self._cursor_for(mock_conn, rows=[])
+
+        self.assertEqual(fetch_related_fundamentals(mock_conn), [])
+
+    def test_list_fundamental_tickers_empty_result(self):
+        from db_timescale import list_fundamental_tickers
+
+        mock_conn = self._mock_conn()
+        self._cursor_for(mock_conn, rows=[])
+
+        self.assertEqual(list_fundamental_tickers(mock_conn), [])
+
+    def test_fetch_latest_fundamentals_bulk_skips_rows_without_ticker(self):
+        from db_timescale import fetch_latest_fundamentals_bulk
+
+        mock_conn = self._mock_conn()
+        mock_cursor = self._cursor_for(
+            mock_conn,
+            rows=[
+                {"fetched_at": None, "ex_dividend_date": None},
+                {"ticker": "", "fetched_at": None, "ex_dividend_date": None},
+            ],
+        )
+
+        result = fetch_latest_fundamentals_bulk(mock_conn, ["AAPL"])
+
+        self.assertEqual(result, {})
+        mock_cursor.fetchall.assert_called_once()
+
+    def test_fetch_technical_indicators_limit_appends_param(self):
+        from db_timescale import fetch_technical_indicators
+
+        mock_conn = self._mock_conn()
+        mock_cursor = self._cursor_for(mock_conn, rows=[])
+
+        fetch_technical_indicators(mock_conn, "AAPL", limit=3)
+
+        sql, params = mock_cursor.execute.call_args.args
+        self.assertIn("LIMIT %s", sql)
+        self.assertEqual(params, ["AAPL", 3])
+
+    def test_fetch_technical_indicators_returns_rows_oldest_first(self):
+        from db_timescale import fetch_technical_indicators
+
+        mock_conn = self._mock_conn()
+        self._cursor_for(
+            mock_conn,
+            rows=[self._indicator_row(2), self._indicator_row(1)],
+        )
+
+        result = fetch_technical_indicators(mock_conn, "AAPL")
+
+        self.assertEqual(
+            [row["date"] for row in result],
+            ["2024-01-01T00:00:00+00:00", "2024-01-02T00:00:00+00:00"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

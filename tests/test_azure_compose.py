@@ -133,7 +133,6 @@ class TestComposeFile(unittest.TestCase):
 
     def test_restart_and_memory_limits(self):
         limits = {
-            "caddy": "64m",
             "web-assets": "64m",
             "web": "32m",
             "app": "512m",
@@ -151,11 +150,8 @@ class TestComposeFile(unittest.TestCase):
                 self.assertEqual(self.services[name]["restart"], expected)
 
     def test_images_are_pinned(self):
-        self.assertEqual(
-            self.services["caddy"]["image"],
-            "caddy:2.11.9@sha256:"
-            "ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7",
-        )
+        # edge-caddy (/opt/edge-proxy) owns TLS and ports 80/443 now.
+        self.assertNotIn("caddy", self.services)
         self.assertRegex(
             self.services["web"]["image"], r"^nginx:alpine@sha256:[0-9a-f]{64}$"
         )
@@ -223,6 +219,27 @@ class TestComposeFile(unittest.TestCase):
             str(self.services["prometheus"]["volumes"]),
         )
 
+    def test_no_host_ports_80_443_and_web_joins_edge_net(self):
+        text = _read("deploy/azure-compose/docker-compose.yml")
+        self.assertNotIn('"80:80"', text)
+        self.assertNotIn('"443:443"', text)
+        self.assertNotIn("oobir-caddy", text)
+        web_nets = self.services["web"]["networks"]
+        self.assertIn("default", web_nets)
+        self.assertEqual(web_nets["edge_net"]["aliases"], ["oobir-web"])
+        edge = self.compose["networks"]["edge_net"]
+        self.assertTrue(edge["external"])
+        self.assertEqual(edge["name"], "edge_net")
+        for name, service in self.services.items():
+            if name != "web":
+                with self.subTest(service=name):
+                    self.assertNotIn("edge_net", service.get("networks", {}))
+
+    def test_caddy_volumes_left_for_edge_proxy(self):
+        volumes = self.compose["volumes"]
+        self.assertNotIn("caddy_data", volumes)
+        self.assertNotIn("caddy_config", volumes)
+
     def test_postgres_small_host_flags(self):
         command = self.services["postgres"]["command"]
         self.assertEqual(command[0], "postgres")
@@ -241,6 +258,7 @@ class TestCaddyFile(unittest.TestCase):
         self.assertIn("email greg@westcountytech.com", text)
         self.assertIn("{$OOBIR_DOMAIN:oobir.westcountytech.com}", text)
         self.assertIn("reverse_proxy web:80", text)
+        self.assertIn("/opt/edge-proxy/sites.d/10-oobir.caddy", text)
         self.assertIn("encode gzip", text)
         self.assertIn("{$NETWEATHER_DOMAIN:netweather.westcountytech.com}", text)
         self.assertIn("{$NETWEATHER_UPSTREAM:10.240.1.5:2600}", text)

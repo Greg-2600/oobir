@@ -20,6 +20,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   has the list opens the page. The Kubernetes web manifest is
   unchanged and still returns 405, so those pages keep the browser copy.
   Saving a watchlist alert no longer stops before the list refreshes.
+- `tests/test_ml_labels_edges.py` now also covers deterministic offline
+  edge cases for `ml/labels.py`: single-row and short series, non-numeric
+  `Close` values, interior NaN closes that break the horizon comparison,
+  zero-horizon labelling (all-FLAT with a dead-band, all-DOWN without),
+  and a degenerate negative margin that collapses every label to DOWN.
 - `tests/test_job_lock.py` now covers the remaining `job_lock.py` lock
   lifecycle paths: the lock is released when the lock body raises, an
   unlock from a non-owner file descriptor does not release the owner's
@@ -459,6 +464,17 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `/ws/` ([#160](https://github.com/Greg-2600/oobir/pull/160)).
 
 ### Fixed
+
+- `job_lock.file_lock` now verifies that the file it just locked is still the
+  file at the lock path and retries when the lock file was removed or replaced
+  during the acquisition, raising `LockReplaced` after three attempts. A job
+  can no longer run on an orphaned lock while another job locks a recreated
+  file. Locks remain kernel `flock` locks with no PID, timestamp, or age-based
+  expiry: the OS releases a crashed holder and a wall-clock change cannot
+  expire a live lock. `docs/OPERATIONS.md` tells operators not to delete the
+  lock file. `tests/test_job_lock_121816.py` covers a killed holder, old and
+  future-dated lock files, replaced and repeatedly removed lock files,
+  contention without retry, and the close-on-exec lock descriptor.
 
 - `market_data_fallback.py` now treats provider exceptions, invalid provider
   entries, malformed CSV payloads, and malformed provider row lists as misses

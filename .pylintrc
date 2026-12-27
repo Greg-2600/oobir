@@ -1,0 +1,14 @@
+[MAIN]
+# Main's baseline is above 9.5/10. Keep the score gate just below that
+# baseline so new warnings and refactors are caught, and fail on every error
+# or fatal message regardless of the score.
+fail-under=9.5
+fail-on=E,F
+
+[MESSAGES CONTROL]
+# The codebase does not require docstrings on every function or class; the
+# existing tests and ruff checks cover style and behaviour. All other
+# convention, warning, refactor, error, and fatal checks stay enabled.
+disable=
+    missing-function-docstring,
+    missing-class-docstring,

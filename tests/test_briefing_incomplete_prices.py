@@ -17,6 +17,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from unittest.mock import patch
 
+import pandas as pd
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
@@ -279,6 +280,199 @@ globalThis.fetch = async () => ({ ok: true, json: async () => fixture });
         self.assertIn("$728.08", rendered["indices"])  # SPY's last valid close
         self.assertNotIn("NaN", rendered["movers"] + rendered["indices"])
         self.assertNotIn("$null", rendered["movers"] + rendered["indices"])
+
+
+def make_frame(closes):
+    """Build a one-column Close frame from a list that may hold None/NaN."""
+    return pd.DataFrame({"Close": closes})
+
+
+class TestBaselineNullAndNaNPrices(unittest.TestCase):
+    """The baseline must survive None/NaN rows and reject frames without prices."""
+
+    def test_none_and_nan_closes_are_ignored(self):
+        frame = make_frame([100.0, None, 102.0, float("nan"), 104.0, 103.0, 105.0])
+
+        result = ml_router._baseline_prediction("MIXED", frame, 5)
+
+        self.assertEqual(result["model_version"], "baseline-trend")
+        assert_json_safe(self, result)
+        json.dumps(result, allow_nan=False)
+        for value in (result["prob_up"], result["prob_flat"], result["prob_down"]):
+            self.assertGreaterEqual(value, 0.0)
+            self.assertLessEqual(value, 1.0)
+
+    def test_payload_with_null_closes_still_builds_a_frame(self):
+        payload = {
+            "data": [
+                {"Date": "2026-12-01", "Close": 10.0},
+                {"Date": "2026-12-02", "Close": None},
+                {"Date": "2026-12-03", "Close": 12.0},
+            ]
+        }
+
+        frame = ml.dataset.payload_to_frame(payload)
+
+        self.assertIsNotNone(frame)
+        self.assertEqual(len(frame), 3)
+        self.assertTrue(math.isnan(float(frame["Close"].iloc[1])))
+
+    def test_all_null_closes_raise_422(self):
+        frame = make_frame([None, float("nan")])
+
+        with self.assertRaises(HTTPException) as caught:
+            ml_router._baseline_prediction("EMPTYISH", frame, 5)
+
+        self.assertEqual(caught.exception.status_code, 422)
+        self.assertIn("No valid close prices", caught.exception.detail)
+
+    def test_frame_without_rows_raises_422(self):
+        frame = pd.DataFrame({"Close": []})
+
+        with self.assertRaises(HTTPException) as caught:
+            ml_router._baseline_prediction("NOROWS", frame, 5)
+
+        self.assertEqual(caught.exception.status_code, 422)
+        self.assertIn("No valid close prices", caught.exception.detail)
+
+    def test_payload_to_frame_rejects_empty_and_missing_close_inputs(self):
+        self.assertIsNone(ml.dataset.payload_to_frame(None))
+        self.assertIsNone(ml.dataset.payload_to_frame({"data": []}))
+        self.assertIsNone(ml.dataset.payload_to_frame({"rows": []}))
+        self.assertIsNone(ml.dataset.payload_to_frame([{"Date": "2026-12-01"}]))
+
+
+class TestBaselineZeroPriorClose(unittest.TestCase):
+    """A zero base price must yield zero momentum instead of dividing by zero."""
+
+    def test_zero_close_five_rows_back_is_zero_momentum(self):
+        frame = make_frame([100.0, 0.0, 101.0, 102.0, 103.0, 104.0, 105.0])
+
+        result = ml_router._baseline_prediction("ZEROBASE", frame, 5)
+
+        self.assertEqual(result["baseline_detail"]["momentum_5d"], 0.0)
+        assert_json_safe(self, result)
+        json.dumps(result, allow_nan=False)
+
+    def test_all_zero_closes_do_not_raise(self):
+        frame = make_frame([0.0] * 6)
+
+        result = ml_router._baseline_prediction("ZEROS", frame, 5)
+
+        self.assertEqual(result["direction"], "FLAT")
+        self.assertEqual(result["baseline_detail"]["momentum_5d"], 0.0)
+        self.assertEqual(result["baseline_detail"]["close_vs_sma20"], 0.0)
+        assert_json_safe(self, result)
+        json.dumps(result, allow_nan=False)
+
+
+class TestBaselineSingleDayHistory(unittest.TestCase):
+    """One row of history must produce a flat, finite baseline prediction."""
+
+    def test_single_day_history_is_flat_and_finite(self):
+        frame = make_frame([123.45])
+
+        result = ml_router._baseline_prediction("ONEDAY", frame, 5)
+
+        self.assertEqual(result["direction"], "FLAT")
+        self.assertEqual(result["baseline_detail"]["momentum_5d"], 0.0)
+        self.assertEqual(result["baseline_detail"]["momentum_20d"], 0.0)
+        self.assertEqual(result["baseline_detail"]["close_vs_sma20"], 0.0)
+        self.assertAlmostEqual(
+            result["prob_up"] + result["prob_flat"] + result["prob_down"],
+            1.0,
+            places=3,
+        )
+        assert_json_safe(self, result)
+        json.dumps(result, allow_nan=False)
+
+    def test_single_day_null_close_raises_422(self):
+        frame = make_frame([None])
+
+        with self.assertRaises(HTTPException) as caught:
+            ml_router._baseline_prediction("ONEDAYNAN", frame, 5)
+
+        self.assertEqual(caught.exception.status_code, 422)
+
+
+class TestBaselineEdgeFramesThroughEndpoints(unittest.TestCase):
+    """Briefing batch/single predict endpoints tolerate the edge frames above."""
+
+    def setUp(self):
+        self.client = TestClient(flow_api.app)
+        self.frames = {
+            "MIXED": make_frame([100.0, None, 102.0, float("nan"), 104.0]),
+            "ZEROBASE": make_frame([100.0, 0.0, 101.0, 102.0, 103.0, 104.0]),
+            "ONEDAY": make_frame([123.45]),
+        }
+
+    def _predict_with_baseline(self, symbols, path):
+        not_trained = HTTPException(status_code=503, detail="ML model not trained yet.")
+        with (
+            patch.object(
+                flow_api,
+                "_ml_price_frame",
+                side_effect=lambda symbol: self.frames[symbol],
+            ),
+            patch.object(flow_api, "_require_predictor", side_effect=not_trained),
+        ):
+            return self.client.get(path)
+
+    def test_batch_predict_is_finite_for_edge_frames(self):
+        symbols = list(self.frames)
+        response = self._predict_with_baseline(
+            symbols,
+            f"/api/batch/predict?symbols={','.join(symbols)}&horizon=5",
+        )
+
+        self.assertEqual(response.status_code, 200, response.text)
+        data = response.json()
+        self.assertEqual(set(data), set(symbols))
+        for symbol in symbols:
+            with self.subTest(symbol=symbol):
+                entry = data[symbol]
+                self.assertNotIn("error", entry)
+                self.assertTrue(entry["baseline"])
+                assert_json_safe(self, entry, symbol)
+        json.dumps(data, allow_nan=False)
+
+    def test_single_predict_with_single_day_history_is_baseline(self):
+        response = self._predict_with_baseline(
+            ["ONEDAY"], "/api/predict/ONEDAY?horizon=5"
+        )
+
+        self.assertEqual(response.status_code, 200, response.text)
+        payload = response.json()
+        self.assertEqual(payload["model_version"], "baseline-trend")
+        self.assertEqual(payload["direction"], "FLAT")
+        assert_json_safe(self, payload)
+
+
+class TestEmptyPortfolioInputs(unittest.TestCase):
+    """Empty portfolio strings and ticker lists must parse without side effects."""
+
+    def test_empty_portfolio_string_parses_to_no_tickers(self):
+        self.assertEqual(flow_api._parse_portfolio_tickers("", "AAPL"), [])
+        self.assertEqual(flow_api._parse_portfolio_tickers(None, "AAPL"), [])
+        self.assertEqual(flow_api._parse_portfolio_tickers(" , , ", "AAPL"), [])
+
+    def test_portfolio_of_only_the_current_symbol_is_empty(self):
+        self.assertEqual(flow_api._parse_portfolio_tickers("AAPL,aapl", "AAPL"), [])
+
+    def test_prefetch_of_empty_portfolio_never_opens_a_connection(self):
+        with (
+            patch.object(flow_api.db_timescale, "is_configured", return_value=True),
+            patch.object(
+                flow_api.db_timescale,
+                "get_conn",
+                side_effect=AssertionError("empty portfolio must not connect"),
+            ),
+        ):
+            flow_api._prefetch_portfolio_market_data([])
+
+    def test_empty_price_payload_yields_no_close_series(self):
+        self.assertEqual(flow_api._extract_close_series({"data": []}), [])
+        self.assertEqual(flow_api._extract_close_series(None), [])
 
 
 if __name__ == "__main__":

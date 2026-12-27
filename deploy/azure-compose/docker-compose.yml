@@ -6,31 +6,11 @@
 name: oobir
 
 services:
-  caddy:
-    image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
-    container_name: oobir-caddy
-    restart: unless-stopped
-    init: true
-    environment:
-      OOBIR_DOMAIN: ${OOBIR_DOMAIN:-oobir.westcountytech.com}
-      NETWEATHER_DOMAIN: ${NETWEATHER_DOMAIN:-netweather.westcountytech.com}
-      NETWEATHER_UPSTREAM: ${NETWEATHER_UPSTREAM:-10.240.1.5:2600}
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on:
-      - web
-    mem_limit: 64m
-    logging: &json_logs
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-
+  # TLS for oobir.westcountytech.com is terminated by the standalone edge proxy
+  # (/opt/edge-proxy, container edge-caddy) on the shared external network
+  # edge_net. This stack no longer runs Caddy or binds host ports 80/443.
+  # The oobir site block lives in /opt/edge-proxy/sites.d/10-oobir.caddy
+  # (tracked in Forgejo greg/devops-iac azure/edge-proxy/).
   web-assets:
     image: ${OOBIR_IMAGE:?OOBIR_IMAGE must be set}
     pull_policy: missing
@@ -43,7 +23,11 @@ services:
     volumes:
       - web_root:/web-out
     mem_limit: 64m
-    logging: *json_logs
+    logging: &json_logs
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   web:
     image: nginx:alpine@sha256:15306c4d74667b1bc983f3683fd35331b2eceb1325c860df6905b568b3a0ebbb
@@ -67,6 +51,13 @@ services:
       - ./nginx/05-derive-proxy-key.envsh:/docker-entrypoint.d/05-derive-proxy-key.envsh:ro
     mem_limit: 32m
     logging: *json_logs
+    # default keeps web reachable by the rest of the oobir stack; edge_net lets
+    # edge-caddy reach web as oobir-web:80.
+    networks:
+      default:
+      edge_net:
+        aliases:
+          - oobir-web
 
   app:
     image: ${OOBIR_IMAGE:?OOBIR_IMAGE must be set}
@@ -218,8 +209,15 @@ services:
     mem_limit: 32m
     logging: *json_logs
 
+# caddy_data and caddy_config are no longer declared here. They still exist on
+# the host as oobir_caddy_data and oobir_caddy_config and are mounted by
+# edge-caddy, which keeps the existing Let's Encrypt certificates.
 volumes:
-  caddy_data:
-  caddy_config:
   web_root:
   prometheus_data:
+
+# Shared TLS edge network owned by /opt/edge-proxy.
+networks:
+  edge_net:
+    external: true
+    name: edge_net
