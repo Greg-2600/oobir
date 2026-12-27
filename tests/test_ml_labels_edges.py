@@ -2,9 +2,10 @@
 
 Complements tests/test_ml_labels_coverage.py (feature-column selection) and
 tests/test_ml.py (class presence on noisy synthetic data) with deterministic
-boundary and empty/missing-input cases: empty frames, missing columns, exact
-margin boundaries, zero-margin behavior, unresolvable horizons, and non-finite
-feature rows.
+boundary and empty/missing-input cases: empty frames, single-row and short
+series, missing columns, non-numeric values, exact margin boundaries,
+zero-margin and degenerate negative-margin behavior, zero/unresolvable
+horizons, and non-finite feature rows.
 """
 
 import numpy as np
@@ -48,6 +49,53 @@ def test_label_forward_returns_missing_close_column_raises_key_error():
         labels.label_forward_returns(pd.DataFrame({"Open": [1.0, 2.0, 3.0]}), horizon=1)
 
 
+def test_label_forward_returns_non_numeric_close_raises_value_error():
+    with pytest.raises(ValueError):
+        labels.label_forward_returns(
+            pd.DataFrame({"Close": ["100.0", "not-a-price"]}), horizon=1
+        )
+
+
+# ---------------------------------------------------------------------------
+# label_forward_returns: single-row series
+# ---------------------------------------------------------------------------
+
+
+def test_label_forward_returns_single_row_is_unlabelled():
+    result = labels.label_forward_returns(_price_frame([100.0]), horizon=1)
+
+    # A single row has no future close, so it stays unlabelled but the index
+    # is preserved for downstream concat.
+    assert len(result) == 1
+    assert pd.isna(result.iloc[0])
+
+
+# ---------------------------------------------------------------------------
+# label_forward_returns: interior NaN and missing future values
+# ---------------------------------------------------------------------------
+
+
+def test_label_forward_returns_nan_future_close_yields_no_label():
+    # Row 0's future close (row 1) is NaN and row 1's own close is NaN.
+    closes = [100.0, float("nan"), 90.0]
+    result = labels.label_forward_returns(_price_frame(closes), horizon=1, margin=0.0)
+
+    assert result.iloc[0] is None or pd.isna(result.iloc[0])
+    assert pd.isna(result.iloc[1])
+    # Row 2 has no future close either, but rows without NaN inputs still
+    # keep a deterministic unlabelled value.
+    assert pd.isna(result.iloc[2])
+
+
+def test_label_forward_returns_nan_close_with_wide_margin_yields_no_label():
+    # Even a return large enough to be UP (121/100 - 1 = 0.21) is unreachable
+    # when an interior NaN breaks the horizon comparison.
+    closes = [100.0, float("nan"), 121.0]
+    result = labels.label_forward_returns(_price_frame(closes), horizon=1, margin=0.25)
+
+    assert all(pd.isna(value) for value in result)
+
+
 # ---------------------------------------------------------------------------
 # label_forward_returns: margin boundaries
 # ---------------------------------------------------------------------------
@@ -86,6 +134,32 @@ def test_label_forward_returns_horizon_beyond_history_leaves_all_rows_unlabelled
     result = labels.label_forward_returns(_price_frame(closes), horizon=10, margin=0.0)
 
     assert all(pd.isna(value) for value in result)
+
+
+def test_label_forward_returns_zero_horizon_compares_close_to_itself():
+    # horizon=0 shifts by zero rows, so every forward return is exactly 0.
+    # With a dead-band all rows are FLAT; without one the exact-zero rule
+    # labels them DOWN (never FLAT).
+    closes = [100.0, 110.0, 90.0]
+    frame = _price_frame(closes)
+
+    banded = labels.label_forward_returns(frame, horizon=0, margin=0.25)
+    assert banded.tolist() == ["FLAT", "FLAT", "FLAT"]
+
+    dead_band = labels.label_forward_returns(frame, horizon=0, margin=0.0)
+    assert dead_band.tolist() == ["DOWN", "DOWN", "DOWN"]
+
+
+def test_label_forward_returns_negative_margin_collapses_to_down():
+    # A negative margin makes the UP and DOWN bands overlap; the DOWN
+    # assignment is applied last, so every resolvable row is DOWN and no
+    # row is FLAT.
+    closes = [100.0, 105.0, 95.0, 100.0, 99.0]
+    result = labels.label_forward_returns(_price_frame(closes), horizon=1, margin=-0.1)
+
+    assert result.iloc[:4].tolist() == ["DOWN"] * 4
+    assert pd.isna(result.iloc[4])
+    assert "FLAT" not in set(result.dropna())
 
 
 # ---------------------------------------------------------------------------
@@ -135,6 +209,12 @@ def test_build_labelled_frame_short_history_returns_empty_frame():
     frame = _price_frame([100.0 + i for i in range(10)])
 
     assert labels.build_labelled_frame(frame, horizon=1).empty
+
+
+def test_build_labelled_frame_single_row_returns_empty_frame():
+    # Indicator warm-up cannot produce a feature row from one close, so the
+    # frame is empty before any labelling happens.
+    assert labels.build_labelled_frame(_price_frame([100.0]), horizon=1).empty
 
 
 def test_build_labelled_frame_horizon_beyond_history_drops_every_row():
