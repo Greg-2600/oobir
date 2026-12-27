@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `tests/test_ml_labels_edges.py` now also covers deterministic offline
+  edge cases for `ml/labels.py`: single-row and short series, non-numeric
+  `Close` values, interior NaN closes that break the horizon comparison,
+  zero-horizon labelling (all-FLAT with a dead-band, all-DOWN without),
+  and a degenerate negative margin that collapses every label to DOWN.
 - `tests/test_job_lock.py` now covers the remaining `job_lock.py` lock
   lifecycle paths: the lock is released when the lock body raises, an
   unlock from a non-owner file descriptor does not release the owner's
