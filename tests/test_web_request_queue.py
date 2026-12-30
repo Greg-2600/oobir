@@ -69,6 +69,86 @@ function load(queueSource, fetchImpl, clock) {
 }
 
 async function main() {
+    // Empty queue / zero symbols returns empty object immediately.
+    {
+        const clock = makeClock(0);
+        let calls = 0;
+        const api = load(source, function () {
+            calls += 1;
+            return Promise.resolve(response(200, {}));
+        }, clock);
+        const rows = await api.fetchPriceHistoryBatch('http://example.test', []);
+        assert.deepStrictEqual(JSON.parse(JSON.stringify(rows)), {});
+        assert.strictEqual(calls, 0);
+    }
+
+    // Queue ordering: sequential/chained requests execute in order and respect rate limits.
+    {
+        const clock = makeClock(0);
+        const callTimes = [];
+        const api = load(source, function () {
+            callTimes.push(clock.current);
+            return Promise.resolve(response(200, [{ Close: 100 }]));
+        }, clock);
+
+        await api.fetchWithRetry('http://example.test/1');
+        await api.fetchWithRetry('http://example.test/2');
+        await api.fetchWithRetry('http://example.test/3');
+        await api.fetchWithRetry('http://example.test/4');
+
+        assert.deepStrictEqual(callTimes, [0, 0, 0, 1000]);
+    }
+
+    // Concurrency limits and rate limiting refill behavior.
+    {
+        const clock = makeClock(0);
+        const callTimes = [];
+        const api = load(source, function () {
+            callTimes.push(clock.current);
+            return Promise.resolve(response(200, {}));
+        }, clock);
+
+        // First 3 consume burst tokens instantly at t=0
+        await api.fetchWithRetry('http://example.test/a');
+        await api.fetchWithRetry('http://example.test/b');
+        await api.fetchWithRetry('http://example.test/c');
+        // 4th request must wait for 1 second token refill
+        await api.fetchWithRetry('http://example.test/d');
+        assert.deepStrictEqual(callTimes, [0, 0, 0, 1000]);
+    }
+
+    // Retries on retryable errors (502, 504, etc.) and eventual success.
+    {
+        const clock = makeClock(0);
+        const statuses = [502, 504, 200];
+        let idx = 0;
+        const callTimes = [];
+        const api = load(source, function () {
+            callTimes.push(clock.current);
+            const status = statuses[idx++];
+            return Promise.resolve(response(status, {}));
+        }, clock);
+
+        const res = await api.fetchWithRetry('http://example.test/retry-codes');
+        assert.strictEqual(res.status, 200);
+        assert.strictEqual(idx, 3);
+        assert.deepStrictEqual(clock.sleeps.length, 2);
+    }
+
+    // Error propagation: non-retryable errors or exhausted retries return response/error correctly.
+    {
+        const clock = makeClock(0);
+        let calls = 0;
+        const api = load(source, function () {
+            calls += 1;
+            return Promise.resolve(response(400, { error: 'Bad Request' }));
+        }, clock);
+
+        const res = await api.fetchWithRetry('http://example.test/bad-request');
+        assert.strictEqual(res.status, 400);
+        assert.strictEqual(calls, 1);
+        assert.deepStrictEqual(clock.sleeps, []);
+    }
     // The heavy-zone bucket allows three immediate calls, then one per second.
     {
         const clock = makeClock(0);
@@ -383,7 +463,7 @@ async function main() {
         const rows = await api.fetchPriceHistoryBatch(
             'http://example.test', ['', null, 42]
         );
-        assert.strictEqual(Object.keys(rows).length, 0);
+        assert.deepStrictEqual(JSON.parse(JSON.stringify(rows)), {});
         assert.strictEqual(calls, 0);
     }
 
