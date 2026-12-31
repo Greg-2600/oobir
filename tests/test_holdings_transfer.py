@@ -438,6 +438,140 @@ for (let index = 0; index < api.MAX_ITEMS + 1; index += 1) {
 }
 reject('portfolio', envelope('portfolio', tooMany), 'too many');
 reject('portfolio', envelope('portfolio', [Object.assign({ note: 'x' }, position('AAPL', 1))]), 'unexpected fields');
+
+// Empty import payloads: an empty item list is valid, empty text is not JSON.
+{
+    const emptyPortfolio = api.validateImport('portfolio', envelope('portfolio', []));
+    assert.strictEqual(emptyPortfolio.ok, true, emptyPortfolio.error);
+    assert.deepStrictEqual(plain(emptyPortfolio.items), []);
+    ['watchlist', 'dividends'].forEach(function (kind) {
+        const empty = api.validateImport(kind, envelope(kind, []));
+        assert.strictEqual(empty.ok, true, empty.error);
+        assert.deepStrictEqual(plain(empty.items), []);
+    });
+    reject('portfolio', '', 'not valid JSON');
+    reject('portfolio', '   ', 'not valid JSON');
+    reject('portfolio', '\n\t ', 'not valid JSON');
+    [null, undefined, 42, {}, []].forEach(function (value) {
+        const result = api.validateImport('portfolio', value);
+        assert.strictEqual(result.ok, false);
+        assert.ok(
+            result.error.indexOf('could not be read') !== -1,
+            'error ' + JSON.stringify(result.error) + ' did not mention could not be read'
+        );
+    });
+    ['[]', 'null', '"text"', '42', 'true'].forEach(function (text) {
+        const result = api.validateImport('portfolio', text);
+        assert.strictEqual(result.ok, false);
+        assert.ok(
+            result.error.indexOf('not a holdings backup') !== -1,
+            'error ' + JSON.stringify(result.error) + ' did not mention not a holdings backup'
+        );
+    });
+    [null, 42, [], 'text'].forEach(function (value) {
+        assert.strictEqual(api.validatePayload('portfolio', value).ok, false);
+    });
+    assert.strictEqual(
+        api.validateImport('bogus', envelope('bogus', [])).error.indexOf('not a holdings backup') !== -1,
+        true
+    );
+    assert.throws(function () { api.storageKey('bogus'); });
+    assert.throws(function () { api.buildExport('bogus', [], EXPORTED); });
+    const bom = api.validateImport('portfolio', '\uFEFF' + envelope('portfolio', [position('AAPL', 1)]));
+    assert.strictEqual(bom.ok, true, bom.error);
+}
+
+// Version-mismatched payloads: a missing or different version is rejected.
+{
+    reject('portfolio',
+        JSON.stringify({ kind: 'portfolio', exported_at: EXPORTED, items: [] }),
+        'unsupported version');
+    [0, 1.5, null, true, '1.0'].forEach(function (version) {
+        reject('portfolio', envelope('portfolio', [], { oobir_holdings: version }), 'unsupported version');
+    });
+}
+
+// Malformed payloads: bad envelope fields, non-list items, and bad dates.
+{
+    reject('portfolio', envelope('portfolio', [], { exported_at: 'not-a-date' }), 'invalid export time');
+    reject('portfolio', envelope('portfolio', [], { exported_at: EXPORTED.slice(0, -1) }), 'invalid export time');
+    reject('portfolio',
+        JSON.stringify({ oobir_holdings: 1, kind: 'portfolio', items: [] }),
+        'invalid export time');
+    reject('portfolio', envelope('portfolio', {}), 'list of holdings');
+    reject('portfolio', envelope('portfolio', [], { extra: 1 }), 'unexpected fields');
+    reject('portfolio', envelope('portfolio', [42]), 'not a valid record');
+    reject('portfolio', envelope('portfolio', [null]), 'not a valid record');
+    reject('portfolio', envelope('portfolio', [{ ticker: 'AAPL', shares: 1 }]), 'missing costBasis');
+    reject('portfolio',
+        envelope('portfolio', [Object.assign(position('AAPL', 1), { addedAt: 'not-a-date' })]),
+        'invalid date');
+    reject('watchlist', envelope('watchlist', [watchItem('AAPL', 'x')]), 'not a list');
+    reject('watchlist',
+        envelope('watchlist', [Object.assign(watchItem('AAPL', []), { extra: 1 })]),
+        'unexpected fields');
+    reject('watchlist',
+        envelope('watchlist', [watchItem('AAPL', [Object.assign(alertItem('price_above', 1), { id: 'nope' })])]),
+        'invalid id');
+    reject('watchlist',
+        envelope('watchlist', [watchItem('AAPL', [Object.assign(alertItem('price_above', 1), { type: 'price_sideays' })])]),
+        'unknown alert type');
+    reject('watchlist',
+        envelope('watchlist', [watchItem('AAPL', [Object.assign(alertItem('price_above', 1), { enabled: 'yes' })])]),
+        'not true or false');
+    reject('watchlist',
+        envelope('watchlist', [watchItem('AAPL', [Object.assign(alertItem('price_above', 1), { createdAt: 'not-a-date' })])]),
+        'invalid date');
+}
+
+// Oversized payloads: alerts at the cap import, one more than the cap does not.
+{
+    const alerts = [];
+    for (let index = 0; index < api.MAX_ALERTS; index += 1) {
+        alerts.push(Object.assign(alertItem('price_above', index), {
+            id: '00000000-0000-4000-8000-' + String(index).padStart(12, '0')
+        }));
+    }
+    const atCap = api.validateImport('watchlist', envelope('watchlist', [watchItem('MSFT', alerts)]));
+    assert.strictEqual(atCap.ok, true, atCap.error);
+    assert.strictEqual(atCap.items[0].alerts.length, api.MAX_ALERTS);
+    reject('watchlist',
+        envelope('watchlist', [watchItem('MSFT', alerts.concat([{ id: 'x' }]))]),
+        'too many alerts');
+}
+
+// Round trips: export then import preserves items for every kind.
+{
+    const roundTrips = [
+        ['portfolio', [position('AAPL', 4), position('BRK.B', 1, ADDED, 0), position('GC=F', 2)]],
+        ['watchlist', [watchItem('MSFT', [alertItem('pct_change_down', -5)]), watchItem('KO', [])]],
+        ['dividends', [position('KO', 8, ADDED), position('KO', 2, ADDED_LATER)]]
+    ];
+    roundTrips.forEach(function (entry) {
+        const kind = entry[0];
+        const items = entry[1];
+        const text = JSON.stringify(api.buildExport(kind, items, EXPORTED));
+        const result = api.validateImport(kind, text, text.length);
+        assert.strictEqual(result.ok, true, result.error);
+        assert.deepStrictEqual(plain(result.items), plain(items));
+    });
+    ['portfolio', 'watchlist', 'dividends'].forEach(function (kind) {
+        const text = JSON.stringify(api.buildExport(kind, [], EXPORTED));
+        const result = api.validateImport(kind, text);
+        assert.strictEqual(result.ok, true, result.error);
+        assert.deepStrictEqual(plain(result.items), []);
+    });
+    // Export drops unknown fields and non-record entries before import.
+    const messy = api.buildExport('portfolio', [
+        Object.assign({ note: 'x' }, position('AAPL', 4)),
+        42,
+        null
+    ], EXPORTED);
+    const messyResult = api.validateImport('portfolio', JSON.stringify(messy));
+    assert.strictEqual(messyResult.ok, true, messyResult.error);
+    assert.deepStrictEqual(plain(messyResult.items), [position('AAPL', 4)]);
+}
+
 assert.strictEqual(writes, 0, 'validation must not write localStorage');
 
 async function main() {
@@ -476,6 +610,14 @@ async function main() {
     await flush();
     assert.strictEqual(store.oobir_portfolio, before);
     assert.ok(ui.status.textContent.indexOf('not valid JSON') !== -1);
+
+    // An empty file is rejected as invalid JSON without touching storage.
+    ui.fileInput.files = [{ size: 0, _text: '' }];
+    ui.fileInput.dispatch('change');
+    await flush();
+    assert.strictEqual(store.oobir_portfolio, before);
+    assert.ok(ui.status.textContent.indexOf('not valid JSON') !== -1);
+    assert.strictEqual(modal().classList.contains('hidden'), true);
 
     const opened = api.beginImport(ui.root, envelope('portfolio', [position('NVDA', 3)]));
     assert.strictEqual(opened.ok, true);
@@ -536,6 +678,27 @@ async function main() {
             assert.strictEqual(saved[0].addedAt, ADDED_LATER);
         }
     });
+
+    // A backup downloaded from the page imports back without changes.
+    const trip = mount('dividends');
+    const tripKey = api.storageKey('dividends');
+    const tripItems = [position('KO', 8, ADDED), position('AAPL', 3, ADDED_LATER)];
+    store[tripKey] = JSON.stringify(tripItems);
+    const tripBefore = store[tripKey];
+    const tripBlobs = blobs.length;
+    trip.exportButton.click();
+    assert.strictEqual(blobs.length, tripBlobs + 1);
+    const tripText = blobs[blobs.length - 1].parts[0];
+    trip.fileInput.files = [{ size: tripText.length, _text: tripText }];
+    trip.fileInput.dispatch('change');
+    await flush();
+    assert.strictEqual(store[tripKey], tripBefore, 'choosing a file must not write storage');
+    assert.strictEqual(modal().classList.contains('hidden'), false);
+    button('replace').click();
+    assert.strictEqual(store[tripKey], tripBefore, 'Replace must wait for confirmation');
+    button('confirm').click();
+    assert.deepStrictEqual(JSON.parse(store[tripKey]), tripItems);
+    assert.strictEqual(trip.status.classList.contains('is-success'), true);
 }
 
 main().then(function () {
@@ -581,7 +744,7 @@ class TestHoldingsTransferPages(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("node"), "node is required for holdings backup tests")
 class TestHoldingsTransferBehaviour(unittest.TestCase):
-    """Export shape, merge, replace, and rejection run in Node."""
+    """Export shape, merge, replace, import edge cases, and round trips run in Node."""
 
     def test_transfer_script_in_node(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
