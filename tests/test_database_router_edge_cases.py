@@ -27,7 +27,9 @@ def test_list_fundamentals_db_invalid_sort_col(client):
     mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
 
     with patch.object(database_routes.db_timescale, "get_conn", return_value=mock_conn):
-        response = client.get("/api/fundamentals-db", params={"sort_by": "drop table fundamentals;"})
+        response = client.get(
+            "/api/fundamentals-db", params={"sort_by": "drop table fundamentals;"}
+        )
 
     assert response.status_code == 200
     data = response.json()
@@ -87,8 +89,11 @@ def test_list_sectors_unexpected_exception(client):
 def test_get_fundamentals_db_not_found(client):
     """A missing ticker in fundamentals db returns 404."""
     mock_conn = MagicMock()
-    with patch.object(database_routes.db_timescale, "get_conn", return_value=mock_conn), patch.object(
-        database_routes.db_timescale, "fetch_latest_fundamentals", return_value=None
+    with (
+        patch.object(database_routes.db_timescale, "get_conn", return_value=mock_conn),
+        patch.object(
+            database_routes.db_timescale, "fetch_latest_fundamentals", return_value=None
+        ),
     ):
         response = client.get("/api/fundamentals-db/ZZZZ")
 
@@ -99,10 +104,13 @@ def test_get_fundamentals_db_not_found(client):
 def test_get_fundamentals_db_market_data_error_propagates(client):
     """MarketDataError from fetch_latest_fundamentals returns 503 per app exception handler."""
     mock_conn = MagicMock()
-    with patch.object(database_routes.db_timescale, "get_conn", return_value=mock_conn), patch.object(
-        database_routes.db_timescale,
-        "fetch_latest_fundamentals",
-        side_effect=flow.MarketDataError("upstream error"),
+    with (
+        patch.object(database_routes.db_timescale, "get_conn", return_value=mock_conn),
+        patch.object(
+            database_routes.db_timescale,
+            "fetch_latest_fundamentals",
+            side_effect=flow.MarketDataError("upstream error"),
+        ),
     ):
         response = client.get("/api/fundamentals-db/AAPL")
 
@@ -112,10 +120,13 @@ def test_get_fundamentals_db_market_data_error_propagates(client):
 def test_get_fundamentals_db_unexpected_exception(client):
     """Unexpected errors fetching ticker fundamentals return 500 sanitized."""
     mock_conn = MagicMock()
-    with patch.object(database_routes.db_timescale, "get_conn", return_value=mock_conn), patch.object(
-        database_routes.db_timescale,
-        "fetch_latest_fundamentals",
-        side_effect=RuntimeError("secret connection failure"),
+    with (
+        patch.object(database_routes.db_timescale, "get_conn", return_value=mock_conn),
+        patch.object(
+            database_routes.db_timescale,
+            "fetch_latest_fundamentals",
+            side_effect=RuntimeError("secret connection failure"),
+        ),
     ):
         response = client.get("/api/fundamentals-db/AAPL")
 
