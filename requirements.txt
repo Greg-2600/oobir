@@ -34,5 +34,5 @@ peewee>=4.5.3
 
 # Utilities
 beautifulsoup4>=4.15.0
-tqdm>=4.70.1
+tqdm>=4.70.2
 
