@@ -20,7 +20,7 @@ ollama>=0.6.5
 fastapi>=0.168.3
 uvicorn>=0.54.0
 pydantic>=2.14.4
-starlette>=1.10.0
+starlette>=1.11.2
 
 # Rate limiting
 slowapi>=0.1.9
