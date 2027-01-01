@@ -21,5 +21,5 @@ webdriver-manager>=4.1.2
 ruff>=0.17.6
 bandit>=1.9.4
 pytest-cov>=7.1.0
-sqlfluff>=4.5.0
+sqlfluff>=4.6.1
 yamllint>=1.38.0
