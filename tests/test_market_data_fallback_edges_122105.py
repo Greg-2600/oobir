@@ -136,6 +136,92 @@ class TestProviderRegistryOrdering:
 class TestExplicitProviderChain:
     """Explicit chains skip broken entries and honor max_rows."""
 
+    def test_primary_provider_success_short_circuits_fallback(self):
+        primary = MagicMock(return_value=ROWS)
+        fallback = MagicMock(return_value=_three_rows())
+
+        rows = market_data_fallback.fetch_price_history(
+            "AAPL",
+            max_rows=2,
+            providers=[_provider("primary", primary), _provider("fallback", fallback)],
+        )
+
+        assert rows == ROWS[-2:]
+        primary.assert_called_once_with("AAPL", 2)
+        fallback.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "primary_result",
+        [None, [], RuntimeError("primary unavailable")],
+        ids=["none", "empty", "raises"],
+    )
+    def test_primary_miss_or_error_uses_fallback(self, primary_result):
+        primary = MagicMock()
+        if isinstance(primary_result, Exception):
+            primary.side_effect = primary_result
+        else:
+            primary.return_value = primary_result
+        fallback = MagicMock(return_value=ROWS)
+
+        rows = market_data_fallback.fetch_price_history(
+            "AAPL",
+            providers=[_provider("primary", primary), _provider("fallback", fallback)],
+        )
+
+        assert rows == ROWS
+        primary.assert_called_once_with("AAPL", 121)
+        fallback.assert_called_once_with("AAPL", 121)
+
+    @pytest.mark.parametrize(
+        "primary_result",
+        ["not rows", [{"Date": "", "Close": 10.5}]],
+        ids=["non-list", "invalid-row"],
+    )
+    def test_malformed_primary_payload_uses_fallback(self, primary_result):
+        primary = MagicMock(return_value=primary_result)
+        fallback = MagicMock(return_value=ROWS)
+
+        rows = market_data_fallback.fetch_price_history(
+            "AAPL",
+            providers=[_provider("primary", primary), _provider("fallback", fallback)],
+        )
+
+        assert rows == ROWS
+        primary.assert_called_once()
+        fallback.assert_called_once()
+
+    def test_all_providers_failing_or_empty_returns_none_in_order(self):
+        calls = []
+
+        def fails(symbol, max_rows):
+            calls.append(("raises", symbol, max_rows))
+            raise RuntimeError("offline")
+
+        def empty(symbol, max_rows):
+            calls.append(("empty", symbol, max_rows))
+            return []
+
+        def malformed(symbol, max_rows):
+            calls.append(("malformed", symbol, max_rows))
+            return {"Date": "2024-01-02", "Close": 10.5}
+
+        rows = market_data_fallback.fetch_price_history(
+            "AAPL",
+            max_rows=7,
+            providers=[
+                _provider("raises", fails),
+                _provider("empty", empty),
+                _provider("malformed", malformed),
+            ],
+        )
+
+        assert rows is None
+        assert calls == [
+            ("raises", "AAPL", 7),
+            ("empty", "AAPL", 7),
+            ("malformed", "AAPL", 7),
+        ]
+
     def test_provider_without_fetch_attribute_is_skipped(self, caplog):
         with caplog.at_level(logging.WARNING, logger="market_data_fallback"):
             rows = market_data_fallback.fetch_price_history(
