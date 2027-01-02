@@ -76,6 +76,10 @@ def _per_address_view(request: Request):  # pragma: no cover - route body
     return {"ok": True}
 
 
+def _client_identity_view(request: Request):  # pragma: no cover - route body
+    return {"ok": True}
+
+
 def _zero_limit_view(request: Request):  # pragma: no cover - route body
     return {"ok": True}
 
@@ -191,6 +195,23 @@ def test_each_remote_client_address_has_its_own_quota(clock):
     # Address A stays blocked while B exhausts its own quota.
     assert client_a.get("/ep").status_code == 429
     assert client_b.get("/ep").status_code == 429
+
+
+def test_missing_and_malformed_client_identities_have_deterministic_keys(clock):
+    """Missing addresses use the documented fallback; non-IP hosts remain isolated keys."""
+    app = _build_app(limiter, _client_identity_view, "1/minute")
+    missing_identity = TestClient(app, client=None)
+    malformed_identity = TestClient(app, client=("not-an-ip", 5555))
+
+    # SlowAPI falls back to localhost when the ASGI client address is missing.
+    assert get_remote_address(_bare_request()) == "127.0.0.1"
+    assert missing_identity.get("/ep").status_code == 200
+    assert missing_identity.get("/ep").status_code == 429
+
+    # A malformed (non-IP) host is still a stable distinct key, rather than
+    # sharing the missing-address fallback or causing request handling to fail.
+    assert malformed_identity.get("/ep").status_code == 200
+    assert malformed_identity.get("/ep").status_code == 429
 
 
 def test_disabled_limiter_allows_unlimited_requests():
