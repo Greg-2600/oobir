@@ -422,5 +422,19 @@
       "GET"
     ],
     "name": "export_price_history"
+  },
+  {
+    "path": "/api/holdings/{kind}",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_holdings"
+  },
+  {
+    "path": "/api/holdings/{kind}",
+    "methods": [
+      "PUT"
+    ],
+    "name": "put_holdings"
   }
 ]

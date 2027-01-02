@@ -265,3 +265,18 @@ def test_metrics_route_is_served_from_the_metrics_router():
     assert {route.endpoint.__module__ for route in metrics_routes} == {
         "routers.metrics"
     }
+
+
+def test_holdings_routes_are_served_from_the_holdings_router():
+    holdings_routes = [
+        route
+        for route in _iter_registered_routes(flow_api.app.routes)
+        if getattr(route, "path", "") == "/api/holdings/{kind}"
+    ]
+    assert [(route.path, sorted(route.methods or [])) for route in holdings_routes] == [
+        ("/api/holdings/{kind}", ["GET"]),
+        ("/api/holdings/{kind}", ["PUT"]),
+    ]
+    assert {route.endpoint.__module__ for route in holdings_routes} == {
+        "routers.holdings"
+    }

@@ -513,14 +513,15 @@
             showToast('Please enter a valid threshold value', 'error');
             return;
         }
+        const savedTicker = alertModalTicker;
         const wl = getWatchlist();
-        const item = wl.find(w => w.ticker === alertModalTicker);
+        const item = wl.find(w => w.ticker === savedTicker);
         if (!item) return;
         if (!item.alerts) item.alerts = [];
         item.alerts.push({ id: uuid(), type, threshold, enabled: true, createdAt: new Date().toISOString() });
         saveWatchlist(wl);
         closeSetAlert();
-        showToast(`Alert set for ${ticker}: ${formatAlertType({type, threshold})}`, 'success');
+        showToast(`Alert set for ${savedTicker}: ${formatAlertType({type, threshold})}`, 'success');
         loadAndRender();
     }
 
@@ -642,6 +643,7 @@
     setInterval(checkAlerts, ALERT_CHECK_INTERVAL);
     </script>
     <script src="holdings-transfer.js"></script>
+    <script src="holdings-sync.js"></script>
     <script src="nav.js"></script>
 </body>
 </html>

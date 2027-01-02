@@ -6,6 +6,9 @@ env/
 .env
 .DS_Store
 cache.db
+holdings.json
+holdings.json.lock
+holdings.json.*.tmp
 historical_data/
 node_modules/
 web/dist/
